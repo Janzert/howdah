@@ -78,6 +78,8 @@ const MANIFEST_FROM: &str = "base_manifest_url";
 pub(crate) const BASE_AT: &str = "base_at";
 const BASE_GAMES: &str = "base_games";
 const BASE_THROUGH: &str = "base_through";
+/// The last install that merged anything: when, and what it added.
+const BASE_UPDATED: &str = "base_updated";
 
 /// The base database the user has, and the newest one there is.
 #[derive(Clone, Debug, Default, Serialize, TS)]
@@ -95,6 +97,24 @@ pub struct BaseStatus {
     pub problem: Option<String>,
     /// An install is running.
     pub installing: bool,
+    /// The last install, manual or by itself (none before this was kept).
+    pub last_update: Option<BaseUpdate>,
+}
+
+/// One install of the base or its deltas, kept in `meta` as `base_updated`.
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BaseUpdate {
+    /// When it finished (Unix seconds).
+    #[ts(type = "number")]
+    pub at: i64,
+    /// Games new to the database.
+    #[ts(type = "number")]
+    pub added: i64,
+    /// Games it had only the header of, filled in.
+    #[ts(type = "number")]
+    pub filled: i64,
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
@@ -249,8 +269,10 @@ impl Base {
             size: None,
             new_games: None,
         });
+        let last_update = library.meta(BASE_UPDATED).and_then(|u| serde_json::from_str(&u).ok());
         let mut status = BaseStatus {
             installed,
+            last_update,
             installing: self.installing.load(Ordering::Relaxed),
             ..Default::default()
         };
@@ -406,6 +428,11 @@ async fn install(library: &Arc<Library>, events: &Events) -> Result<String, ApiE
             .map_err(|e| ApiError::state(format!("installing the game database stopped: {e}")))??;
             sum.games_added += report.games_added;
             sum.games_filled += report.games_filled;
+        }
+        let update = BaseUpdate { at: now(), added: sum.games_added, filled: sum.games_filled };
+        let json = serde_json::to_string(&update).map_err(|e| ApiError::state(e.to_string()))?;
+        if let Err(e) = library.with_db_result(|db| db.set_meta(BASE_UPDATED, &json)) {
+            eprintln!("couldn't keep when the game database was updated: {e}");
         }
         let mut added = format!("{} games added", thousands(sum.games_added));
         if sum.games_filled > 0 {

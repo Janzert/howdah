@@ -14,6 +14,9 @@ young).
   published and downloads it, saying in the Games panel what it added.
   A new copy of the whole archive still waits for Update. Settings,
   under Updates, can turn it off.
+- The Games panel's Sources… says how many games arimaa.com's archive
+  holds, through which date, and when it was last updated, with how
+  many games that added.
 
 ## [0.9.0] - 2026-11-25
 

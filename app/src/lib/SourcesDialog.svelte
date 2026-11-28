@@ -4,18 +4,21 @@
   // imported, with how much each brought. A source's games can be listed,
   // and what came from it removed.
   import { api, errorMessage } from './api';
+  import type { BaseStatus } from './bindings/BaseStatus';
   import type { LibrarySourceView } from './bindings/LibrarySourceView';
   import { clock } from './clock.svelte';
   import { sourceName } from './library';
 
   interface Props {
+    /** arimaa.com's archive as installed, for its line. */
+    base?: BaseStatus | null;
     /** Lists a source's games. */
     onShow: (source: number) => void;
     /** Something was removed. */
     onChanged: () => void;
     onClose: () => void;
   }
-  let { onShow, onChanged, onClose }: Props = $props();
+  let { base = null, onShow, onChanged, onClose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   $effect(() => {
@@ -50,6 +53,25 @@
     return new Date(secs * 1000).toLocaleDateString(undefined, { dateStyle: 'medium', ...clock.options });
   }
 
+  /** arimaa.com's archive: what's in, and its last update, kept since
+   * updates were (`BaseStatus.lastUpdate`). */
+  const archiveLine = $derived.by(() => {
+    const i = base?.installed;
+    if (!i) return null;
+    let line = `arimaa.com's archive: ${n(i.games, 'game', 'games')}${i.through ? ` through ${i.through}` : ''}.`;
+    const u = base?.lastUpdate;
+    if (u) {
+      const at = new Date(u.at * 1000).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        ...clock.options,
+      });
+      line += ` Last updated ${at}: ${n(u.added, 'game', 'games')} added`;
+      line += u.filled > 0 ? `, ${u.filled.toLocaleString()} filled in.` : '.';
+    }
+    return line;
+  });
+
   async function remove(s: LibrarySourceView) {
     if (confirming !== s.id) {
       confirming = s.id;
@@ -80,6 +102,7 @@
     Everything in your games remembers where it came from. Removing a source takes out its games (except those with
     comments from you or another source), its comments and its evals; moves it added to your games stay.
   </p>
+  {#if archiveLine}<p class="archive">{archiveLine}</p>{/if}
   {#if sources == null}
     {#if !error}<p>Loading…</p>{/if}
   {:else}
@@ -129,6 +152,9 @@
   }
   .note {
     color: var(--muted);
+    margin: 0 0 12px;
+  }
+  .archive {
     margin: 0 0 12px;
   }
   .sources {

@@ -879,7 +879,9 @@ plans the engine test and tournament runner.
     `games.db` (`base-download/`, removed after), checks size and
     SHA-256, unpacks, and `Library::merge_base`s it, recording the
     time reached after each, sending `library://base` (`BaseProgress`,
-    one download count over all the files) as it goes. `auto_update`
+    one download count over all the files) as it goes, and at the end
+    when and what it added (`meta`'s `base_updated`,
+    `BaseStatus.lastUpdate`, the line above the list in Sources…). `auto_update`
     (command `auto_update_base`) installs without asking when
     `auto_installs`: a base is in and only deltas under `AUTO_MAX_BYTES`
     are needed; the lobby asks it every 10 minutes, the first time a

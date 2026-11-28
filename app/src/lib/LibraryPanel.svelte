@@ -294,6 +294,7 @@
 {/if}
 {#if showSources}
   <SourcesDialog
+    {base}
     onShow={(id) => {
       form = { ...form, origin: '', fromDb: String(id) };
       view = 'games';
