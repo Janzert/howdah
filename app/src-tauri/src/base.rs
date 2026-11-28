@@ -544,7 +544,7 @@ impl Library {
         let games = if newest { manifest.games } else { pack.games };
         let through = if newest { manifest.through.as_deref() } else { None };
         self.with_db_result(|db| {
-            let report = db.merge_from(path, "base")?;
+            let report = db.merge_archive(path)?;
             db.set_meta(BASE_AT, &pack.at.to_string())?;
             db.set_meta(BASE_GAMES, &games.to_string())?;
             db.set_meta(BASE_THROUGH, through.unwrap_or(""))?;

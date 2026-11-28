@@ -630,7 +630,13 @@ fn open_at(path: &Path) -> howdah_db::Result<Database> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    Database::open(path)
+    let mut db = Database::open(path)?;
+    // Archive updates installed before they shared one origin each made
+    // their own source.
+    if let Err(e) = db.collapse_archive() {
+        eprintln!("game database {}: joining the archive's sources: {e}", path.display());
+    }
+    Ok(db)
 }
 
 fn howdah_now() -> i64 {

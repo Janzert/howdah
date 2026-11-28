@@ -498,7 +498,7 @@ pub fn work_path(out: &Path, suffix: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{GameData, SaveMode};
+    use crate::{GameData, OriginInfo, SaveMode};
 
     fn game(id: u32) -> GameData {
         let mut g = GameData::new();
@@ -569,7 +569,7 @@ mod tests {
         for p in plan(&m, at).unwrap() {
             let out = dir.join("unpacked.db");
             unpack(&dir.join(&p.file), &out, p.unpacked_size).unwrap();
-            user.merge_from(&out, "base").unwrap();
+            user.merge_archive(&out).unwrap();
             reached = Some(p.at);
         }
         reached
@@ -624,6 +624,10 @@ mod tests {
         assert_eq!(files(Some(10)), [None, Some(1000)]);
         assert_eq!(update(&dir, &mut early, early_at), Some(6000));
         assert_eq!(early.game_count().unwrap(), 20);
+        // The base and its deltas are one source.
+        let sources: Vec<_> = early.origins().unwrap().into_iter().filter(|o| !o.own).collect();
+        assert_eq!(sources.len(), 1);
+        assert_eq!((sources[0].name.as_str(), sources[0].games), (crate::ARCHIVE_NAME, 20));
         let (mid_at, mut mid_db) = mid.unwrap();
         assert_eq!(mid_at, Some(3000));
         assert_eq!(update(&dir, &mut mid_db, mid_at), Some(6000));
@@ -647,6 +651,68 @@ mod tests {
         assert_eq!(plan(&p.manifest, Some(5500)).unwrap()[0].since, Some(5000));
         assert_eq!(plan(&p.manifest, None).unwrap().len(), 1);
         assert_eq!(p.dropped.len(), 5);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn archive_sources_from_before_are_joined_into_one() {
+        let dir = temp_dir("collapse");
+        let newest = dir.join("newest.db");
+        import(&newest, 4);
+        publish(&dir, &newest, &opts(1000)).unwrap();
+        import(&newest, 6);
+        publish(&dir, &newest, &opts(2000)).unwrap();
+        import(&newest, 9);
+        publish(&dir, &newest, &opts(3000)).unwrap();
+        let m: Manifest = serde_json::from_slice(&std::fs::read(dir.join(MANIFEST_FILE)).unwrap()).unwrap();
+        let unpacked = |p: &Pack| {
+            let out = dir.join(format!("unpacked-{}.db", p.since.unwrap_or(0)));
+            unpack(&dir.join(&p.file), &out, p.unpacked_size).unwrap();
+            out
+        };
+        let from_db = |db: &Database, id: i64| {
+            db.search(&crate::Filter { from_db: Some(id), ..Default::default() }, 0, 100).unwrap().total
+        };
+        // Installed as before: the base, then a delta, each its own origin
+        // named "base"; a file imported beside them stays apart.
+        let mut db = Database::open_in_memory().unwrap();
+        db.merge_from(&unpacked(&m.base), "base").unwrap();
+        let since_base = m.deltas.iter().find(|d| d.since == Some(1000)).unwrap();
+        let first_delta = m.deltas.iter().find(|d| d.since == Some(2000)).unwrap();
+        db.merge_from(&unpacked(first_delta), "base").unwrap();
+        let mut other = Database::open_in_memory().unwrap();
+        let mut g = game(500);
+        g.source = None;
+        g.gid = crate::random_id();
+        other.save_as(&g, SaveMode::User).unwrap();
+        let shared = dir.join("shared.db");
+        other.connection().execute("VACUUM INTO ?1", [shared.to_string_lossy()]).unwrap();
+        db.import_file(&shared, "friend.db").unwrap();
+        let sources = |db: &Database| -> Vec<OriginInfo> {
+            db.origins().unwrap().into_iter().filter(|o| !o.own).collect()
+        };
+        assert_eq!(sources(&db).iter().filter(|o| o.name == crate::ARCHIVE_NAME).count(), 2);
+        let first_added = sources(&db)[0].added_at;
+
+        // The next update joins them, and its games go to the same one.
+        assert_eq!(db.collapse_archive().unwrap(), 1);
+        assert_eq!(db.collapse_archive().unwrap(), 0);
+        db.merge_archive(&unpacked(since_base)).unwrap();
+        let s = sources(&db);
+        assert_eq!(s.len(), 2);
+        let archive = s.iter().find(|o| o.name == crate::ARCHIVE_NAME).unwrap();
+        assert_eq!((archive.games, archive.added_at), (9, first_added));
+        assert_eq!(from_db(&db, archive.id), 9);
+        // A database that never had the old origins gets the same uuid.
+        let mut fresh = Database::open_in_memory().unwrap();
+        fresh.merge_archive(&unpacked(&m.base)).unwrap();
+        assert_eq!(sources(&fresh)[0].uuid, archive.uuid);
+
+        // Removing it takes out every pack's games, and only theirs.
+        let r = db.remove_origin(archive.id).unwrap();
+        assert_eq!(r.games, 9);
+        assert_eq!(db.game_count().unwrap(), 1);
+        assert!(sources(&db).iter().all(|o| o.name != crate::ARCHIVE_NAME || o.games == 0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

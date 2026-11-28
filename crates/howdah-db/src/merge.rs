@@ -138,14 +138,67 @@ impl Database {
         fingerprints: bool,
         earlier: EarlierLines,
     ) -> Result<MergeReport> {
-        self.merge_inner(path, name, fingerprints, earlier, false)
+        self.merge_inner(path, name, None, fingerprints, earlier, false)
     }
 
-    /// [`Database::merge_with`]; `dry` only looks, changing nothing.
+    /// Merges an unpacked base or delta of arimaa.com's archive
+    /// ([`crate::base`]). Each pack is a database of its own, with its own
+    /// uuid, but all of them come from the one archive: their own data is
+    /// kept under one origin, [`ARCHIVE_NAME`], the same in every database,
+    /// so Sources lists the archive once and removing it takes out every
+    /// pack's games. Archive origins from before are joined into it first
+    /// ([`Database::collapse_archive`]).
+    pub fn merge_archive(&mut self, path: &Path) -> Result<MergeReport> {
+        self.collapse_archive()?;
+        self.merge_inner(path, ARCHIVE_NAME, Some(&archive_uuid()), false, EarlierLines::Keep, false)
+    }
+
+    /// Joins the archive's origins into one: databases that installed
+    /// packs before [`Database::merge_archive`] have one per pack, each
+    /// named [`ARCHIVE_NAME`]. Their games, lines, annotations and data
+    /// move to the one with the archive's uuid (the oldest, given it, if
+    /// none has it). Returns how many origins were joined into it.
+    pub fn collapse_archive(&mut self) -> Result<usize> {
+        let archive = archive_uuid();
+        let ids: Vec<(i64, Vec<u8>)> = {
+            let mut q = self.conn.prepare(
+                "SELECT id, uuid FROM origins WHERE id != 1 AND (name = ?1 OR uuid = ?2) ORDER BY id",
+            )?;
+            q.query_map(params![ARCHIVE_NAME, archive.as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        if ids.is_empty() || (ids.len() == 1 && ids[0].1 == archive) {
+            return Ok(0);
+        }
+        let target = ids.iter().find(|(_, u)| *u == archive).unwrap_or(&ids[0]).0;
+        let others: Vec<String> =
+            ids.iter().filter(|(id, _)| *id != target).map(|(id, _)| id.to_string()).collect();
+        let others = others.join(", ");
+        let tx = self.writable()?.transaction()?;
+        tx.execute(
+            &format!(
+                "UPDATE origins SET uuid = ?1, name = ?2,
+                   added_at = (SELECT min(added_at) FROM origins WHERE id IN ({target}, {others}))
+                 WHERE id = {target}"
+            ),
+            params![archive.as_slice(), ARCHIVE_NAME],
+        )?;
+        for table in ["games", "nodes", "annotations", "position_data"] {
+            tx.execute(&format!("UPDATE {table} SET origin = {target} WHERE origin IN ({others})"), [])?;
+        }
+        let joined = tx.execute(&format!("DELETE FROM origins WHERE id IN ({others})"), [])?;
+        tx.commit()?;
+        Ok(joined)
+    }
+
+    /// [`Database::merge_with`]; `dry` only looks, changing nothing. With
+    /// `own_as`, the other file's own data is kept under that origin uuid
+    /// instead of its own.
     fn merge_inner(
         &mut self,
         path: &Path,
         name: &str,
+        own_as: Option<&[u8]>,
         fingerprints: bool,
         earlier: EarlierLines,
         dry: bool,
@@ -177,7 +230,7 @@ impl Database {
             },
         )?;
         conn.execute("ATTACH DATABASE ?1 AS src", [path.to_string_lossy()])?;
-        let result = merge_attached(conn, &uuid, name, fingerprints, earlier, dry);
+        let result = merge_attached(conn, &uuid, own_as, name, fingerprints, earlier, dry);
         let detach = conn.execute("DETACH DATABASE src", []);
         let report = result?;
         detach?;
@@ -302,7 +355,7 @@ impl Database {
                 }
                 tx.commit()?;
             }
-            self.merge_inner(&copy, annotator.unwrap_or(name), true, earlier, dry)
+            self.merge_inner(&copy, annotator.unwrap_or(name), None, true, earlier, dry)
         })();
         remove_scratch(&copy);
         result
@@ -316,6 +369,18 @@ impl Database {
         };
         dir.join(format!("import-{}.db", hex(&crate::random_id()[..8])))
     }
+}
+
+/// The name of arimaa.com's archive's origin ([`Database::merge_archive`]).
+pub const ARCHIVE_NAME: &str = "base";
+
+/// The origin of arimaa.com's archive, the same in every database.
+fn archive_uuid() -> [u8; 16] {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(b"howdah arimaa.com archive");
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&digest[..16]);
+    id
 }
 
 /// The origin of an annotator's records, the same in every database:
@@ -380,12 +445,14 @@ fn eval_depth(payload: &[u8]) -> f64 {
 
 fn merge_attached(
     conn: &mut rusqlite::Connection,
-    uuid: &[u8],
+    src_uuid: &[u8],
+    own_as: Option<&[u8]>,
     name: &str,
     fingerprints: bool,
     earlier: EarlierLines,
     dry: bool,
 ) -> Result<MergeReport> {
+    let uuid = own_as.unwrap_or(src_uuid);
     let mut report = MergeReport::default();
     let tx = conn.transaction()?;
     let t = now();
@@ -399,6 +466,7 @@ fn merge_attached(
             .collect::<rusqlite::Result<_>>()?;
         let mut has_own = false;
         for (id, u, n) in rows {
+            let u = if u == src_uuid { uuid.to_vec() } else { u };
             // Unnamed origins take the name the import was given.
             let n = if n.trim().is_empty() { name.to_string() } else { n };
             has_own |= u == uuid;

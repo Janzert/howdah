@@ -862,6 +862,11 @@ the Games panel's Import…, Export… and Sources….
   the engine alone (not its version or net), so a newer version's is
   still the same analysis to ask about. With `Ask` the groups
   are only looked at first, and imported only if none has earlier lines.
+  The archive's base and deltas are each a database with a uuid of its
+  own, but one source: `merge_archive` keeps each pack's own data under
+  one origin with a fixed uuid (`archive_uuid`, named `base`), and
+  `collapse_archive` joins the per-pack origins that databases from
+  before it have.
 - **Sources** (`Database::origins`, `remove_origin`, `Filter::from_db`):
   each origin with its counts; the list can be narrowed to what came
   from one (the games it brought or annotated). Removing one deletes its

@@ -18,6 +18,13 @@ young).
   holds, through which date, and when it was last updated, with how
   many games that added.
 
+### Changed
+
+- Sources… lists arimaa.com's archive once, however many updates have
+  been installed, so Remove and the Source filter cover all of its
+  games. A game database that listed each update apart has them joined
+  the next time Howdah opens it.
+
 ## [0.9.0] - 2026-11-25
 
 ### Added

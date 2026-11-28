@@ -422,7 +422,13 @@ plans the engine test and tournament runner.
   scratch database and merges it, matching games by fingerprint too
   (records only), records with an `Annotator` each in a scratch database
   whose uuid comes from the name (`annotator_uuid`), so one engine's
-  analyses are one source. Variations keep their origin
+  analyses are one source. The archive's packs (a base and its deltas,
+  each a database with its own uuid) go in with `merge_archive`, which
+  keeps their own data under one origin, `ARCHIVE_NAME` (`base`) with
+  `archive_uuid`, the same in every database, so the archive is one
+  source; `collapse_archive` joins the one-per-pack origins of
+  databases from before that (at the next update, and when the app's
+  `Library` opens). Variations keep their origin
   (`nodes.origin`, none for this database's own; `save` carries it and
   the user's annotations' origins across renumbering, `node_map`).
   Lines a game has from the import's sources that the import's don't
@@ -877,7 +883,8 @@ plans the engine test and tournament runner.
     and offers what `base::plan` says is needed (`BaseInfo.newGames`
     when that's only a delta); `install` streams each file beside
     `games.db` (`base-download/`, removed after), checks size and
-    SHA-256, unpacks, and `Library::merge_base`s it, recording the
+    SHA-256, unpacks, and `Library::merge_base`s it (`merge_archive`: one
+    source for the whole archive), recording the
     time reached after each, sending `library://base` (`BaseProgress`,
     one download count over all the files) as it goes, and at the end
     when and what it added (`meta`'s `base_updated`,
