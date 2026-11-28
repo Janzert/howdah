@@ -319,7 +319,16 @@ impl Library {
         if id == 1 {
             return Err(ApiError::state("this computer's own games can't be removed as a source"));
         }
-        let r = self.try_with(|db| db.remove_origin(id))?;
+        // Without the archive, nothing is installed: the Games panel offers
+        // it again, and updates by themselves stop.
+        let r = self.try_with(|db| {
+            let archive = db.is_archive_origin(id)?;
+            let r = db.remove_origin(id)?;
+            if archive {
+                crate::base::forget(db)?;
+            }
+            Ok(r)
+        })?;
         Ok(LibraryRemoveView {
             games: r.games,
             games_kept: r.games_kept,
@@ -805,6 +814,29 @@ impl StoredEval {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_the_archive_forgets_it_was_installed() {
+        let dir = std::env::temp_dir().join(format!("howdah-forget-archive-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pack = dir.join("pack.db");
+        let _ = std::fs::remove_file(&pack);
+        let mut other = howdah_db::Database::open_in_memory().unwrap();
+        let mut game = GameData::new();
+        game.source = Some(howdah_db::SourceKey::arimaa_com("5"));
+        game.gid = howdah_db::gid_for(game.source.as_ref().unwrap());
+        other.save(&game).unwrap();
+        other.connection().execute("VACUUM INTO ?1", [pack.to_string_lossy()]).unwrap();
+
+        let library = Library::in_memory();
+        library.with("merge", |db| db.merge_archive(&pack)).unwrap();
+        library.with("mark", |db| db.set_meta(crate::base::BASE_AT, "1")).unwrap();
+        let sources = library.sources().unwrap();
+        let archive = sources.iter().find(|s| !s.own).unwrap();
+        library.remove_source(archive.id).unwrap();
+        assert_eq!(library.meta(crate::base::BASE_AT), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn player_ratings_only_with_the_archive() {

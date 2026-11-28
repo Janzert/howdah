@@ -191,6 +191,13 @@ impl Database {
         Ok(joined)
     }
 
+    /// Whether origin `id` is arimaa.com's archive ([`Database::merge_archive`]).
+    pub fn is_archive_origin(&self, id: i64) -> Result<bool> {
+        let uuid: Option<Vec<u8>> =
+            self.conn.query_row("SELECT uuid FROM origins WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        Ok(uuid.is_some_and(|u| u == archive_uuid()))
+    }
+
     /// [`Database::merge_with`]; `dry` only looks, changing nothing. With
     /// `own_as`, the other file's own data is kept under that origin uuid
     /// instead of its own.

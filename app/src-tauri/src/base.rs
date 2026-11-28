@@ -530,6 +530,14 @@ fn thousands(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
+/// Forgets the installed archive, once its source is removed.
+pub(crate) fn forget(db: &mut howdah_db::Database) -> howdah_db::Result<()> {
+    for key in [BASE_AT, BASE_GAMES, BASE_THROUGH, BASE_UPDATED] {
+        db.delete_meta(key)?;
+    }
+    Ok(())
+}
+
 impl Library {
     /// Merges an unpacked base or delta and records the time it reaches.
     pub fn merge_base(

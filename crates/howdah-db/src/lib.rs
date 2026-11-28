@@ -133,6 +133,11 @@ impl Database {
         Ok(())
     }
 
+    pub fn delete_meta(&mut self, key: &str) -> Result<()> {
+        self.writable()?.execute("DELETE FROM meta WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
     /// This database's id.
     pub fn uuid(&self) -> Result<String> {
         Ok(self.conn.query_row("SELECT value FROM meta WHERE key = 'uuid'", [], |r| r.get(0))?)

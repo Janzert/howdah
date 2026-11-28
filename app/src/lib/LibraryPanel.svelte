@@ -302,6 +302,7 @@
     onChanged={() => {
       void load();
       void loadSources();
+      void loadBase();
     }}
     onClose={() => (showSources = false)}
   />
