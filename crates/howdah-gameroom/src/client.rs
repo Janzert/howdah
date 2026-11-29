@@ -511,6 +511,10 @@ pub struct GameInfo {
     /// where the list says (`livegames`' `plycount`, which counts moves
     /// per side as the archive's does).
     pub move_number: Option<u32>,
+    /// When it was made (`createdts`, Unix seconds), where the list says
+    /// (`mygames` does). A game made by accepting an invitation has the
+    /// invitation's time, which ties the two.
+    pub created: Option<String>,
 }
 
 impl GameInfo {
@@ -526,6 +530,7 @@ impl GameInfo {
             postal: r.flag("postal"),
             turn: r.str("turn").as_deref().and_then(crate::state::side_from_letter),
             move_number: r.int("plycount").and_then(|n| u32::try_from(n).ok()),
+            created: r.nonempty("createdts"),
         })
     }
 }
@@ -1124,10 +1129,20 @@ impl Lobby {
 
     /// Accepts an invitation to the user. The game it makes is in the
     /// user's games (`mygames`); the user isn't seated yet.
+    ///
+    /// The page says "You have accepted the challenge"; a client that
+    /// doesn't follow redirects has also been answered with a redirect
+    /// (2026-10-17), the invitation accepted all the same.
     pub async fn accept_invite(&self, inviter_id: &str, created: &str) -> Result<(), Error> {
         let url = format!("{}acceptInvite.cgi?id={inviter_id}&ts={created}", self.base);
-        let page = self.http.get_page(&url, Some(&self.cookie_header()?)).await?;
-        if page.contains("Accepted") { Ok(()) } else { Err(self.page_error(&page)) }
+        let reply = self.http.page_reply(&url, Some(&self.cookie_header()?), None, REQUEST_TIMEOUT).await?;
+        match reply.status {
+            404 => Err(Error::Refused),
+            300..400 => Ok(()),
+            s if !(200..300).contains(&s) => Err(Error::Status(s)),
+            _ if accepted_page(&reply.body) => Ok(()),
+            _ => Err(self.page_error(&reply.body)),
+        }
     }
 
     /// Declines an invitation to the user, with `reason`.
@@ -1247,6 +1262,11 @@ impl Lobby {
 }
 
 /// A player id for a query string: digits only.
+/// Whether `acceptInvite.cgi`'s page says the invitation was accepted.
+fn accepted_page(page: &str) -> bool {
+    page.to_ascii_lowercase().contains("accepted")
+}
+
 fn player_query(id: &str) -> Result<&str, Error> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
         return Err(Error::Server(format!("not a player id: {id:?}")));
@@ -1594,7 +1614,8 @@ mod tests {
     fn lobby_lists() {
         let r = Record::decode(
             r#"{"time":1000,"me":{"id":"21","username":"me","auth":123456789012},"chatCount":"2",
-              "mygames":[{"id":"7","wusername":"me","busername":null,"timecontrol":"2m/5m","rated":"0","turn":"w"}],
+              "mygames":[{"id":"7","wusername":"me","busername":null,"timecontrol":"2m/5m","rated":"0","turn":"w",
+                          "createdts":"1795938699"}],
               "opengames":[{"id":"7","wusername":"me","busername":""},
                            {"id":"8","wusername":"","busername":"them","timecontrol":"1m/2m","rated":"1","schts":"0"},
                            {"id":"9","wusername":"later","busername":"","schts":"5000"}],
@@ -1609,6 +1630,7 @@ mod tests {
         assert_eq!((games.live[0].move_number, games.live[0].turn), (Some(12), Some(Color::Silver)));
         assert_eq!(games.mine.len(), 1);
         assert_eq!(games.mine[0].players, [Some("me".into()), None]);
+        assert_eq!(games.mine[0].created.as_deref(), Some("1795938699"));
         assert_eq!(games.user_id.as_deref(), Some("21"));
         assert_eq!(games.username.as_deref(), Some("me"));
         assert_eq!(games.chat_auth.as_deref(), Some("123456789012"));
@@ -1618,6 +1640,13 @@ mod tests {
         let open = &games.open[0];
         assert_eq!((open.gid.as_str(), open.rated), ("8", true));
         assert_eq!(open.players, [None, Some("them".into())]);
+    }
+
+    #[test]
+    fn accept_pages_are_read() {
+        assert!(accepted_page("<h2>Challenge Accepted</h2>"));
+        assert!(accepted_page("You have accepted the challenge from someone."));
+        assert!(!accepted_page("<h2>Error</h2> No such invitation."));
     }
 
     #[test]

@@ -7,6 +7,7 @@ import type { ChatArchiveChanged } from './bindings/ChatArchiveChanged';
 import type { ChatRoomView } from './bindings/ChatRoomView';
 import type { EngineOutput } from './bindings/EngineOutput';
 import type { GameroomGames } from './bindings/GameroomGames';
+import type { GameroomStatus } from './bindings/GameroomStatus';
 import type { InvitationAnswer } from './bindings/InvitationAnswer';
 import type { SessionUpdate } from './bindings/SessionUpdate';
 import type { SessionsChanged } from './bindings/SessionsChanged';
@@ -21,8 +22,11 @@ export interface EventMap {
   'analysis://update': AnalysisView;
   /** The followed arimaa.com game's state, when it changes. */
   'gameroom://watch': WatchView;
-  /** The lobby's lists, every 50 s while logged in to arimaa.com. */
+  /** The lobby's lists, every 20 s while logged in to arimaa.com. */
   'gameroom://lobby': GameroomGames;
+  /** The arimaa.com login ended: it expired and couldn't be renewed, or
+   * the user logged out. */
+  'gameroom://status': GameroomStatus;
   /** How an invitation the user sent was answered. */
   'gameroom://invitation': InvitationAnswer;
   /** The gameroom's chat room, when it changes. */
@@ -49,6 +53,7 @@ export const EVENT_NAMES: (keyof EventMap)[] = [
   'analysis://update',
   'gameroom://watch',
   'gameroom://lobby',
+  'gameroom://status',
   'gameroom://invitation',
   'chatroom://changed',
   'chatarchive://changed',

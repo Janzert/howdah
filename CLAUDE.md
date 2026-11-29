@@ -1285,7 +1285,10 @@ plans the engine test and tournament runner.
     (`invite_gameroom_player`; a task waits for the answer and sends it
     as `gameroom://invitation`; accepted, the lobby opens a window playing
     it), and Your games lists them with
-    Accept (`accept_gameroom_invitation`, which also takes the seat),
+    Accept (`accept_gameroom_invitation`, which also takes the seat;
+    `acceptInvite.cgi` may answer with a redirect, and the game is the
+    one in `mygames` with the invitation's `createdts`, looked for a
+    few times since the list may lag, `accepted_game`),
     Decline (a message box opens in the row: the optional reason
     `declineInvite.cgi` passes on to the inviter) and Cancel. Announcements (`GameroomGames.announcements`,
     `AnnouncementView` with `age` by the server's clock) show at the top
@@ -1309,13 +1312,16 @@ plans the engine test and tournament runner.
     it opens with `playGameroomGame(gid, side, unrated)`; the server's
     answer shows under the form. Play, Watch, Open and Accept each open a game
     window (`onOpen`). While logged in, `Gameroom::watch_lobby` polls
-    `state` every 50 s and sends `gameroom://lobby` (with the `user`
+    `state` every 20 s and sends `gameroom://lobby` (with the `user`
     the lists are for; `Gameroom::games` keeps the last lists,
     `gameroom_last_games`): the lobby counts invitations to the user and
     their postal games waiting on their move (`lib/gameroom.ts`'s
     `myTurn`) and announces new ones, and game windows show the count on
-    their ⋯ menu. The screen takes the poll's lists too, refreshes
-    them every 20 s while it's shown, and after an error checks
+    their ⋯ menu. A login that ends without the frontend asking (it
+    expired and couldn't be renewed, or another window logged out)
+    goes out as `gameroom://status`. The screen takes the poll's lists
+    too, asks for them itself while it's shown only when they're over
+    30 s old, and after an error checks
     the login, showing the login form if it has expired. `WatchPanel.svelte` under the comment box
     shows the followed game's state (spectators don't get the chat),
     "<Side>'s time is up; waiting for arimaa.com to end the game" while

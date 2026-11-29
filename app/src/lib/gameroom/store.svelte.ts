@@ -88,9 +88,10 @@ export interface NewGameSpec {
   message: string;
 }
 
-/** How often the lists are refreshed while the arimaa.com screen is shown,
- * as the browser lobby does. */
-const REFRESH_MS = 20_000;
+/** How old the lists may get while the arimaa.com screen is shown before
+ * it asks for them itself. The backend's poll brings them every 20 s, as
+ * the browser lobby asks; this covers a poll that fails or is late. */
+const REFRESH_MS = 30_000;
 
 /** The least time between fetches of the page of recent games, which is
  * large and can be slow to arrive. */
@@ -248,9 +249,23 @@ class GameroomStore {
     this.#onGames = onGames;
     if (this.#started) return () => {};
     this.#started = true;
-    // The backend's poll, every 50 s while logged in.
-    const unlisten = on('gameroom://lobby', (g) => {
-      if (this.user && g.user === this.user) this.setGames(g);
+    // The backend's poll, every 20 s while logged in.
+    const unlistenLobby = on('gameroom://lobby', (g) => {
+      if (!this.user || !g.user) return;
+      if (g.user === this.user) this.setGames(g);
+      // The login named the user by what was typed (an email address,
+      // when its lists failed); the backend has the gameroom's name now.
+      else
+        void api.gameroomStatus().then((s) => {
+          this.setUser(s.username);
+          if (s.username === g.user) this.setGames(g);
+        });
+    });
+    // The login ended without being asked here (it expired, or another
+    // window logged out).
+    const unlistenStatus = on('gameroom://status', (s) => {
+      this.savedUser = s.savedUsername;
+      if (s.username !== this.user) this.setUser(s.username);
     });
     api.gameroomStatus().then((s) => {
       this.savedUser = s.savedUsername;
@@ -259,16 +274,18 @@ class GameroomStore {
     });
     return () => {
       this.#started = false;
-      void unlisten.then((f) => f());
+      void unlistenLobby.then((f) => f());
+      void unlistenStatus.then((f) => f());
     };
   }
 
-  /** Refreshes the lists every `REFRESH_MS` while the window is shown;
-   * returns the function that stops it. */
+  /** Refreshes the lists while the window is shown once they're older
+   * than `REFRESH_MS`; returns the function that stops it. */
   autoRefresh(): () => void {
     const timer = setInterval(() => {
-      if (this.user && !this.busy && !document.hidden) this.refresh(true);
-    }, REFRESH_MS);
+      const stale = this.updatedAt == null || performance.now() - this.updatedAt > REFRESH_MS;
+      if (this.user && !this.busy && !document.hidden && stale) this.refresh(true);
+    }, 5_000);
     return () => clearInterval(timer);
   }
 

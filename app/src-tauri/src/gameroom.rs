@@ -79,12 +79,23 @@ pub const INVITATION_ANSWER: &str = "gameroom://invitation";
 /// in: new invitations, and the user's games waiting on their move.
 pub const LOBBY_UPDATE: &str = "gameroom://lobby";
 
-/// How often the lobby watcher asks for the lobby's state (the browser
-/// lobby asks every 20 s while it's open). It also keeps the login from
-/// expiring while idle, and the user in the gameroom's list of who's
-/// online, which leaves out anyone whose last lobby request is over 60 s
-/// old (`howdah_gameroom::ONLINE_IDLE`).
-const LOBBY_POLL: Duration = Duration::from_secs(50);
+/// Event carrying the [`GameroomStatus`] when the login ends without the
+/// frontend asking: it expired and couldn't be renewed, or the user
+/// logged out.
+pub const STATUS_UPDATE: &str = "gameroom://status";
+
+/// How often the lobby watcher asks for the lobby's state, as the browser
+/// lobby does while it's open: an inviter may give up waiting within a
+/// couple of minutes, so an invitation should show soon. It also keeps
+/// the login from expiring while idle, and the user in the gameroom's
+/// list of who's online, which leaves out anyone whose last lobby
+/// request is over 60 s old (`howdah_gameroom::ONLINE_IDLE`).
+const LOBBY_POLL: Duration = Duration::from_secs(20);
+
+/// The pauses before each look for the game an accepted invitation
+/// made (the first at once), since the lists may not have it right away.
+const ACCEPTED_GAME_WAITS: [Duration; 4] =
+    [Duration::ZERO, Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(6)];
 
 /// How long a started server bot has to open its game, and how often
 /// the open games are checked meanwhile. A bot starts as a new process,
@@ -362,6 +373,7 @@ impl Gameroom {
         *lock(&self.player) = None;
         *lock(&self.last_games) = None;
         *lock(&self.user_id) = None;
+        emit(&self.events, STATUS_UPDATE, self.status());
         match old {
             Some(mut lobby) => lobby.logout().await.map_err(net_error),
             None => Ok(()),
@@ -377,6 +389,8 @@ impl Gameroom {
             *slot = None;
             *lock(&self.login) = None;
             *lock(&self.player) = None;
+            *lock(&self.last_games) = None;
+            emit(&self.events, STATUS_UPDATE, self.status());
             return Err(ApiError::state("the arimaa.com login has expired: log in again"));
         };
         let mut lobby = new_lobby(&self.http);
@@ -548,23 +562,19 @@ impl Gameroom {
             .find(|i| i.inviter_id == inviter_id && i.created == created)
             .ok_or_else(|| ApiError::state("that invitation is no longer open"))?;
         with_lobby!(self, |l| l.accept_invite(inviter_id, created))?;
-        // The game it made: the newest of the user's games against the
-        // inviter.
-        let games = with_lobby!(self, |l| l.games())?;
-        let inviter = inv.inviter_side.index();
-        let gid = games
-            .mine
-            .iter()
-            .filter(|g| {
-                g.players[inviter]
-                    .as_deref()
-                    .zip(inv.opponent.as_deref())
-                    .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
-            })
-            .filter_map(|g| g.gid.parse::<u64>().ok())
-            .max()
-            .ok_or_else(|| ApiError::state("accepted, but the game isn't among your games yet"))?;
-        Ok((gid.to_string(), inv.inviter_side.opponent()))
+        // The game it made, which the lists may not have at once.
+        for wait in ACCEPTED_GAME_WAITS {
+            tokio::time::sleep(wait).await;
+            if let Ok(games) = with_lobby!(self, |l| l.games())
+                && let Some(gid) = accepted_game(&games.mine, &inv)
+            {
+                return Ok((gid, inv.inviter_side.opponent()));
+            }
+        }
+        Err(ApiError::state(
+            "the invitation was accepted, but arimaa.com doesn't list the game yet: \
+             play it from Your games in a moment",
+        ))
     }
 
     /// Declines the invitation from `inviter_id` sent at `created`.
@@ -846,6 +856,29 @@ fn new_bot_game<'a>(
     bot_games(games, name, bot_side)
         .filter(|g| !before.contains(&g.gid))
         .max_by_key(|g| g.gid.parse::<u64>().unwrap_or(0))
+}
+
+/// The game accepting `inv` made, among the user's games: the one with
+/// the invitation's time (`mygames`' `createdts`), or else the newest
+/// against the inviter at their side among those listed without a time
+/// (an older game against the same player has another time, and the
+/// new one may not be listed yet).
+fn accepted_game(mine: &[GameInfo], inv: &Invitation) -> Option<String> {
+    if let Some(g) = mine.iter().find(|g| g.created.as_deref() == Some(inv.created.as_str())) {
+        return Some(g.gid.clone());
+    }
+    let inviter = inv.inviter_side.index();
+    mine.iter()
+        .filter(|g| g.created.is_none())
+        .filter(|g| {
+            g.players[inviter]
+                .as_deref()
+                .zip(inv.opponent.as_deref())
+                .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+        })
+        .filter_map(|g| g.gid.parse::<u64>().ok())
+        .max()
+        .map(|gid| gid.to_string())
 }
 
 fn invitation_view(i: Invitation, incoming: bool) -> InvitationView {
@@ -2102,6 +2135,31 @@ mod tests {
         let gold = new_bot_game(&games, "bot_ShallowBlue", Color::Gold, &[]).unwrap();
         assert_eq!(gold.gid, "101");
         assert!(new_bot_game(&games, "bot_Missing", Color::Gold, &[]).is_none());
+    }
+
+    #[test]
+    fn an_accepted_invitations_game_is_found() {
+        let r = Record::decode(
+            r#"{"invitedmegames":[{"invitor":"5","invited":"9","createdts":"1795938699","invitorside":"b",
+                "opponent":{"username":"bot_inviter"}}],
+              "mygames":[
+              {"id":"540400","wusername":"me","busername":"bot_inviter","createdts":"1795930000"},
+              {"id":"540457","wusername":"me","busername":"bot_inviter","createdts":"1795938699"},
+              {"id":"540300","wusername":"me","busername":"bot_inviter"}]}"#,
+        )
+        .unwrap();
+        let games = LobbyGames::from_state(&r);
+        let inv = &games.invited_me[0];
+        // By the invitation's time, not the newest against the inviter.
+        assert_eq!(accepted_game(&games.mine, inv).as_deref(), Some("540457"));
+        // Without times, the newest against the inviter at their side.
+        let untimed: Vec<GameInfo> =
+            games.mine.iter().cloned().map(|g| GameInfo { created: None, ..g }).collect();
+        assert_eq!(accepted_game(&untimed, inv).as_deref(), Some("540457"));
+        let other_side = Invitation { inviter_side: Color::Gold, ..inv.clone() };
+        assert_eq!(accepted_game(&untimed, &other_side), None);
+        // Not listed yet: an older game against the inviter isn't it.
+        assert_eq!(accepted_game(&games.mine[..1], inv), None);
     }
 
     #[test]

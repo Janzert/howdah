@@ -220,6 +220,15 @@
 
   const theme = $derived(findTheme(settings.theme));
 
+  // Logged out (here, in another window, or by an expired login): nothing
+  // waits on arimaa.com.
+  $effect(() => {
+    if (gameroom.user === null) {
+      invitationCount = 0;
+      postalTurns = [];
+    }
+  });
+
   $effect(() => setAppearance(settings.appearance));
   $effect(() => setChatFontSize(settings.chatFontSize));
   $effect(() => setMuted(!settings.sound));

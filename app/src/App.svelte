@@ -393,6 +393,9 @@
       if (chat.length > 0) requestAttention('New chat');
     });
     const unlistenLobby = on('gameroom://lobby', lobbyGames);
+    const unlistenStatus = on('gameroom://status', (s) => {
+      if (!s.username) lobbyLists = null;
+    });
     const unlistenTourney = on('tourney://changed', (u) => {
       const shown = view?.testGame;
       if (shown && (u.test?.id === shown.test || u.game?.test === shown.test)) {
@@ -429,6 +432,7 @@
       unlistenAnalysis.then((f) => f());
       unlistenWatch.then((f) => f());
       unlistenLobby.then((f) => f());
+      unlistenStatus.then((f) => f());
       unlistenTourney.then((f) => f());
     };
   });

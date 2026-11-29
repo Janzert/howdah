@@ -44,11 +44,14 @@ architecture. Decided and checked against the live server in October 2026.
 ## The lobby
 
 - One ASIP 2.0 `state` request gives the live games, the last few
-  finished, the user's games, the open games and the invitations. The
-  lobby window asks every 20 s while it's shown (as the browser lobby
-  does), and a lobby watcher asks every 50 s while the user is logged
-  in, also while the lobby is hidden: it counts invitations to the user
-  and keeps the login alive. The backend keeps the last lists, so a game
+  finished, the user's games, the open games and the invitations. A
+  lobby watcher asks every 20 s while the user is logged in (as the
+  browser lobby does while it's open), also while the lobby is hidden:
+  it counts invitations to the user, which can lapse within minutes,
+  and keeps the login alive. The lobby window takes its lists, and asks
+  itself only when they're over 30 s old. A login that expires and
+  can't be renewed is announced (`gameroom://status`), so the lobby
+  shows the login form rather than old lists. The backend keeps the last lists, so a game
   window opened between polls shows the counts at once.
 - Postal games aren't in the live list; "Show postal games" fetches the
   gameroom's postal page, only when asked.
@@ -281,7 +284,7 @@ architecture. Decided and checked against the live server in October 2026.
   move, or the gameroom's "No time limit", `0/0/0/0/0`, which is played
   untimed). The New game form offers the gameroom's postal time controls,
   clocks of a day or more read `Nd h:mm`, and the user's games show which
-  wait on the user's move. While logged in, the lobby check every 50 s
+  wait on the user's move. While logged in, the lobby check every 20 s
   counts those in the lobby and on the game windows' ⋯ menu, and the
   lobby announces new ones (games open in a window aside). The lobby's list has no turn before the first
   move, which is taken as gold's setup.
