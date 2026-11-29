@@ -56,10 +56,24 @@ export class PlayerPage {
 
   /** Counts the loads, so replies for an earlier one are dropped. */
   #shown = 0;
+  /** Who was logged in at the last load; `undefined` before the first. */
+  #loadedFor: string | null | undefined = undefined;
 
   constructor(player: PlayerRef) {
     this.player = player;
-    this.#load();
+  }
+
+  /** Loads the page when it's shown: the first time, and again when a
+   * part failed under another login (the page asks through the login,
+   * so one opened while logged out has only errors). */
+  shown() {
+    const user = gameroom.user ?? null;
+    if (this.#loadedFor === undefined) this.#load();
+    else if (this.#loadedFor !== user && this.#failed()) this.#load(this.tab);
+  }
+
+  #failed() {
+    return [this.profile, this.history, this.games, this.record, this.against].some((p) => p.error != null);
   }
 
   /** Game `g` with the player's own rating before it, from their rating
@@ -80,6 +94,7 @@ export class PlayerPage {
 
   #load(tab: 'games' | 'record' = 'games') {
     const shown = ++this.#shown;
+    this.#loadedFor = gameroom.user ?? null;
     const player = this.player;
     this.tab = tab;
     this.profile = empty();

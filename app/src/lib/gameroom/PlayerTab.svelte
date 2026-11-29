@@ -6,6 +6,7 @@
   // by result, ending and rated, all without asking the server for more.
   // Opened from the online players; an opponent in the record opens
   // their own panel.
+  import { untrack } from 'svelte';
   import { clock } from '../clock.svelte';
   import type { RecordLineView } from '../bindings/RecordLineView';
   import type { TallyView } from '../bindings/TallyView';
@@ -25,6 +26,14 @@
   import { gameroom } from './store.svelte';
 
   let { page }: { page: PlayerPage } = $props();
+
+  // Shown only while logged in (the frame shows the login form until
+  // then), so the page loads, or loads again after failing logged out,
+  // once there's a login to ask through.
+  $effect(() => {
+    void gameroom.user;
+    untrack(() => page.shown());
+  });
 
   const p = $derived(page.profile.value);
   const username = $derived(p?.username ?? page.player.username);
