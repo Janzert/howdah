@@ -25,6 +25,13 @@ young).
   games. A game database that listed each update apart has them joined
   the next time Howdah opens it.
 
+### Fixed
+
+- The board no longer shrinks during a game when captured pieces fill
+  up a player bar. In a short window the bar used to wrap to a second
+  row; now the name shortens and the captured pieces' icons get smaller
+  instead.
+
 ## [0.9.0] - 2026-11-25
 
 ### Added

@@ -145,10 +145,14 @@
   .dot.silver {
     background: #c9ced6;
   }
-  /* At narrow widths the name shortens (it grows from 4em up to its full
-     width, ahead of the spacer); only if that's not enough do the captures
-     and the clock wrap below, and the captures wrap among themselves only
-     when they alone are wider than the bar. */
+  /* The bar's height must not change as pieces are captured: the board is
+     sized from the height the bars leave, so a bar that wrapped to a second
+     row shrank the board mid-game. So the captures never decide whether the
+     bar wraps (their flex basis is 0): they take the room left beside the
+     clock first, up to their full width, then the name shortens (from its
+     full width down to 4em), then the captures' icons shrink, and last
+     they're cut off (the tooltip and label still list them all). Only the
+     name's 4em and the clock wrap the bar, at widths too narrow for both. */
   .name {
     font-weight: 600;
     white-space: nowrap;
@@ -156,6 +160,8 @@
     text-overflow: ellipsis;
     flex: 1000 1 4em;
     max-width: max-content;
+    /* The captures' height, so a wrapped bar's row doesn't grow with the first. */
+    line-height: 24px;
   }
   .tag.away {
     color: var(--warn);
@@ -187,25 +193,32 @@
   }
   .captured {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0 6px;
+    gap: 0 4px;
+    flex: 1000000 1 0;
+    max-width: max-content;
     min-width: 0;
+    overflow: hidden;
   }
+  /* Icons and counts are laid out together, so only the icons shrink. */
   .cap {
-    display: flex;
-    align-items: center;
+    display: contents;
   }
   .cap svg {
+    flex: 0 1 24px;
     width: 24px;
+    min-width: 10px;
     height: 24px;
   }
   .count {
+    flex: none;
     font-size: 12px;
     font-weight: 600;
     color: var(--muted);
-    margin-left: 1px;
+    margin-left: -3px;
   }
+  /* Takes what's left once the name and the captures have their full
+     widths. */
   .spacer {
     flex: 1;
   }
