@@ -66,7 +66,7 @@ game archive offline. It runs on Windows, Linux and macOS.
   (under any name they've had), opponent, side, result, ending, date,
   rated or not, and where it came from.
 - arimaa.com's whole game archive (over 425,000 games) is one download
-  from the Games panel, with small updates for the games added since. Its
+  from the Game database panel, with small updates for the games added since. Its
   games then open at once, offline.
 - A setup explorer: the setups gold and silver play, silver's replies to
   a setup, and the moves after them, each with how often it was played,
@@ -78,7 +78,7 @@ game archive offline. It runs on Windows, Linux and macOS.
   analysis and chat, and import someone else's: what you both added is
   joined.
 
-![The Games panel's setup explorer: silver's replies to gold's most played setup in rated games, each drawn as it stood, with the number of games, gold's score, the score the ratings predicted, the average rating and when it was last played](docs/images/setup-explorer.png)
+![The Game database panel's setup explorer: silver's replies to gold's most played setup in rated games, each drawn as it stood, with the number of games, gold's score, the score the ratings predicted, the average rating and when it was last played](docs/images/setup-explorer.png)
 
 ![A board with its Explorer open after the setups of a 2024 World Championship game: the first moves gold played from that position in 3,939 games, with their scores, and Sharp analysing it below](docs/images/explorer.png)
 

@@ -1,4 +1,4 @@
-// Words and dates for the lobby's Games panel (the game database's list).
+// Words and dates for the lobby's Game database panel (the game database's list).
 import type { LibraryFilter } from './bindings/LibraryFilter';
 import type { LibraryGameView } from './bindings/LibraryGameView';
 import type { LibraryImportView } from './bindings/LibraryImportView';

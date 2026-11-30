@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The lobby's Games panel: the game database's games, newest first,
+  // The lobby's Game database panel: the game database's games, newest first,
   // narrowed by players, dates, where they're from, rated and how they
   // ended. Each opens on a board of its own; Delete takes one out of the
   // database (a second click confirms).
@@ -322,7 +322,7 @@
 
 <div class="screen">
   <header>
-    <h1>Games</h1>
+    <h1>Game database</h1>
     <div class="tabs views" role="tablist" aria-label="View">
       <button role="tab" aria-selected={view === 'games'} class:on={view === 'games'} onclick={() => (view = 'games')}
         >List</button
@@ -623,12 +623,18 @@
     height: 72px;
     display: block;
   }
+  /* In a narrow window the buttons wrap to a row of their own. */
   header {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 10px;
+    gap: 6px 10px;
     margin-bottom: 6px;
     min-height: 30px;
+  }
+  h1,
+  .count {
+    white-space: nowrap;
   }
   h1 {
     margin: 0;

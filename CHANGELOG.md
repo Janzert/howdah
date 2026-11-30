@@ -11,15 +11,18 @@ young).
 
 - Once arimaa.com's game archive is in the game database, Howdah adds
   its new games by itself: it looks soon after each day's update is
-  published and downloads it, saying in the Games panel what it added.
-  A new copy of the whole archive still waits for Update. Settings,
-  under Updates, can turn it off.
-- The Games panel's Sources… says how many games arimaa.com's archive
-  holds, through which date, and when it was last updated, with how
-  many games that added.
+  published and downloads it, saying in the Game database panel what
+  it added. A new copy of the whole archive still waits for Update.
+  Settings, under Updates, can turn it off.
+- The Game database panel's Sources… says how many games arimaa.com's
+  archive holds, through which date, and when it was last updated,
+  with how many games that added.
 
 ### Changed
 
+- The lobby's Games panel is now called Game database, since it holds
+  the games you've played, watched and imported and arimaa.com's
+  archive, not the games being played there now.
 - Sources… lists arimaa.com's archive once, however many updates have
   been installed, so Remove and the Source filter cover all of its
   games. A game database that listed each update apart has them joined

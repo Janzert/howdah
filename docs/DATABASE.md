@@ -511,7 +511,7 @@ second; a record opened was saved as a new game.
 
 ### Step 3 (2026-11-17): the game list
 
-The lobby's **Games** panel (under Home in the sidebar) lists the
+The lobby's **Game database** panel (under Home in the sidebar) lists the
 database's games, newest first: by start time, else end time (88
 archive games were forfeited before they started), else when they were
 added. Filters: a player (by any name they've had, any case), an
@@ -618,7 +618,7 @@ database only mirrors.
   today's rate) or to pick up corrections; databases from before it
   still get a delta.
 - **Checking for it:** the app fetches `base.json` at most once a day,
-  keeping it in `meta` between, so opening the Games panel or restarting
+  keeping it in `meta` between, so opening the Game database panel or restarting
   doesn't ask GitHub again; the panel's refresh button checks at once,
   and installing always fetches it afresh. Debug builds use the release
   too, unless `HOWDAH_BASE_URL` names another manifest (a local server)
@@ -627,7 +627,7 @@ database only mirrors.
   (`base_at`, with its games and date). `base::plan` works out what a
   database needs: nothing at the manifest's `at` or later, else the
   delta starting at or closest before its time, else the base and the
-  delta after it: two files at most. The Games panel offers that when
+  delta after it: two files at most. The Game database panel offers that when
   it's anything and this version of Howdah can read every file's
   schema, as "N new games" (the manifest's count less the database's)
   when it's only a delta. Each file streams to `base-download/` beside
@@ -660,7 +660,7 @@ match a record file that carries no ids, so it can be filled in later.
 
 ### Step 6, first part (2026-11-18): the setup explorer
 
-`howdah-db`'s `setups.rs`, and the Games panel's Setups view.
+`howdah-db`'s `setups.rs`, and the Game database panel's Setups view.
 
 - **Keys.** A `Setup` is one side's setup seen from gold's side: its
   16 squares a1 … h1, a2 … h2, silver's ranks 8 and 7 read as 1 and 2,
@@ -693,7 +693,7 @@ match a record file that carries no ids, so it can be filled in later.
   page of the whole archive in a debug build, so `library_games` now
   runs on a blocking thread, as `library_setups` does, not on Tauri's
   main thread.
-- **The panel.** Games has List and Setups views over the same filter
+- **The panel.** Game database has List and Setups views over the same filter
   (`lobby.gamesView`). Setups lists gold's setups, or silver's; a gold
   setup opens silver's replies to it (`lobby.setupExplorer` keeps
   where); Games on a row shows its games in the list with the setups
@@ -715,7 +715,7 @@ pieces covers part of it).
 
 ### Step 6, second part (2026-11-18): the move tree and position search
 
-`howdah-db`'s `explore.rs`, the board's Explorer and the Games panel's
+`howdah-db`'s `explore.rs`, the board's Explorer and the Game database panel's
 position filter.
 
 - **One scan for both.** A `PositionQuery` is a whole position (pieces
@@ -760,12 +760,12 @@ position filter.
   own game (`Filter::exclude`), and is off while the user plays an
   online game, as analysis is (`Session::explorer_position`), and in
   puzzles.
-- **The Games panel's position filter:** Position… opens the position
+- **The Game database panel's position filter:** Position… opens the position
   editor over the panel (`PositionEditor`'s `onSearch`: Find position
   or Find these pieces in place of Analyse and Play, no playable
   position needed); the filter shows the position small, with its match
   (this position, or these pieces), Edit position… and Any position.
-- **Down the line from the setups.** In the Games panel's Setups view a
+- **Down the line from the setups.** In the Game database panel's Setups view a
   silver reply opens the moves played after the pair, and each move the
   moves after it, with a breadcrumb of the setups and moves to go back
   and Games for any point (`library_line`: the setup keys and the moves
@@ -784,7 +784,7 @@ Checked in the browser preview on the bridge's copy of the archive:
 after a common setup pair the tree's 3,940 games and its top move
 (2,296 games) agree with the CLI; playing the move from the tree shows
 silver's replies to it; the board's game list and opening a game at its
-ply (ply 3, the same position); and in the Games panel, the pattern
+ply (ply 3, the same position); and in the Game database panel, the pattern
 gold elephant d4, camel e4 (1,355 games won by elimination), whose
 game opened at 36g, the first time it stood so. The real app's new
 window from a game window's Games list wasn't checked (the browser
@@ -797,7 +797,7 @@ grows past where a scan is quick enough.
 ### Step 7 (2026-11-19): sharing
 
 `howdah-db`'s `share.rs` (export, origins) and `merge.rs` (import), and
-the Games panel's Import…, Export… and Sources….
+the Game database panel's Import…, Export… and Sources….
 
 - **Export** (`Database::export`, `ExportOptions`): a new database file
   at this schema holding the games a `Filter` lets through (or chosen
@@ -907,7 +907,7 @@ Export… open the GTK Open and Save dialogs with their filters and name
 Earlier lines (2026-11-24), checked in the browser preview on the
 bridge's copy of the archive with an engine's quick and final analyses
 of one game (`Annotator` set, a line at every move), with a board open on
-it: the first joined (260 moves); the second asked in the Games panel
+it: the first joined (260 moves); the second asked in the Game database panel
 (73 moves of earlier lines); replacing removed those and added the new
 ones; switching back and forth twice more did the same each time, and
 the board and the database ended with exactly the final analysis's

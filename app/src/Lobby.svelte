@@ -634,7 +634,7 @@
     { id: string; label: string; icon: IconName; badge: number; badgeTitle: string; offline?: boolean }[]
   >([
     { id: 'home', label: 'Home', icon: 'home', badge: 0, badgeTitle: '' },
-    { id: 'games', label: 'Games', icon: 'database', badge: 0, badgeTitle: '' },
+    { id: 'games', label: 'Game database', icon: 'database', badge: 0, badgeTitle: '' },
     {
       id: 'gameroom',
       label: 'arimaa.com',

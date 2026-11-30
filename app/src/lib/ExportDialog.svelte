@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Exporting from the game database (the Games panel's Export…): the
+  // Exporting from the game database (the Game database panel's Export…): the
   // games the list shows, or only engine evals, as a database file in the
   // same format, to share or keep. Whoever imports it sees the user's
   // comments under the name given here.
@@ -99,8 +99,9 @@
 <dialog bind:this={dialog} onclose={onClose} aria-labelledby="export-title">
   <h2 id="export-title">Export games</h2>
   <p class="note">
-    Writes a game database file in Howdah's format, to keep or to share. Anyone can import it into their Games, and what
-    they already have is kept: new games are added, and new variations and comments are joined into games they have.
+    Writes a game database file in Howdah's format, to keep or to share. Anyone can import it into their game database,
+    and what they already have is kept: new games are added, and new variations and comments are joined into games they
+    have.
   </p>
 
   <fieldset>

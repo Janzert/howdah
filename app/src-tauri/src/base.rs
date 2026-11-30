@@ -1,7 +1,7 @@
 //! The base database: arimaa.com's game archive, built with `howdah-db
 //! publish`) and published with its
 //! manifest in the howdah-game-database repository's releases
-//! (`docs/DATABASE.md`, "Step 5"). The app offers it in the Games panel:
+//! (`docs/DATABASE.md`, "Step 5"). The app offers it in the Game database panel:
 //! it works out the files its database needs (`base::plan`: the delta
 //! starting closest before the time it reached, else the base and the
 //! delta after it), downloads each, checks it against the manifest,
@@ -12,7 +12,7 @@
 //! when a newer one is due (`manifest_due`): the job publishes at the
 //! same time each day, so a day after the kept one's `at` (and a margin),
 //! then every `RETRY_EVERY` while it doesn't come, and at least once a
-//! day. So opening the Games panel or restarting doesn't ask GitHub
+//! day. So opening the Game database panel or restarting doesn't ask GitHub
 //! again, and a running app sees a publish soon after it. A failed fetch
 //! waits `FAILED_PAUSE` before the next. The panel's refresh button
 //! checks at once, and installing always fetches it afresh.

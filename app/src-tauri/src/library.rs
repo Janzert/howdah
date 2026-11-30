@@ -319,7 +319,7 @@ impl Library {
         if id == 1 {
             return Err(ApiError::state("this computer's own games can't be removed as a source"));
         }
-        // Without the archive, nothing is installed: the Games panel offers
+        // Without the archive, nothing is installed: the Game database panel offers
         // it again, and updates by themselves stop.
         let r = self.try_with(|db| {
             let archive = db.is_archive_origin(id)?;

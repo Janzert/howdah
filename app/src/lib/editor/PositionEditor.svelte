@@ -28,7 +28,7 @@
     onAnalyse?: (position: PositionSpec) => Promise<string | null>;
     /** Opens the new-game dialog for the position. */
     onPlay?: (position: PositionSpec) => void;
-    /** Searching the game database instead (the Games panel): the games
+    /** Searching the game database instead (the Game database panel): the games
      * reaching the position, or with its pieces on their squares. In
      * place of Analyse and Play, and needing no playable position. */
     onSearch?: (position: PositionSpec, match: 'exact' | 'pieces') => void;

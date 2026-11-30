@@ -841,7 +841,7 @@ plans the engine test and tournament runner.
     `library_eval_engines`, on blocking threads; an import that finds
     earlier lines (`library_import` without `earlier`) changes nothing and
     returns them (`LibraryImportView.undecided`, `earlier`), and the
-    Games panel asks: Replace earlier lines, Keep both or Cancel. Boards
+    Game database panel asks: Replace earlier lines, Keep both or Cancel. Boards
     showing a joined game take it in with `Session::take_stored` (newer
     comments and removed lines only when unchanged since the save before
     the import); the file dialogs are
@@ -867,7 +867,7 @@ plans the engine test and tournament runner.
     merged or shown while `analysis_allowed` is false (a game the user
     plays online), so earlier analysis never shows in a game being
     played; the lookups happen once it's over.
-  - `base.rs`: the base database download (Games panel's card).
+  - `base.rs`: the base database download (Game database panel's card).
     `Base::status` reads the manifest (`MANIFEST_URL`, the
     howdah-game-database repository's `current` release, whose assets
     are swapped; in debug builds `HOWDAH_BASE_URL` instead, which may be
@@ -893,7 +893,7 @@ plans the engine test and tournament runner.
     `auto_installs`: a base is in and only deltas under `AUTO_MAX_BYTES`
     are needed; the lobby asks it every 10 minutes, the first time a
     minute after it opens, while the `autoUpdateGames` setting is on
-    (`lib/baseUpdate.svelte.ts`), and the Games panel shows what an
+    (`lib/baseUpdate.svelte.ts`), and the Game database panel shows what an
     install added from the `done` event, whoever started it.
   - `clock_format.rs`: whether the system writes times on a 12- or a
     24-hour clock (`system_clock`, `SystemClock`), which the webview's

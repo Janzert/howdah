@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Where the game database's contents came from (the Games panel's
+  // Where the game database's contents came from (the Game database panel's
   // Sources…): this computer, arimaa.com's archive, and each file
   // imported, with how much each brought. A source's games can be listed,
   // and what came from it removed.

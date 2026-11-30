@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Games panel's setup explorer: the games the filter lets through,
+  // The Game database panel's setup explorer: the games the filter lets through,
   // by gold's setup, then silver's replies to one, or by silver's setup
   // alone. A setup and its mirror image count as one (the backend writes
   // it with the elephant on files e–h), and a reply keeps its place

@@ -4,7 +4,7 @@
 // publish (`base.rs`), so asking often costs nothing and finds the
 // publish soon after; it installs only small deltas onto an archive
 // already in. A failed
-// check says nothing: the next one will do. The Games panel shows what
+// check says nothing: the next one will do. The Game database panel shows what
 // was added from the `library://base` event.
 import { api } from './api';
 
