@@ -108,7 +108,7 @@
   }
 
   // The position filter, set in the position editor shown over the panel.
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
   let editing = $state<PositionSpec | null>(null);
   let editorFlipped = $state(false);
   async function editPosition() {

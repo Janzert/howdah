@@ -99,7 +99,7 @@
 
   const model = new BoardModel();
   let view = $state<SessionView | null>(null);
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
   let flipped = $state(pref('flipped') === '1');
   let message = $state<string | null>(null);
   /** An engine's move that arrived while the user was looking elsewhere

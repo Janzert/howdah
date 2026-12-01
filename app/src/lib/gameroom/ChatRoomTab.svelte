@@ -56,7 +56,7 @@
   const MAX_LENGTH = 2000;
   /** How near the top of the log, in px, earlier events start loading. */
   const LOAD_WITHIN = 300;
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
 
   // Asked more often while in view; what's shown counts as read.
   $effect(() => {

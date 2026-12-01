@@ -2,7 +2,7 @@
 // a missing or unreadable store just means the defaults. Settings that
 // matter to the backend (engines) live in the app config dir instead.
 import { STEP_MS } from '@howdah/board/board/boardModel.svelte';
-import { findTheme } from '@howdah/board/theme';
+import { findBoardTheme, findPieceSet, splitThemeId } from '@howdah/board/theme';
 import type { Coordinates, HoverInput } from '@howdah/board/types';
 
 export type { Coordinates, HoverInput };
@@ -23,7 +23,10 @@ export const MAX_CHAT_FONT = 24;
 
 export interface SettingsData {
   appearance: Appearance;
-  theme: string;
+  /** The board theme's id. */
+  board: string;
+  /** The piece set's id. */
+  pieces: string;
   /** Board labels: none, the four trap squares, or files and ranks along the edges. */
   coordinates: Coordinates;
   sound: boolean;
@@ -66,7 +69,8 @@ const KEY = 'settings';
 
 export const DEFAULTS: SettingsData = {
   appearance: 'system',
-  theme: findTheme(null).id,
+  board: findBoardTheme(null).id,
+  pieces: findPieceSet(null).id,
   coordinates: 'traps',
   sound: true,
   volume: 100,
@@ -95,12 +99,17 @@ function read(key: string): string | null {
 }
 
 /** Stored values over the defaults, ignoring anything malformed. Reads the
- * separate `theme` and `muted` keys older versions used. */
+ * separate `theme` and `muted` keys older versions used, and the single
+ * `theme` from before boards and pieces were chosen apart. */
 export function parse(stored: string | null, legacy: { theme: string | null; muted: string | null }): SettingsData {
   const s: SettingsData = { ...DEFAULTS };
-  if (legacy.theme) s.theme = legacy.theme;
+  const takeTheme = (id: unknown) => {
+    const split = typeof id === 'string' ? splitThemeId(id) : null;
+    if (split) Object.assign(s, split);
+  };
+  takeTheme(legacy.theme);
   if (legacy.muted != null) s.sound = legacy.muted !== '1';
-  let raw: Partial<Record<keyof SettingsData | 'hoverArrows', unknown>> = {};
+  let raw: Partial<Record<keyof SettingsData | 'hoverArrows' | 'theme', unknown>> = {};
   try {
     raw = stored ? JSON.parse(stored) : {};
   } catch {
@@ -109,7 +118,9 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
   if (raw.appearance === 'system' || raw.appearance === 'light' || raw.appearance === 'dark') {
     s.appearance = raw.appearance;
   }
-  if (typeof raw.theme === 'string') s.theme = raw.theme;
+  takeTheme(raw.theme);
+  if (typeof raw.board === 'string') s.board = raw.board;
+  if (typeof raw.pieces === 'string') s.pieces = raw.pieces;
   if (raw.coordinates === 'none' || raw.coordinates === 'traps' || raw.coordinates === 'all') {
     s.coordinates = raw.coordinates;
   }
@@ -140,7 +151,8 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
   if (raw.hoverInput === 'off' || raw.hoverInput === 'arrows' || raw.hoverInput === 'step') {
     s.hoverInput = raw.hoverInput;
   }
-  s.theme = findTheme(s.theme).id;
+  s.board = findBoardTheme(s.board).id;
+  s.pieces = findPieceSet(s.pieces).id;
   return s;
 }
 
@@ -153,11 +165,17 @@ class Settings {
   set appearance(v: Appearance) {
     this.update({ appearance: v });
   }
-  get theme() {
-    return this.#data.theme;
+  get board() {
+    return this.#data.board;
   }
-  set theme(v: string) {
-    this.update({ theme: v });
+  set board(v: string) {
+    this.update({ board: v });
+  }
+  get pieces() {
+    return this.#data.pieces;
+  }
+  set pieces(v: string) {
+    this.update({ pieces: v });
   }
   get coordinates() {
     return this.#data.coordinates;

@@ -14,7 +14,7 @@ only props, for the Howdah app (`app/`) and other sites (Maqha's web UI).
   one piece.
 - `PlayerBar.svelte`: a player's name, rating, captures and clock.
 - `clock.ts`: clock arithmetic and formatting; `geometry.ts`: squares
-  and board units; `theme.ts` with `themes/`: board and piece themes;
+  and board units; `theme.ts` with `themes/`: board themes and piece sets, chosen apart;
   `sound.ts` with `wav.ts` and `sounds/`: the sounds, played with Web
   Audio.
 - `types.ts`: the data the components take. They match the app's

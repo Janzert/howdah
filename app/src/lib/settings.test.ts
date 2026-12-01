@@ -15,7 +15,8 @@ describe('settings parse', () => {
         appearance: 'dark',
         coordinates: 'all',
         sound: false,
-        theme: 'abstract',
+        board: 'marble',
+        pieces: 'abstract',
         hoverInput: 'step',
         humanAtBottom: false,
         boardsInWindows: true,
@@ -36,7 +37,8 @@ describe('settings parse', () => {
     );
     expect(s).toEqual({
       appearance: 'dark',
-      theme: 'abstract',
+      board: 'marble',
+      pieces: 'abstract',
       coordinates: 'all',
       sound: false,
       hoverInput: 'step',
@@ -60,7 +62,8 @@ describe('settings parse', () => {
         appearance: 'dim',
         coordinates: 'diagonal',
         sound: 'yes',
-        theme: 'gone',
+        board: 'gone',
+        pieces: 'gone',
         analysisEngine: 3,
         volume: 'loud',
         moveTimes: 'all',
@@ -76,7 +79,20 @@ describe('settings parse', () => {
 
   it('reads the keys older versions used', () => {
     expect(parse(JSON.stringify({ hoverArrows: true }), none).hoverInput).toBe('arrows');
-    expect(parse(null, { theme: 'abstract', muted: '1' })).toMatchObject({ theme: 'abstract', sound: false });
+    expect(parse(null, { theme: 'abstract', muted: '1' })).toMatchObject({
+      board: 'abstract',
+      pieces: 'abstract',
+      sound: false,
+    });
+    // The single theme from before boards and pieces were chosen apart.
+    expect(parse(JSON.stringify({ theme: 'classic-marble' }), none)).toMatchObject({
+      board: 'marble',
+      pieces: 'classic',
+    });
+    expect(parse(JSON.stringify({ theme: 'abstract', pieces: 'classic' }), none)).toMatchObject({
+      board: 'abstract',
+      pieces: 'classic',
+    });
     // The settings object wins over them.
     expect(parse(JSON.stringify({ sound: true }), { theme: null, muted: '1' }).sound).toBe(true);
   });

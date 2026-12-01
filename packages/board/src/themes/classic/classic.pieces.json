@@ -1,0 +1,23 @@
+{
+  "id": "classic",
+  "name": "Classic",
+  "attribution": "Classic arimaa.com piece artwork (public domain).",
+  "pieces": {
+    "kind": "image",
+    "scale": 0.92,
+    "srcs": {
+      "E": "pieces/GoldElephant.png",
+      "e": "pieces/SilverElephant.png",
+      "M": "pieces/GoldCamel.png",
+      "m": "pieces/SilverCamel.png",
+      "H": "pieces/GoldHorse.png",
+      "h": "pieces/SilverHorse.png",
+      "D": "pieces/GoldDog.png",
+      "d": "pieces/SilverDog.png",
+      "C": "pieces/GoldCat.png",
+      "c": "pieces/SilverCat.png",
+      "R": "pieces/GoldRabbit.png",
+      "r": "pieces/SilverRabbit.png"
+    }
+  }
+}

@@ -20,6 +20,11 @@ young).
 
 ### Changed
 
+- The board and the pieces are chosen apart in Settings, so any board
+  can go with any pieces (the classic pieces on the Abstract board, or
+  Abstract's pieces, sized by strength, on the stone board). A small
+  board beside them shows the pair. The theme chosen before carries
+  over as its board and pieces.
 - The lobby's Games panel is now called Game database, since it holds
   the games you've played, watched and imported and arimaa.com's
   archive, not the games being played there now.

@@ -218,7 +218,7 @@
   /** The user's postal games waiting on their move without a board. */
   let postalTurns = $state<string[]>([]);
 
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
 
   // Logged out (here, in another window, or by an expired login): nothing
   // waits on arimaa.com.

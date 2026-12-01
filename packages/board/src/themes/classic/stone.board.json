@@ -1,0 +1,28 @@
+{
+  "id": "stone",
+  "name": "Classic stone",
+  "attribution": "Classic arimaa.com board artwork (public domain).",
+  "board": {
+    "kind": "image",
+    "src": "BoardStoneBig.jpg",
+    "width": 650,
+    "height": 650,
+    "grid": {
+      "x": 3,
+      "y": 2.5,
+      "width": 643,
+      "height": 644.5
+    }
+  },
+  "ui": {
+    "highlight": "rgba(255, 170, 0, 0.45)",
+    "arrow": "rgba(40, 150, 60, 0.8)",
+    "target": "rgba(20, 20, 20, 0.35)",
+    "coord": "rgba(40, 30, 20, 0.7)",
+    "pushPending": "rgba(210, 40, 40, 0.8)"
+  },
+  "sounds": {
+    "step": "sounds/stone/step.wav",
+    "lastStep": "sounds/stone/lastStep.wav"
+  }
+}

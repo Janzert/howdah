@@ -240,7 +240,7 @@ CI runs these on Linux, Windows and macOS and builds the installers.
 - `crates/howdah-db`: the game database (SQLite), its archive import,
   the setup explorer and position search, and sharing games.
 - `crates/howdah-render`: draws a position as a PNG or JPEG with the
-  classic themes (`cargo run -p howdah-render -- POSITION OUT.png`).
+  classic boards and pieces (`cargo run -p howdah-render -- POSITION OUT.png`).
 - `crates/howdah-tourney`: the engine test runner and its daemon.
 - `packages/board`: the board, player bars, themes and sounds, as Svelte
   components shared with other sites.

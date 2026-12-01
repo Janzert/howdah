@@ -24,27 +24,6 @@
       "center": "rgba(255,255,255,0.12)"
     }
   },
-  "pieces": {
-    "kind": "procedural",
-    "gold": {
-      "fill": "#e6b443",
-      "stroke": "#6e4a0c",
-      "text": "#3a2500"
-    },
-    "silver": {
-      "fill": "#dde2e9",
-      "stroke": "#3e4654",
-      "text": "#1a2029"
-    },
-    "sizes": {
-      "rabbit": { "radius": 27, "stroke": 2, "flatBack": 0.55 },
-      "cat": { "radius": 29.5, "stroke": 3 },
-      "dog": { "radius": 32, "stroke": 4.5 },
-      "horse": { "radius": 34.5, "stroke": 5.5 },
-      "camel": { "radius": 37, "stroke": 7 },
-      "elephant": { "radius": 40, "stroke": 8.5 }
-    }
-  },
   "ui": {
     "highlight": "rgba(255, 170, 0, 0.45)",
     "arrow": "rgba(30, 110, 200, 0.8)",

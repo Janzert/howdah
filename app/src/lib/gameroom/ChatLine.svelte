@@ -24,7 +24,7 @@
     preview = false,
   }: { event: ChatEventView; time: (unix: number) => string; preview?: boolean } = $props();
 
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
   const look = $derived(messageColor(e.color, darkMode.dark));
   let revealed = $state(false);
   const shown = $derived(preview || revealed);

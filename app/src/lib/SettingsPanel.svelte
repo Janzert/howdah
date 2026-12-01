@@ -13,7 +13,9 @@
     type TimeFormat,
   } from './settings.svelte';
   import { play } from '@howdah/board/sound';
-  import { findTheme, themes } from '@howdah/board/theme';
+  import { boardThemes, findBoardTheme, findPieceSet, findTheme, pieceSets } from '@howdah/board/theme';
+  import MiniBoard from '@howdah/board/board/MiniBoard.svelte';
+  import type { PieceKind, PositionView } from '@howdah/board/types';
   import { update } from './update.svelte';
   import { clock } from './clock.svelte';
 
@@ -50,7 +52,20 @@
   ];
   const hoverHint = $derived(hoverChoices.find((c) => c.value === settings.hoverInput)?.hint);
 
-  const attribution = $derived(findTheme(settings.theme).attribution);
+  const boardAttribution = $derived(findBoardTheme(settings.board).attribution);
+  const piecesAttribution = $derived(findPieceSet(settings.pieces).attribution);
+  const theme = $derived(findTheme(settings.board, settings.pieces));
+
+  // Every piece of each side on its second rank, leaving the traps clear.
+  const KINDS: PieceKind[] = ['rabbit', 'cat', 'dog', 'horse', 'camel', 'elephant', 'rabbit', 'rabbit'];
+  const sample: PositionView = {
+    sideToMove: 'gold',
+    short: '',
+    pieces: KINDS.flatMap((kind, file) => [
+      { id: file, piece: { color: 'gold', kind }, square: 8 + file, frozen: false },
+      { id: 8 + file, piece: { color: 'silver', kind }, square: 48 + file, frozen: false },
+    ]),
+  };
 </script>
 
 <div class="screen">
@@ -85,15 +100,31 @@
 
     <section>
       <h3>Board</h3>
-      <label class="row">
-        <span>Theme</span>
-        <select bind:value={settings.theme}>
-          {#each themes as t (t.id)}
-            <option value={t.id}>{t.name}</option>
-          {/each}
-        </select>
-      </label>
-      {#if attribution}<p class="attribution">{attribution}</p>{/if}
+      <div class="looks">
+        <div class="pickers">
+          <label class="row">
+            <span>Board</span>
+            <select bind:value={settings.board}>
+              {#each boardThemes as t (t.id)}
+                <option value={t.id}>{t.name}</option>
+              {/each}
+            </select>
+          </label>
+          <p class="attribution">{boardAttribution ?? ''}</p>
+          <label class="row">
+            <span>Pieces</span>
+            <select bind:value={settings.pieces}>
+              {#each pieceSets as t (t.id)}
+                <option value={t.id}>{t.name}</option>
+              {/each}
+            </select>
+          </label>
+          <p class="attribution">{piecesAttribution ?? ''}</p>
+        </div>
+        <div class="preview" aria-label="Preview of the board and pieces" role="img">
+          <MiniBoard position={sample} {theme} flipped={false} />
+        </div>
+      </div>
       <fieldset class="row">
         <legend>Coordinates</legend>
         <div class="choices">
@@ -285,6 +316,26 @@
   section + section {
     border-top: 1px solid var(--border);
   }
+  .looks {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 8px;
+  }
+  .pickers {
+    flex: 1;
+    min-width: 0;
+  }
+  .preview {
+    width: 120px;
+    height: 120px;
+    flex: none;
+  }
+  .preview :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
   .row {
     display: flex;
     align-items: center;
@@ -350,9 +401,12 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
+  /* Kept even when empty, so the controls below stay put. */
   .attribution {
     margin: -2px 0 10px 108px;
     font-size: 11px;
+    line-height: 14px;
+    min-height: 14px;
     color: var(--muted);
   }
   .sample {

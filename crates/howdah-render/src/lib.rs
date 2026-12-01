@@ -1,7 +1,8 @@
-//! Draws Arimaa positions as images with the app's image themes (the
-//! classic arimaa.com marble and stone artwork, embedded from
-//! `packages/board/src/themes/classic/`), placed as the app's board does it: pieces
-//! centred in the theme's grid, scaled by its `pieces.scale`.
+//! Draws Arimaa positions as images with the app's image board themes and
+//! piece sets (the classic arimaa.com marble and stone boards and pieces,
+//! embedded from `packages/board/src/themes/classic/`), placed as the app's
+//! board does it: pieces centred in the board's grid, scaled by the piece
+//! set's `pieces.scale`.
 
 use std::collections::HashMap;
 
@@ -19,11 +20,15 @@ macro_rules! classic {
 /// Embedded files by their path relative to the theme manifest.
 type Files = &'static [(&'static str, &'static [u8])];
 
-/// Theme manifests with every file they name.
-const THEMES: &[(&str, Files)] = &[
-    (include_str!("../../../packages/board/src/themes/classic/marble.theme.json"), CLASSIC_FILES),
-    (include_str!("../../../packages/board/src/themes/classic/stone.theme.json"), CLASSIC_FILES),
+/// Board theme manifests with every file they name.
+const BOARDS: &[(&str, Files)] = &[
+    (include_str!("../../../packages/board/src/themes/classic/marble.board.json"), CLASSIC_FILES),
+    (include_str!("../../../packages/board/src/themes/classic/stone.board.json"), CLASSIC_FILES),
 ];
+
+/// Piece set manifests with every file they name.
+const PIECE_SETS: &[(&str, Files)] =
+    &[(include_str!("../../../packages/board/src/themes/classic/classic.pieces.json"), CLASSIC_FILES)];
 
 const CLASSIC_FILES: Files = classic!(
     "BoardMarbleBig.jpg",
@@ -43,10 +48,18 @@ const CLASSIC_FILES: Files = classic!(
 );
 
 #[derive(Deserialize)]
-struct Manifest {
-    id: String,
+struct BoardManifest {
     board: BoardSpec,
+}
+
+#[derive(Deserialize)]
+struct PiecesManifest {
     pieces: PieceSpec,
+}
+
+#[derive(Deserialize)]
+struct Id {
+    id: String,
 }
 
 #[derive(Deserialize)]
@@ -69,7 +82,7 @@ struct PieceSpec {
     srcs: HashMap<String, String>,
 }
 
-/// An image theme, decoded.
+/// An image board theme and piece set, decoded.
 pub struct Theme {
     board: RgbaImage,
     grid: Grid,
@@ -77,34 +90,51 @@ pub struct Theme {
     pieces: HashMap<char, RgbaImage>,
 }
 
-/// The ids of the themes [`Theme::load`] knows, such as `classic-marble`.
-pub fn theme_ids() -> Vec<String> {
-    THEMES.iter().map(|(json, _)| manifest(json).id).collect()
+/// The ids of the board themes [`Theme::load`] knows, such as `marble`.
+pub fn board_ids() -> Vec<String> {
+    ids(BOARDS)
 }
 
-fn manifest(json: &str) -> Manifest {
+/// The ids of the piece sets [`Theme::load`] knows, such as `classic`.
+pub fn piece_set_ids() -> Vec<String> {
+    ids(PIECE_SETS)
+}
+
+fn ids(manifests: &[(&str, Files)]) -> Vec<String> {
+    manifests.iter().map(|(json, _)| parse::<Id>(json).id).collect()
+}
+
+fn parse<'a, T: Deserialize<'a>>(json: &'a str) -> T {
     serde_json::from_str(json).expect("embedded theme manifest is valid")
 }
 
+fn find(manifests: &'static [(&'static str, Files)], id: &str) -> Option<(&'static str, Files)> {
+    manifests.iter().copied().find(|(json, _)| parse::<Id>(json).id == id)
+}
+
+fn decode(files: Files, name: &str) -> RgbaImage {
+    let (_, bytes) = files.iter().find(|(f, _)| *f == name).expect("theme file is embedded");
+    image::load_from_memory(bytes).expect("embedded theme image decodes").to_rgba8()
+}
+
 impl Theme {
-    /// The theme with this id, or `None`.
-    pub fn load(id: &str) -> Option<Theme> {
-        let (json, files) = THEMES.iter().find(|(json, _)| manifest(json).id == id)?;
-        let m = manifest(json);
-        let file = |name: &str| {
-            let (_, bytes) = files.iter().find(|(f, _)| *f == name).expect("theme file is embedded");
-            image::load_from_memory(bytes).expect("embedded theme image decodes").to_rgba8()
-        };
-        let pieces = m
+    /// The board theme and piece set with these ids, or `None` if either
+    /// isn't known.
+    pub fn load(board: &str, pieces: &str) -> Option<Theme> {
+        let (board_json, board_files) = find(BOARDS, board)?;
+        let (pieces_json, piece_files) = find(PIECE_SETS, pieces)?;
+        let b: BoardManifest = parse(board_json);
+        let p: PiecesManifest = parse(pieces_json);
+        let pieces = p
             .pieces
             .srcs
             .iter()
-            .filter_map(|(letter, src)| Some((letter.chars().next()?, file(src))))
+            .filter_map(|(letter, src)| Some((letter.chars().next()?, decode(piece_files, src))))
             .collect();
         Some(Theme {
-            board: file(&m.board.src),
-            grid: m.board.grid,
-            scale: m.pieces.scale.unwrap_or(1.0),
+            board: decode(board_files, &b.board.src),
+            grid: b.board.grid,
+            scale: p.pieces.scale.unwrap_or(1.0),
             pieces,
         })
     }
@@ -148,17 +178,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_theme_loads_with_all_pieces() {
-        for id in theme_ids() {
-            let t = Theme::load(&id).unwrap();
-            assert_eq!(t.pieces.len(), 12, "{id}");
+    fn every_board_loads_with_every_piece_set() {
+        for board in board_ids() {
+            for pieces in piece_set_ids() {
+                let t = Theme::load(&board, &pieces).unwrap();
+                assert_eq!(t.pieces.len(), 12, "{board}/{pieces}");
+            }
         }
+        assert!(Theme::load("marble", "gone").is_none());
     }
 
     #[test]
     fn draws_at_the_size_asked() {
         let pos = howdah_arimaa::default_start();
-        let img = render(&pos, &Theme::load("classic-marble").unwrap(), 200, false);
+        let img = render(&pos, &Theme::load("marble", "classic").unwrap(), 200, false);
         assert_eq!(img.dimensions(), (200, 200));
     }
 

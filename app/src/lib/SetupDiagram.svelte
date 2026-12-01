@@ -18,7 +18,7 @@
   }
   let { setup, color, size = 24 }: Props = $props();
 
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
   const pieces = $derived(setupPieces(setup, color));
   const label = $derived(`${color} setup: ${setupWords(setup, color)}`);
   /** Row 0 is drawn on top. */

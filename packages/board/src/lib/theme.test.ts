@@ -1,45 +1,92 @@
 import { describe, expect, it } from 'vitest';
-import { findTheme, themeProblems, themes, type Theme } from './theme';
+import {
+  boardThemeProblems,
+  boardThemes,
+  findBoardTheme,
+  findPieceSet,
+  findTheme,
+  pieceSetProblems,
+  pieceSets,
+  splitThemeId,
+  type BoardTheme,
+  type PieceSet,
+} from './theme';
 
-function abstract(): Theme {
-  return structuredClone(findTheme('abstract'));
+function abstractBoard(): BoardTheme {
+  return structuredClone(findBoardTheme('abstract'));
+}
+
+function abstractPieces(): PieceSet {
+  return structuredClone(findPieceSet('abstract'));
 }
 
 describe('themes', () => {
-  it('every bundled theme loads without problems', () => {
-    expect(themes.length).toBeGreaterThan(0);
-    for (const t of themes) expect(themeProblems(t), t.id).toEqual([]);
+  it('every bundled board theme and piece set loads without problems', () => {
+    expect(boardThemes.length).toBeGreaterThan(0);
+    expect(pieceSets.length).toBeGreaterThan(0);
+    for (const t of boardThemes) expect(boardThemeProblems(t), t.id).toEqual([]);
+    for (const t of pieceSets) expect(pieceSetProblems(t), t.id).toEqual([]);
   });
 
-  it('a saved theme id from before a rename finds the new theme', () => {
-    expect(findTheme('placeholder').id).toBe('abstract');
-    expect(findTheme('toString').id).toBe('classic-stone');
+  it('puts any board with any pieces', () => {
+    const t = findTheme('stone', 'abstract');
+    expect(t.id).toBe('stone/abstract');
+    expect(t.board.kind).toBe('image');
+    expect(t.pieces.kind).toBe('procedural');
+    expect(t.sounds?.step).toBeTruthy();
+    expect(findTheme('stone', 'abstract')).toBe(t);
+  });
+
+  it('takes the defaults for missing or unknown ids', () => {
+    expect(findTheme(null).id).toBe('stone/classic');
+    expect(findTheme('toString', 'gone').id).toBe('stone/classic');
+  });
+
+  it('joins the attributions', () => {
+    expect(findTheme('abstract', 'abstract').attribution).toBeNull();
+    expect(findTheme('marble', 'classic').attribution).toBe(
+      'Classic arimaa.com board artwork (public domain). Classic arimaa.com piece artwork (public domain).',
+    );
+  });
+
+  it('an old single theme id names its board and pieces', () => {
+    expect(splitThemeId('classic-marble')).toEqual({ board: 'marble', pieces: 'classic' });
+    expect(splitThemeId('placeholder')).toEqual({ board: 'abstract', pieces: 'abstract' });
+    expect(splitThemeId('toString')).toBeNull();
   });
 });
 
-describe('themeProblems', () => {
+describe('boardThemeProblems', () => {
   it('names a rank list of the wrong length', () => {
-    const t = abstract();
+    const t = abstractBoard();
     if (t.board.kind === 'procedural') t.board.ranks = ['#fff', '#eee'];
-    expect(themeProblems(t)).toEqual(['`board.ranks` must list 8 colors, rank 1 to 8']);
+    expect(boardThemeProblems(t)).toEqual(['`board.ranks` must list 8 colors, rank 1 to 8']);
   });
 
   it('takes a file per file or per class, and names a wrong class', () => {
-    const t = abstract();
+    const t = abstractBoard();
     if (t.board.kind !== 'procedural') throw new Error('abstract is procedural');
     t.board.files = ['', '', '', '', '', '', '', '#fff'];
-    expect(themeProblems(t)).toEqual([]);
+    expect(boardThemeProblems(t)).toEqual([]);
     t.board.files = ['#fff'];
-    expect(themeProblems(t)).toHaveLength(1);
+    expect(boardThemeProblems(t)).toHaveLength(1);
     t.board.files = { middle: '#fff' } as never;
-    expect(themeProblems(t)).toEqual(["`board.files.middle` isn't a file class (outer, trap, center)"]);
+    expect(boardThemeProblems(t)).toEqual(["`board.files.middle` isn't a file class (outer, trap, center)"]);
   });
 
+  it('names a missing overlay color', () => {
+    const t = abstractBoard();
+    delete (t.ui as Partial<typeof t.ui>).arrow;
+    expect(boardThemeProblems(t)).toEqual(['`ui.arrow` must be a color']);
+  });
+});
+
+describe('pieceSetProblems', () => {
   it('names a bad piece size', () => {
-    const t = abstract();
+    const t = abstractPieces();
     if (t.pieces.kind !== 'procedural') throw new Error('abstract is procedural');
     t.pieces.sizes = { rabbit: { radius: 60 }, cat: { stroke: 40, radius: 30 }, wolf: {} } as never;
-    expect(themeProblems(t)).toEqual([
+    expect(pieceSetProblems(t)).toEqual([
       '`pieces.sizes.rabbit`.radius must be a number over 0 and at most 50 (half a square)',
       '`pieces.sizes.cat`.stroke must be a number from 0 up to the radius',
       "`pieces.sizes.wolf` isn't a piece kind (rabbit, cat, dog, horse, camel, elephant)",

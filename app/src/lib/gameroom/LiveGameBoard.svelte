@@ -13,7 +13,7 @@
   import { livePreview } from './livePreview.svelte';
   import { gameroom } from './store.svelte';
 
-  const theme = $derived(findTheme(settings.theme));
+  const theme = $derived(findTheme(settings.board, settings.pieces));
   const view = $derived(livePreview.view);
   const watch = $derived(livePreview.watch);
 

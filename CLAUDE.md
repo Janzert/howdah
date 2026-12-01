@@ -466,13 +466,14 @@ plans the engine test and tournament runner.
   takes seconds in the dev bridge. `howdah-db explore DB [--pieces]
   [MOVES|POSITION]`.
 - `crates/howdah-render`: draws positions as images with the app's image
-  themes (`image` crate; depends only on `howdah-arimaa`). The classic
-  themes' manifests and files are embedded from `packages/board/src/themes/classic/`
-  (a new image theme needs adding to `THEMES`), and pieces are placed as
-  the board does: centred in the manifest's `grid`, scaled by
-  `pieces.scale`. The `howdah-render` binary reads anything
-  `StartPosition::parse` does, skipping `#` lines (`--theme`, `--size`,
-  `--flip`; `.jpg` output drops alpha).
+  board themes and piece sets (`image` crate; depends only on
+  `howdah-arimaa`). The classic manifests and files are embedded from
+  `packages/board/src/themes/classic/` (a new image board needs adding to
+  `BOARDS`, a new image piece set to `PIECE_SETS`), and pieces are placed
+  as the board does: centred in the board's `grid`, scaled by the piece
+  set's `pieces.scale`. The `howdah-render` binary reads anything
+  `StartPosition::parse` does, skipping `#` lines (`--board`, `--pieces`,
+  `--size`, `--flip`; `.jpg` output drops alpha).
 - `app/src-tauri`: thin shell.
   - `session.rs` has the pure state logic: a `GameTree`, the line being
     shown (`line`, root to a leaf) with a cursor ply on it, the in-progress
@@ -1542,13 +1543,15 @@ plans the engine test and tournament runner.
     opened tests' names (`lobby.testNames`) for while the daemon is away.
     `EnginePanel.svelte` puts each engine on one line (name truncated,
     Log as a toggle beside Options).
-  - `lib/theme.ts` plus `themes/<dir>/*.theme.json`: data-driven themes
-    (image or procedural board/pieces).
+  - `lib/theme.ts` plus `themes/<dir>/*.board.json` and `*.pieces.json`:
+    data-driven board themes and piece sets, chosen apart (image or
+    procedural); `findTheme(board, pieces)` puts them together as the
+    `Theme` the board components take (one object per pair).
   - `lib/settings.svelte.ts`: display preferences (light/dark appearance,
     applied by `lib/appearance.ts`, which also gives GTK's `<select>`
     popups and tooltips the page's colors through
     `set_native_appearance`, since WebKitGTK draws them with the GTK
-    theme; theme, coordinates,
+    theme; board theme and piece set, coordinates,
     sound and volume, animation speed (`stepMs`, the board's base speed),
     hover input, `humanAtBottom`, which turns the board when a match
     with one human side starts, `boardsInWindows`, where the lobby
@@ -1561,7 +1564,8 @@ plans the engine test and tournament runner.
     window focus, and `lib/timeFormat.ts` the pure part; every time of
     day shown goes through it) as one reactive `settings` object,
     saved to localStorage as JSON (`parse` validates and reads the older
-    `theme`/`muted` keys).
+    `theme`/`muted` keys, and the single `theme` from before boards and
+    pieces were chosen apart, through `splitThemeId`).
     `HelpDialog.svelte`'s panel also has About: `app_version` and links.
     `lib/update.svelte.ts` (`update`, followed by the lobby at the start
     and daily while `checkForUpdates` is on) asks `check_for_update`
@@ -1614,7 +1618,7 @@ cargo test --workspace            # all Rust tests (test profile uses opt-level 
 cargo run -p howdah-aei --example match -- --gold "CMD" --silver "CMD" [--tc 2s/10s] [--transcript]
 cargo run -p howdah-tourney -- new SPEC.toml DIR   # then: run DIR [-j N], show DIR
 cargo run -p howdah-tourney -- daemon              # then: submit SPEC.toml, list, watch, ... (--data-dir DIR)
-cargo run -p howdah-render -- [--theme classic-stone] [--size 360] POSITION OUT.png
+cargo run -p howdah-render -- [--board stone] [--pieces classic] [--size 360] POSITION OUT.png
 cargo run -p howdah-gameroom --example probe -- live   # live server; ARIMAA_USERNAME/ARIMAA_PASSWORD
 cargo clippy --workspace --all-targets
 cd app && npm install
@@ -1690,11 +1694,18 @@ BRIDGE_PORT=1422 npm run dev -- --port 1431   # a Vite that uses it
 - TypeScript is pinned to 6.x because svelte-check doesn't support TS 7 yet.
 - Tauri 3 is in alpha; stay on 2.x.
 
-## Adding a theme
+## Adding a board theme or piece set
 
-Create `packages/board/src/themes/<dir>/<name>.theme.json` (see `lib/theme.ts` for the
-schema) next to its images. For image boards, `grid` is the 8×8 playing area
-in image pixels. It's picked up automatically. Procedural pieces take
+Boards and pieces are chosen apart (as on lichess), so any board goes
+with any piece set. Create `packages/board/src/themes/<dir>/<name>.board.json`
+for a board or `<name>.pieces.json` for pieces (see `lib/theme.ts` for
+the schemas, `BoardTheme` and `PieceSet`) next to its files. A board
+theme holds the board, the colors drawn over it (`ui`: highlight,
+arrows, targets, coordinates, last move), since they must stand out
+against it, and its `sounds`; a piece set holds the pieces and
+`frozen`. Check a new one against every existing board or piece set.
+For image boards, `grid` is the 8×8 playing area in image pixels. It's
+picked up automatically. Procedural pieces take
 `pieces.sizes` (optional): each kind's disc radius and border width
 (Abstract grows both with strength) and `flatBack`, the disc cut flat
 toward its own home row (Abstract's rabbits, which can't step back;
@@ -1702,14 +1713,16 @@ toward its own home row (Abstract's rabbits, which can't step back;
 Procedural boards take `board.ranks` (a color per rank, replacing the
 checkerboard), `board.files` (overlays for the outer, trap and centre
 files, or one for each file) and `board.trapStyle` (`fill`, `ring` or
-`frame`). `themeProblems` checks a manifest as it loads and
+`frame`). `boardThemeProblems` and `pieceSetProblems` check a manifest as it loads and
 warns in the console with what's wrong (a rank list not of 8, an
 unknown piece kind, a size past half a square); `theme.test.ts` checks
-the bundled themes have none. `ui.frozen` (optional) tunes
+the bundled ones have none. A piece set's `frozen` (optional) tunes
 the frozen-piece marker, an SVG filter drawn from each piece's alpha
 (`board/FrozenFilter.svelte`): how far colors cool, the rim and speck
 strength, and the glow and outline colors; anything left out takes
 `FROZEN_DEFAULTS`. `sounds` (optional) maps board sounds (`step`,
 `lastStep`, `capture`, `ownLoss`, `restore`) to WAV files beside the
 manifest (8- or 16-bit PCM); any left out keep the app's default, as the
-classic stone theme does for all but its steps.
+classic stone board does for all but its steps. Renaming or replacing
+a manifest's id leaves saved choices on the default unless `COMBINED`
+or the settings map it.
