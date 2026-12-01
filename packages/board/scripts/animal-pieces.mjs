@@ -6,7 +6,8 @@
 //   node packages/board/scripts/animal-pieces.mjs
 //
 // Each animal sits in a 100×100 box, standing on y = 88 and facing
-// left; gold's are mirrored to face right, as the classic pieces do.
+// left; gold's figurines are mirrored to face right, as the classic
+// pieces do, and every wedge's animal faces right from its tile's foot.
 // `body` is the outline traced in one path, so legs grow out of the
 // shoulders and hips; `extras` are filled with it as one silhouette,
 // `lines` are strokes of their width (tails), `details` are drawn over
@@ -36,18 +37,18 @@ const ANIMALS = {
     body:
       // muzzle, forehead, ear, back of the head
       'M6 23 C8 20 13 18 19 18 L22 14 L24 18 C27 20 29 23 30 27 ' +
-      // neck to the withers, hump, rump
-      'C33 35 39 41 45 41 C49 38 52 26 61 21 C69 18 75 26 77 36 C81 38 86 41 87 48 C88 54 86 58 85 61 ' +
+      // neck to the withers, the big hump, rump
+      'C33 35 39 41 45 41 C48 37 50 22 61 16 C71 12 78 24 79 35 C83 37 88 41 89 48 C90 54 88 59 86 62 ' +
       // near hind leg, with its hock
-      'C84 66 84 71 83.5 75 L84 86 Q84 88 82 88 L80 88 L80 76 C80 71 79 66 76 63 ' +
+      'C85.5 67 85.5 71 85 75 L85.5 85.5 Q85.5 88 83 88 L80 88 Q79 88 79 86 L79 76 C79 71 78 67 75 65 ' +
       // far hind leg
-      'L72 64 L70 76 L71 86 Q71 88 69 88 L67 88 L67 76 L67 64 ' +
-      // belly, far fore leg, near fore leg with its knee
-      'C63 66 55 66 51 64 L51 74 L50 86 Q50 88 48 88 L46 88 L46 74 L46 64 ' +
-      'L44 64 L44 72 L43 86 Q43 88 41 88 L39 88 L39 74 C39 70 38 64 37 60 ' +
+      'L72.5 66 L70 76 L70.5 86 Q70.5 88 68.5 88 L66 88 Q65 88 65 86 L65 76 L65.5 67 ' +
+      // the deep belly, far fore leg, near fore leg with its knee
+      'C61 69 56 69 52 67 L52 75 L51.5 86 Q51.5 88 49.5 88 L47 88 Q46 88 46 86 L46 75 L46 67 ' +
+      'L44 67 L43.5 75 L43 86 Q43 88 41 88 L38.5 88 Q37.5 88 37.5 86 L37.5 75 C37.5 70 37 64 36 60 ' +
       // the neck's underside, throat, jaw and drooping lip
-      'C34 58 28 52 24 42 C22 36 19 33 15 32 C12 31 9 31 7 30 C5 29 4.5 27 5 25 C5 24 5.5 23.5 6 23 Z',
-    lines: [{ d: 'M86 46 Q91 52 90 62', width: 2.2 }],
+      'C32 57 26 51 23 43 C21 37 18.5 34 15 32.5 C12 31 9 31 7 30 C5 29 4.5 27 5 25 C5 24 5.5 23.5 6 23 Z',
+    lines: [{ d: 'M88 46 Q93 52 92 63', width: 2.6 }],
     eye: [15, 23, 1.5],
     nose: [7.2, 24.2, 0.9],
   },
@@ -60,9 +61,9 @@ const ANIMALS = {
       // near hind leg with its hock, far hind leg
       'C86 67 85 71 84.5 75 L85 86 Q85 88 83 88 L81 88 L81 76 C81 71 80 67 77 64 ' +
       'L74 66 L72 74 L72 86 Q72 88 70 88 L68 88 L67 75 L68 64 ' +
-      // belly, far fore leg, near fore leg
+      // belly, far fore leg, the near fore leg lifted, bent at the knee
       'C64 66 55 66 49 64 L49 76 L48 86 Q48 88 46 88 L44 88 L44 76 L44 64 ' +
-      'L42 64 L41 76 L41 86 Q41 88 39 88 L36 88 L36 76 C36 68 35 60 35 56 ' +
+      'L42 64 L35 73 L38 80 Q38.5 82.5 36 83 L33 83.5 Q31 83.5 31 81 L28.5 74 C27.5 71 28 69 30 67 L35 56 ' +
       // chest into the neck's underside, throat, jowl, chin
       'C34 50 32 45 29 40 C27 37 25 36 22 37 C18 38 14 40 10 40 C7 40 5 37 6 33 Z',
     extras: [
@@ -75,24 +76,26 @@ const ANIMALS = {
     nose: [9, 35, 1.1],
   },
   dog: {
+    // long and low on short legs, ears pricked, tail curled over its back
     body:
-      // nose, muzzle, stop, skull, back of the head
-      'M7 33 C6 31 7 29 9 29 L17 28 C19 27 20 24 23 22 C27 20 32 21 34 24 ' +
+      // nose, muzzle, the stop into a rounded forehead, the pricked ear
+      // set back on the skull, and the round back of the head behind it
+      'M6 38.5 C6 37 7 36.3 8.5 36.3 L16 36 C18 35 19 33 21 31 C23 29 25.5 27.8 28.5 27.3 L32.5 16 L35.5 27.3 ' +
+      'C37.5 27.8 39.5 30 40 32.5 ' +
       // neck to the withers, back, croup, thigh
-      'C39 28 43 34 48 37 L78 37 C83 37 86 40 87 45 C88 51 87 56 86 60 ' +
+      'C40.5 35 42 40 44 43 L76 44 C82 44 86 48 86 54 C86 59 85 63 84 66 ' +
       // near hind leg with its hock, far hind leg
-      'C85 65 84 70 83 74 L83.5 86 Q83.5 88 81.5 88 L79.5 88 L79.5 75 C79 70 78 64 76 60 ' +
-      'L72 62 L69 74 L69.5 86 Q69.5 88 67.5 88 L65.5 88 L65 74 L66 60 ' +
-      // the tucked belly, far fore leg, near fore leg
-      'C62 57 55 58 51 62 L50 76 L49 86 Q49 88 47 88 L45 88 L45 76 L46 63 ' +
-      'L43 63 L42 76 L42 86 Q42 88 40 88 L38 88 L37 76 C37 68 36 60 36 54 ' +
-      // chest into the neck's underside, throat, jaw
-      'C34 48 30 43 26 41 C22 39 19 38 16 38 L11 38 C8 38 7 36 7 33 Z',
-    lines: [{ d: 'M86 41 C91 38 94 32 95 26', width: 3.5 }],
-    // the ear, hanging
-    details: ['M27 23 C33 24 36 31 34 39 C32 42 29 40 29 36'],
-    eye: [21, 27, 1.5],
-    nose: [7.5, 31, 1.6],
+      'C83.5 72 83 76 83 79 L83.5 86 Q83.5 88 81.5 88 L79.5 88 L79.5 80 C79.5 75 78 71 76 68 ' +
+      'L73 69 L71 78 L71.5 86 Q71.5 88 69.5 88 L67.5 88 L67 78 L67.5 68 ' +
+      // belly, far fore leg, near fore leg
+      'C63 66 56 66 51 68 L50 78 L49.5 86 Q49.5 88 47.5 88 L45.5 88 L45.5 78 L46 69 ' +
+      'L43 69 L42 78 L42 86 Q42 88 40 88 L38 88 L37.5 78 C37.5 72 37 66 36 61 ' +
+      // chest into the neck's underside, throat, a deep jaw, the blunt nose
+      'C35 56 32 52 29 50 C27 48.5 26 48 24 47.8 C21 47.5 18 47 16 46.5 L10 46 C7.5 46 6 44 6 41.5 Z',
+    lines: [{ d: 'M84 48 C90 43 93 35 89 29 C86 25 81 27 82 32', width: 4 }],
+    eye: [23, 34, 1.5],
+    // inside the snout's front, so it doesn't notch the profile
+    nose: [8.6, 38.6, 1.2],
   },
   cat: {
     // sitting, seen from the side
@@ -105,7 +108,8 @@ const ANIMALS = {
       'L42 88 L35 88 C32 88 31 85 34 84 L36 84 ' +
       // the fore leg's front, chest, throat, chin
       'L36 62 C35 55 33 49 33 45 C31 43 28 42 27 40 C25 38 24 36 24 34 Z',
-    lines: [{ d: 'M64 87 C75 88 86 86 89 76 C90 72 88 68 86 67', width: 4.5 }],
+    // the tail, raised behind it
+    lines: [{ d: 'M70 82 C80 80 86 72 85 60 C84 50 86 42 92 38', width: 4.5 }],
     // the fore leg's back and the haunch
     details: ['M41 87 L41 63', 'M52 87 C51 76 55 66 64 62'],
     eye: [32, 32, 1.5],
@@ -121,9 +125,9 @@ const ANIMALS = {
       // the fore paw, chest, chin
       'L42 80 L42 85 Q42 88 39 88 L34 88 Q31 88 31 85 C31 79 30 68 29 63 C27 61 25 59 23 56 C22 54 21.5 53 21 51 C20 50 19 49 19 47 Z',
     extras: [
-      // ears, laid a little back
-      '<path d="M33 38 C34 26 40 14 48 9 C52 9 51 17 45 27 C42 32 40 36 38 39 Z"/>',
-      '<path d="M29 38 C28 26 31 14 37 9 C40 11 39 23 35 38 Z"/>',
+      // long ears, laid a little back
+      '<path d="M33 38 C33 24 40 9 49 2 C54 1 53 11 46 24 C43 30 40 35 38 39 Z"/>',
+      '<path d="M29 38 C27 24 30 10 36 3 C40 4 39 20 35 38 Z"/>',
       // the tail
       '<circle cx="84" cy="66" r="5.5"/>',
     ],
@@ -228,33 +232,27 @@ function insideBy(pts, [x, y], m) {
 }
 
 /** Where the animals stand in a wedge: their ground (y = 88 in their
- * box) on one line for every animal, by which way the tile points
- * (`BASELINE.up` near its wide foot, `BASELINE.down` toward its point,
- * where the tile narrows), so none sits higher than the others. */
+ * box) on one line near the tile's wide foot, the same for every
+ * animal, so none sits higher than the others. The animal turns with
+ * the tile, feet toward its foot. */
 const GROUND = 88;
-const BASELINE = {
-  up: 84,
-  down: 74,
-};
+const BASELINE = 84;
 /** The largest scale (up to `MAX_K`) at which the animal, standing on
- * the baseline and centred across, stays `MARGIN` inside the border
- * both ways round, so a piece is the same size on a turned board.
+ * the baseline and centred across, stays `MARGIN` inside the border.
  * The cap keeps the tall animals (cat, rabbit), which fit easily, in
- * proportion with the wide ones, which the border holds to about 0.55. */
+ * proportion with the wide ones, which the border holds smaller. */
 const MAX_K = 0.6;
 const MARGIN = 3.5;
-function fitInTile(a, up) {
+function fitInTile(a) {
   const b = bounds(a);
-  const border = (pointsUp) => (pointsUp ? TILE_INNER : TILE_INNER.map(([x, y]) => [100 - x, 100 - y]));
-  const fits = (pointsUp, k) => {
-    const base = pointsUp ? BASELINE.up : BASELINE.down;
-    const [top, bottom] = [base - k * (GROUND - b.y0), base + k * (b.y1 - GROUND)];
+  const fits = (k) => {
+    const [top, bottom] = [BASELINE - k * (GROUND - b.y0), BASELINE + k * (b.y1 - GROUND)];
     const half = (k * (b.x1 - b.x0)) / 2;
-    return [top, bottom].every((y) => [50 - half, 50 + half].every((x) => insideBy(border(pointsUp), [x, y], MARGIN)));
+    return [top, bottom].every((y) => [50 - half, 50 + half].every((x) => insideBy(TILE_INNER, [x, y], MARGIN)));
   };
   let k = MAX_K;
-  while (k > 0.3 && !(fits(true, k) && fits(false, k))) k -= 0.005;
-  return { k: +k.toFixed(3), cy: up ? BASELINE.up : BASELINE.down, bx: (b.x0 + b.x1) / 2, by: GROUND };
+  while (k > 0.3 && !fits(k)) k -= 0.005;
+  return { k: +k.toFixed(3), bx: (b.x0 + b.x1) / 2, by: GROUND };
 }
 
 /** Each set draws a piece for its side, `up` when its tile should point
@@ -277,17 +275,19 @@ const SETS = {
   },
   /** Shogi-style tiles pointing at the opponent, sized by strength:
    * gold light boxwood inked dark, silver dark slate inked light. Each
-   * animal is fitted inside the tile's inner border (`fitInTile`). */
+   * animal is fitted inside the tile's inner border (`fitInTile`) and
+   * turns with the tile: feet toward its foot, facing right as seen
+   * from there, so a tile pointing down shows it upside down. */
   wedges(kind, gold, up) {
     const [a, b, edge, ink, detail] = gold
       ? ['#f4dca4', '#d6a85a', '#7a5520', '#3a2306', '#f0d49a']
       : ['#5b6779', '#343d4b', '#161b23', '#eef1f5', '#4a5566'];
     const s = 0.8 + 0.2 * ((STRENGTH[kind] - 0.72) / 0.28);
     const turn = up ? '' : ' transform="rotate(180 50 50)"';
-    const fit = fitInTile(ANIMALS[kind], up);
-    // mirrored by the transform rather than by `silhouette`, so the fit's
-    // box stays centred
-    const place = `translate(50 ${fit.cy}) scale(${gold ? -fit.k : fit.k} ${fit.k}) translate(${-fit.bx} ${-fit.by})`;
+    const fit = fitInTile(ANIMALS[kind]);
+    // mirrored to face right by the transform rather than by
+    // `silhouette`, so the fit's box stays centred
+    const place = `translate(50 ${BASELINE}) scale(${-fit.k} ${fit.k}) translate(${-fit.bx} ${-fit.by})`;
     const animal = silhouette(ANIMALS[kind], { fill: ink, ink: detail, tusk: detail });
     return svg(
       `<defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/>` +
@@ -299,8 +299,8 @@ const SETS = {
           // the shadow falls down and right whichever way the tile points
           `<g transform="translate(1.5 2.5)"><path d="${TILE}"${turn} fill="#000" fill-opacity="0.28"/></g>` +
             `<g${turn}><path d="${TILE}" fill="url(#wood)" stroke="${edge}" stroke-width="2.5" stroke-linejoin="round"/>` +
-            `<path d="${pathOf(TILE_INNER)}" fill="none" stroke="${edge}" stroke-opacity="0.35" stroke-width="1.2" stroke-linejoin="round"/></g>` +
-            `<g transform="${place}">${animal}</g>`,
+            `<path d="${pathOf(TILE_INNER)}" fill="none" stroke="${edge}" stroke-opacity="0.35" stroke-width="1.2" stroke-linejoin="round"/>` +
+            `<g transform="${place}">${animal}</g></g>`,
         ),
     );
   },

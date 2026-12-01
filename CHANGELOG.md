@@ -13,11 +13,12 @@ young).
   its new games by itself: it looks soon after each day's update is
   published and downloads it, saying in the Game database panel what
   it added. A new copy of the whole archive still waits for Update.
-- Two piece sets with the animals drawn, gold's facing right and
-  silver's left: Figurines, outlined silhouettes that are bigger the
-  stronger the piece, and Wedges, shogi-style tiles, light wood for
-  gold and dark slate for silver, that point at the opponent (also on
-  a turned board) and grow with strength.
+- Two piece sets with the animals drawn: Figurines, outlined
+  silhouettes that are bigger the stronger the piece, gold's facing
+  right and silver's left, and Wedges, shogi-style tiles, light wood
+  for gold and dark slate for silver, that point at the opponent (also
+  on a turned board) and grow with strength, each animal standing on
+  its tile's wide end (so the far side's are upside down).
   Settings, under Updates, can turn it off.
 - The Game database panel's Sources… says how many games arimaa.com's
   archive holds, through which date, and when it was last updated,
