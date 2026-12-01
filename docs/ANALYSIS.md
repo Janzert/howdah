@@ -347,6 +347,13 @@ set time; since 2026-11-14 it takes a time for the whole game
   from there. Moves added later
   aren't in the run, except a game in progress's new moves; moves deleted
   drop out of it.
+- **A new move cuts the search under way short** (2026-12-01), so the
+  run keeps up with a game in progress: the new position gets its quick
+  look at once, and a refinement that was cut comes again afterwards, in
+  full (`Run::cut` charges the time it had; `sweep_cut`). Before, a
+  doubling search ran out first. In a run until stopped that could be
+  minutes, and a game still in its setups, whose setup was all there
+  was to deepen, seemed stuck on it after it was played.
 - **A position's time** starts when the engine is up. When it's over the
   coordinator sends `stop` and waits for the `bestmove`, taking in what
   the engine says meanwhile, then stores the line and moves on. That

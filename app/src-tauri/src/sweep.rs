@@ -155,14 +155,18 @@ impl Run {
 
     /// Brings the run up to date with the main line: in a game in progress
     /// (`live`) new positions join it with their allowance, and when the
-    /// batch is used up the next one is planned. False when the run is over.
+    /// batch is used up the next one is planned. A new position cuts the
+    /// search under way short, so the run keeps up with the game; that
+    /// search stays queued and comes again after the new position's quick
+    /// look ([`Run::cut`] charges its time). False when the run is over.
     pub fn refresh(&mut self, entries: &[Entry], live: bool) -> bool {
         if live {
             for e in entries.iter().filter(|e| e.searchable) {
-                if self.covered.insert(e.node)
-                    && let Some(b) = &mut self.budget
-                {
-                    *b += self.quick * ALLOWANCE_QUICKS;
+                if self.covered.insert(e.node) {
+                    self.current = None;
+                    if let Some(b) = &mut self.budget {
+                        *b += self.quick * ALLOWANCE_QUICKS;
+                    }
                 }
             }
         }
@@ -220,6 +224,18 @@ impl Run {
         if self.batch.front().is_some_and(|&(n, _)| n == node) {
             self.batch.pop_front();
         }
+    }
+
+    /// The run's search of `node` was cut short after `elapsed`: the time
+    /// is charged and counts as searched, but a batch's visit to `node`
+    /// stays queued, to be made in full.
+    pub fn cut(&mut self, node: NodeId, elapsed: Duration) {
+        if self.current.is_some_and(|(n, _)| n == node) {
+            self.current = None;
+        }
+        let given = self.given.entry(node).or_default();
+        *given = (*given).max(elapsed);
+        self.spent += elapsed;
     }
 
     /// Refines `node` and the position before it next.
@@ -521,6 +537,45 @@ mod tests {
         run.refresh(&es, false);
         assert_eq!(run.next(&es, false), Next::Search(es[1].node, run.quick()));
         assert_eq!(run.remaining(), Some(Duration::from_secs(30) - run.quick()), "charged");
+    }
+
+    #[test]
+    fn a_new_move_cuts_the_search_under_way_short_and_it_comes_again() {
+        let all = entries(&[0.5, 0.5, 0.5, 0.5]);
+        let es = &all[..3];
+        let mut run = Run::new(es, None);
+        quick_pass(&mut run, es);
+        assert!(run.refresh(es, true));
+        let Next::Search(deep, t) = run.next(es, true) else { panic!("deepening") };
+        assert_eq!(t, run.quick() * 2);
+        let spent = run.spent();
+        // A move arrives a little into that search.
+        let es = &all[..4];
+        run.refresh(es, true);
+        assert_eq!(run.next(es, true), Next::Search(es[3].node, run.quick()), "the new position first");
+        run.cut(deep, Duration::from_millis(100));
+        assert_eq!(run.spent(), spent + Duration::from_millis(100), "charged");
+        assert_eq!(run.next(es, true), Next::Search(es[3].node, run.quick()));
+        run.done(es[3].node, run.quick(), false);
+        run.refresh(es, true);
+        assert_eq!(run.next(es, true), Next::Search(deep, t), "then the cut search, in full");
+    }
+
+    #[test]
+    fn a_run_until_stopped_keeps_up_with_a_game_in_its_setups() {
+        let mut all = entries(&[0.5, 0.5, 0.5]);
+        all[0].setup = true;
+        all[1].setup = true;
+        let es = &all[..1];
+        let mut run = Run::new(es, None);
+        quick_pass(&mut run, es);
+        assert!(run.refresh(es, true));
+        let Next::Search(n, t) = run.next(es, true) else { panic!("deepening the setup") };
+        assert_eq!((n, t), (es[0].node, run.quick() * 2));
+        // Deepened while it's all there is, but a setup played moves on.
+        let es = &all[..2];
+        run.refresh(es, true);
+        assert_eq!(run.next(es, true), Next::Search(es[1].node, run.quick()));
     }
 
     #[test]

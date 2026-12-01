@@ -2208,6 +2208,17 @@ impl Session {
         self.refresh_sweep();
     }
 
+    /// The run's search of `node` was cut short after `elapsed` (a new
+    /// move in a game in progress, or a match engine's turn): charges it,
+    /// and the run comes back to it.
+    pub fn sweep_cut(&mut self, generation: u64, node: NodeId, elapsed: Duration) {
+        if generation != self.generation {
+            return;
+        }
+        let Some(run) = &mut self.sweep else { return };
+        run.cut(node, elapsed);
+    }
+
     /// Has the run refine `node` and the position before it next.
     pub fn focus_sweep(&mut self, node: NodeId) -> Result<(), ApiError> {
         if !self.tree.contains(node) {

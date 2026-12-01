@@ -30,6 +30,11 @@ young).
 
 ### Fixed
 
+- Analyse game keeps up with a game in progress: a new move now gets
+  its quick look at once, cutting short a longer search, which comes
+  again afterwards. Before, the new position waited for that search to
+  run out, which in an "Until stopped" run could take minutes, and one
+  started during the setups seemed stuck on them.
 - The board no longer shrinks during a game when captured pieces fill
   up a player bar. In a short window the bar used to wrap to a second
   row; now the name shortens and the captured pieces' icons get smaller

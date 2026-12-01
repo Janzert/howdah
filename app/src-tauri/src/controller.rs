@@ -417,6 +417,14 @@ impl Coordinator {
             (old, new) => old.is_none() && new.is_none(),
         };
         if !same || (restart && target.is_some()) {
+            // A run's timed search replaced before its time was up was cut
+            // short: charge what it had.
+            if let Some(from) = a.timed_from.take()
+                && let Some(old) = a.target.as_ref().filter(|t| t.time.is_some())
+            {
+                let elapsed = a.stopping.take().unwrap_or_else(|| from.elapsed());
+                lock(&self.session).sweep_cut(old.generation, old.node, elapsed);
+            }
             match target {
                 Some(t) => {
                     a.search(t, self.next_request);
