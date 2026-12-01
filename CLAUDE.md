@@ -608,8 +608,11 @@ plans the engine test and tournament runner.
       a `sweep::Run`) gives each main line position a quick look, then
       refines from priorities (self-consistency, spikes, marks near a
       threshold, closeness) in batches in game order, each visit at
-      double the last; in a match it follows new moves (`sweep_live`),
-      and `focus_sweep` (an eval graph click) refines a move next. Each
+      double the last; in a match it follows new moves (`sweep_live`):
+      a new move cuts the search under way short (`Run::cut`, credited
+      as one search of the time it had), and until the game ends only
+      searches that fit the last move's time are planned, else the live
+      position is searched (`Run::set_pace`), and `focus_sweep` (an eval graph click) refines a move next. Each
       search's time is `AnalysisTarget.time`; when it's up the coordinator
       sends `stop` and moves on at the `bestmove` (`sweep_step_stop`, then
       `sweep_step_done`, which charges the time to the `stop`), or after

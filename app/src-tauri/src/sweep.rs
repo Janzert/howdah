@@ -94,6 +94,12 @@ pub struct Run {
     /// The search under way, kept until it's done: its own stored line
     /// grows as it goes, which mustn't make the run move on early.
     current: Option<(NodeId, Duration)>,
+    /// In a game in progress, how long the last move took: the run takes
+    /// only searches that fit in it, so it keeps up with the game, and
+    /// searches the live position when none does ([`Run::set_pace`]).
+    pace: Option<Duration>,
+    /// Whether the last refresh was for a game in progress.
+    live: bool,
 }
 
 impl Run {
@@ -115,6 +121,8 @@ impl Run {
             batch: VecDeque::new(),
             focus: None,
             current: None,
+            pace: None,
+            live: false,
         }
     }
 
@@ -156,10 +164,11 @@ impl Run {
     /// Brings the run up to date with the main line: in a game in progress
     /// (`live`) new positions join it with their allowance, and when the
     /// batch is used up the next one is planned. A new position cuts the
-    /// search under way short, so the run keeps up with the game; that
-    /// search stays queued and comes again after the new position's quick
-    /// look ([`Run::cut`] charges its time). False when the run is over.
+    /// search under way short, so it gets its quick look at once
+    /// ([`Run::cut`] charges the time the cut search had). False when the
+    /// run is over.
     pub fn refresh(&mut self, entries: &[Entry], live: bool) -> bool {
+        self.live = live;
         if live {
             for e in entries.iter().filter(|e| e.searchable) {
                 if self.covered.insert(e.node) {
@@ -227,8 +236,8 @@ impl Run {
     }
 
     /// The run's search of `node` was cut short after `elapsed`: the time
-    /// is charged and counts as searched, but a batch's visit to `node`
-    /// stays queued, to be made in full.
+    /// is charged and counts as searched, as one search of that length.
+    /// A batch's visit to `node` stays queued if it fits the pace.
     pub fn cut(&mut self, node: NodeId, elapsed: Duration) {
         if self.current.is_some_and(|(n, _)| n == node) {
             self.current = None;
@@ -236,6 +245,17 @@ impl Run {
         let given = self.given.entry(node).or_default();
         *given = (*given).max(elapsed);
         self.spent += elapsed;
+    }
+
+    /// In a game in progress, the time the last move took: until the game
+    /// ends, the run plans only searches that fit in it, and searches the
+    /// live position when none does. Queued searches that no longer fit
+    /// are dropped.
+    pub fn set_pace(&mut self, gap: Duration) {
+        if self.pace != Some(gap) {
+            self.pace = Some(gap);
+            self.batch.retain(|&(_, t)| t <= gap);
+        }
     }
 
     /// Refines `node` and the position before it next.
@@ -274,8 +294,11 @@ impl Run {
     /// budget still pays for, each at double its time so far, in game order
     /// (so the engine mostly gets `makemove`s and keeps its tables), with a
     /// focused position first.
+    /// In a game in progress, only searches that fit the pace; a focused
+    /// position goes in regardless.
     fn plan(&mut self, entries: &[Entry]) -> VecDeque<(NodeId, Duration)> {
         let focus = self.focus.take();
+        let limit = self.pace.filter(|_| self.live);
         let mut wanted: HashMap<usize, f64> = HashMap::new();
         for (i, p) in priorities(entries, |e| self.searched(e), self.quick) {
             let slot = wanted.entry(i).or_default();
@@ -316,6 +339,9 @@ impl Run {
             }
             let searched = self.searched(&entries[i]);
             let time = (searched * 2).max(self.quick);
+            if limit.is_some_and(|l| time.min(left) > l) && !p.is_infinite() {
+                continue;
+            }
             if time <= left {
                 left -= time;
                 batch.push((i, time, p.is_infinite()));
@@ -559,6 +585,32 @@ mod tests {
         run.done(es[3].node, run.quick(), false);
         run.refresh(es, true);
         assert_eq!(run.next(es, true), Next::Search(deep, t), "then the cut search, in full");
+    }
+
+    #[test]
+    fn a_game_in_progress_gets_only_searches_that_fit_its_pace() {
+        let es = entries(&[0.5, 0.5, 0.5, 0.5]);
+        let mut run = Run::new(&es, None);
+        quick_pass(&mut run, &es);
+        // Deepen everything to 4 s, so the next level is 8 s.
+        for e in &es {
+            run.done(e.node, Duration::from_secs(4), false);
+        }
+        run.batch.clear();
+        run.set_pace(Duration::from_secs(5));
+        assert!(run.refresh(&es, true));
+        assert_eq!(run.next(&es, true), Next::Follow(es[3].node), "nothing fits: the live position");
+        // A long think lets the next plan go deeper.
+        run.set_pace(Duration::from_secs(10));
+        run.refresh(&es, true);
+        assert_eq!(run.next(&es, true), Next::Search(es[0].node, Duration::from_secs(8)));
+        // A quicker game drops what was queued, and the game's end lifts the limit.
+        run.set_pace(Duration::from_secs(5));
+        run.current = None;
+        run.refresh(&es, true);
+        assert_eq!(run.next(&es, true), Next::Follow(es[3].node));
+        run.refresh(&es, false);
+        assert_eq!(run.next(&es, false), Next::Search(es[0].node, Duration::from_secs(8)));
     }
 
     #[test]

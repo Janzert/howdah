@@ -347,13 +347,31 @@ set time; since 2026-11-14 it takes a time for the whole game
   from there. Moves added later
   aren't in the run, except a game in progress's new moves; moves deleted
   drop out of it.
-- **A new move cuts the search under way short** (2026-12-01), so the
-  run keeps up with a game in progress: the new position gets its quick
-  look at once, and a refinement that was cut comes again afterwards, in
-  full (`Run::cut` charges the time it had; `sweep_cut`). Before, a
-  doubling search ran out first. In a run until stopped that could be
-  minutes, and a game still in its setups, whose setup was all there
-  was to deepen, seemed stuck on it after it was played.
+- **Keeping pace with a game in progress** (2026-12-01). A new move cuts
+  the search under way short, so the new position gets its quick look
+  at once; the cut search is credited with the time it had, as one
+  search of that length (`Run::cut`, `sweep_cut`), never the sum of
+  several tries. Until the game ends, the run plans only searches that
+  fit in the time the last move took (`Run::set_pace`, from
+  `Match::last_move_time`; moves caught up on all at once don't set
+  it), and when none fits it searches the live position until the next
+  move, so a long think deepens the position being thought about.
+  Queued searches that no longer fit are dropped. Once the game is
+  over the limit goes and the doublings carry on in full.
+  Before, a doubling search ran out first: in a run until stopped that
+  could be minutes, and a game still in its setups seemed stuck on them.
+  Cutting alone was worse: the cut search came again in full after each
+  move and, longer than the gaps, never finished (a game watched from
+  the start stayed on 1g).
+  A simulation (the run's code with a modelled engine, over 24
+  arimaa.com games' recorded move times, blitz to 2-minute, evals as a
+  random walk) compared it with the run before: the new move's quick
+  look came at once (p90 0.5 s, against 8 to 27 s, with 5 to 43% of
+  moves never getting one before the next) and the longest search a
+  position got was as long or longer (median 4 to 22.5 s, against 1 to
+  16 s). 12 to 17% of the time goes to searches cut short. A search can
+  still be cut several times in a row when the moves' pace varies,
+  since the pace is only the last move's time.
 - **A position's time** starts when the engine is up. When it's over the
   coordinator sends `stop` and waits for the `bestmove`, taking in what
   the engine says meanwhile, then stores the line and moves on. That

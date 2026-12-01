@@ -2185,6 +2185,7 @@ impl Session {
             return Err(ApiError::state("no positions to analyse"));
         }
         let mut run = sweep::Run::new(&entries, budget);
+        self.pace_sweep(&mut run);
         if !run.refresh(&entries, self.sweep_live()) {
             return Err(ApiError::state("the evals are settled; nothing to analyse in that time"));
         }
@@ -2238,12 +2239,23 @@ impl Session {
     pub fn refresh_sweep(&mut self) -> bool {
         let entries = self.sweep_entries();
         let live = self.sweep_live();
-        let Some(run) = &mut self.sweep else { return false };
+        let Some(mut run) = self.sweep.take() else { return false };
+        self.pace_sweep(&mut run);
         if run.refresh(&entries, live) {
+            self.sweep = Some(run);
             return false;
         }
-        self.sweep = None;
         true
+    }
+
+    /// In a game in progress, tells the run how long the last move took,
+    /// so it plans searches that fit between moves.
+    fn pace_sweep(&self, run: &mut sweep::Run) {
+        if self.sweep_live()
+            && let Some(gap) = self.last_move_time()
+        {
+            run.set_pace(gap);
+        }
     }
 
     /// Whether a run follows a game in progress: a match without a result.
