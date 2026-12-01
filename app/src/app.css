@@ -29,8 +29,12 @@
   color-scheme: dark;
 }
 
+/* The page never scrolls; without this, touchpad scrolling past the end of
+   an inner list chains to the root and WebView2 (and WKWebView) rubber-band
+   the whole window. */
 html,
 body {
+  overscroll-behavior: none;
   margin: 0;
   height: 100%;
   background: var(--bg);
