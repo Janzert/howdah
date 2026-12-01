@@ -921,7 +921,6 @@
           {receivedAt}
           {now}
           {theme}
-          {flipped}
           away={watch?.away[flipped ? 0 : 1] ?? false}
         />
       {/if}
@@ -979,7 +978,6 @@
               {receivedAt}
               {now}
               {theme}
-              {flipped}
               away={watch?.away[flipped ? 1 : 0] ?? false}
             />
           </div>

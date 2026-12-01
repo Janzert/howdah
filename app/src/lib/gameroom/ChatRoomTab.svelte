@@ -550,7 +550,11 @@
                   onmousedown={(ev) => ev.preventDefault()}
                   onclick={() => insert(p.symbol)}
                   ><svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true"
-                    ><PieceGlyph piece={{ color: p.color, kind: p.piece }} {theme} /></svg
+                    ><PieceGlyph
+                      piece={{ color: p.color, kind: p.piece }}
+                      {theme}
+                      flipped={p.color === 'silver'}
+                    /></svg
                   ></button
                 >
               {/each}
