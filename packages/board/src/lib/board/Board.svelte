@@ -453,7 +453,7 @@
           style={translate(p.square)}
         >
           <g class="glyph" class:fade-out={p.fading === 'out'} class:fade-in={p.fading === 'in'}>
-            <PieceGlyph piece={p.piece} {theme} />
+            <PieceGlyph piece={p.piece} {theme} {flipped} />
             {#if p.frozen}
               <!-- A frosted copy over the piece. It fades with the step that
                    freezes or frees the piece and otherwise moves with it. -->
@@ -462,7 +462,7 @@
                 filter="url(#{frozenFilter})"
                 transition:fade={{ duration: model.animating ? model.stepMs : model.fadeMs }}
               >
-                <PieceGlyph piece={p.piece} {theme} />
+                <PieceGlyph piece={p.piece} {theme} {flipped} />
               </g>
             {/if}
           </g>
@@ -503,7 +503,7 @@
 
     {#if drag && dragged}
       <g class="ghost" transform="translate({drag.x - SQ / 2}, {drag.y - SQ / 2}) scale(1.08)">
-        <PieceGlyph piece={dragged.piece} {theme} />
+        <PieceGlyph piece={dragged.piece} {theme} {flipped} />
       </g>
       {#if route && route.squares.length > 1}
         <!-- Steps the drop would take, beside the dragged piece. -->

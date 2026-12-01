@@ -25,6 +25,9 @@
     theme: Theme;
     /** The player has left the table (a server's game). */
     away?: boolean;
+    /** The board is turned (silver at the bottom), for pieces drawn
+     * facing a way (`PieceGlyph`). */
+    flipped?: boolean;
   }
   let {
     side,
@@ -39,6 +42,7 @@
     now,
     theme,
     away = false,
+    flipped = false,
   }: Props = $props();
 
   // The opponent's pieces this side has taken off the board (captures
@@ -88,7 +92,7 @@
       {#each captured as g, i (i)}
         <span class="cap">
           <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true">
-            <PieceGlyph piece={{ color: opponent, kind: g.kind }} {theme} />
+            <PieceGlyph piece={{ color: opponent, kind: g.kind }} {theme} {flipped} />
           </svg>
           {#if g.n > 1}<span class="count">×{g.n}</span>{/if}
         </span>

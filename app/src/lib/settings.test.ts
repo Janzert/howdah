@@ -15,7 +15,7 @@ describe('settings parse', () => {
         appearance: 'dark',
         coordinates: 'all',
         sound: false,
-        theme: 'placeholder',
+        theme: 'abstract',
         hoverInput: 'step',
         humanAtBottom: false,
         boardsInWindows: true,
@@ -36,7 +36,7 @@ describe('settings parse', () => {
     );
     expect(s).toEqual({
       appearance: 'dark',
-      theme: 'placeholder',
+      theme: 'abstract',
       coordinates: 'all',
       sound: false,
       hoverInput: 'step',
@@ -76,7 +76,7 @@ describe('settings parse', () => {
 
   it('reads the keys older versions used', () => {
     expect(parse(JSON.stringify({ hoverArrows: true }), none).hoverInput).toBe('arrows');
-    expect(parse(null, { theme: 'placeholder', muted: '1' })).toMatchObject({ theme: 'placeholder', sound: false });
+    expect(parse(null, { theme: 'abstract', muted: '1' })).toMatchObject({ theme: 'abstract', sound: false });
     // The settings object wins over them.
     expect(parse(JSON.stringify({ sound: true }), { theme: null, muted: '1' }).sound).toBe(true);
   });

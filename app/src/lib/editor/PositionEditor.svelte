@@ -254,7 +254,7 @@
           }
         }}
       >
-        <svg viewBox="0 0 100 100" aria-hidden="true"><PieceGlyph {piece} {theme} /></svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"><PieceGlyph {piece} {theme} {flipped} /></svg>
         <span class="count" class:over={n < 0} class:none={n === 0}>{n}</span>
       </button>
     {/each}
@@ -458,7 +458,7 @@
       style:top="{paletteDrag.y}px"
       aria-hidden="true"
     >
-      <PieceGlyph piece={paletteDrag.piece} {theme} />
+      <PieceGlyph piece={paletteDrag.piece} {theme} {flipped} />
     </svg>
   {/if}
 </main>

@@ -34,7 +34,7 @@
     {#each model.pieces as p (p.id)}
       <g class="piece" class:instant={p.instant} style={translate(p.square)}>
         <g class="glyph" class:fade-out={p.fading === 'out'} class:fade-in={p.fading === 'in'}>
-          <PieceGlyph piece={p.piece} {theme} />
+          <PieceGlyph piece={p.piece} {theme} {flipped} />
         </g>
       </g>
     {/each}
@@ -42,7 +42,7 @@
     {#each position.pieces as p (p.id)}
       {@const at = squareXY(p.square, flipped)}
       <g transform="translate({at.x}, {at.y})">
-        <PieceGlyph piece={p.piece} {theme} />
+        <PieceGlyph piece={p.piece} {theme} {flipped} />
       </g>
     {/each}
   {/if}

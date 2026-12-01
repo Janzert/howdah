@@ -1694,7 +1694,18 @@ BRIDGE_PORT=1422 npm run dev -- --port 1431   # a Vite that uses it
 
 Create `packages/board/src/themes/<dir>/<name>.theme.json` (see `lib/theme.ts` for the
 schema) next to its images. For image boards, `grid` is the 8×8 playing area
-in image pixels. It's picked up automatically. `ui.frozen` (optional) tunes
+in image pixels. It's picked up automatically. Procedural pieces take
+`pieces.sizes` (optional): each kind's disc radius and border width
+(Abstract grows both with strength) and `flatBack`, the disc cut flat
+toward its own home row (Abstract's rabbits, which can't step back;
+`PieceGlyph`'s `flipped` keeps it facing home on a turned board).
+Procedural boards take `board.ranks` (a color per rank, replacing the
+checkerboard), `board.files` (overlays for the outer, trap and centre
+files, or one for each file) and `board.trapStyle` (`fill`, `ring` or
+`frame`). `themeProblems` checks a manifest as it loads and
+warns in the console with what's wrong (a rank list not of 8, an
+unknown piece kind, a size past half a square); `theme.test.ts` checks
+the bundled themes have none. `ui.frozen` (optional) tunes
 the frozen-piece marker, an SVG filter drawn from each piece's alpha
 (`board/FrozenFilter.svelte`): how far colors cool, the rim and speck
 strength, and the glow and outline colors; anything left out takes

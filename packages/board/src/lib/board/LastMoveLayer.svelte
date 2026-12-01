@@ -59,7 +59,7 @@
   {#each pv ? [] : drawn.captured as c (c.square)}
     {@const p = squareXY(c.square, flipped)}
     <g class="ghost" transform="translate({p.x}, {p.y})">
-      <PieceGlyph piece={c.piece} {theme} />
+      <PieceGlyph piece={c.piece} {theme} {flipped} />
     </g>
   {/each}
   {#each ordered as t, i (i)}

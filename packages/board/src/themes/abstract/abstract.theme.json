@@ -1,0 +1,57 @@
+{
+  "id": "abstract",
+  "name": "Abstract",
+  "attribution": null,
+  "board": {
+    "kind": "procedural",
+    "light": "#ece3cf",
+    "dark": "#dfd2b6",
+    "trap": "#b98472",
+    "trapStyle": "ring",
+    "line": "rgba(70,60,50,0.22)",
+    "ranks": [
+      "#c9ab84",
+      "#d8c3a4",
+      "#e5d9c6",
+      "#ece7de",
+      "#e8e8e4",
+      "#d8dde3",
+      "#c3ccd7",
+      "#aab6c6"
+    ],
+    "files": {
+      "outer": "rgba(60,45,30,0.05)",
+      "center": "rgba(255,255,255,0.12)"
+    }
+  },
+  "pieces": {
+    "kind": "procedural",
+    "gold": {
+      "fill": "#e6b443",
+      "stroke": "#6e4a0c",
+      "text": "#3a2500"
+    },
+    "silver": {
+      "fill": "#dde2e9",
+      "stroke": "#3e4654",
+      "text": "#1a2029"
+    },
+    "sizes": {
+      "rabbit": { "radius": 27, "stroke": 2, "flatBack": 0.55 },
+      "cat": { "radius": 29.5, "stroke": 3 },
+      "dog": { "radius": 32, "stroke": 4.5 },
+      "horse": { "radius": 34.5, "stroke": 5.5 },
+      "camel": { "radius": 37, "stroke": 7 },
+      "elephant": { "radius": 40, "stroke": 8.5 }
+    }
+  },
+  "ui": {
+    "highlight": "rgba(255, 170, 0, 0.45)",
+    "arrow": "rgba(30, 110, 200, 0.8)",
+    "target": "rgba(20, 20, 20, 0.35)",
+    "coord": "rgba(40, 30, 20, 0.7)",
+    "pushPending": "rgba(210, 40, 40, 0.8)",
+    "lastMove": "rgba(245, 155, 25, 0.75)",
+    "lastMoveDisplaced": "rgba(225, 75, 95, 0.75)"
+  }
+}

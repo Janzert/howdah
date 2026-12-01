@@ -1,7 +1,7 @@
 // Board/piece themes. A theme is a `*.theme.json` manifest in
 // src/themes/<dir>/ plus its image files; asset paths in the manifest are
 // relative to the manifest. Adding a theme needs no code changes.
-import type { Piece } from './types';
+import type { Piece, PieceKind } from './types';
 import type { BoardSoundName } from './sound';
 
 export interface GridRect {
@@ -12,7 +12,24 @@ export interface GridRect {
 }
 
 export type BoardSpec =
-  | { kind: 'procedural'; light: string; dark: string; trap: string; line?: string }
+  | {
+      kind: 'procedural';
+      /** The checkerboard's colors, unless `ranks` is given. */
+      light: string;
+      dark: string;
+      trap: string;
+      /** How traps are marked in `trap`'s color: the whole square (the
+       * default), a ring around the piece's place, or a frame just inside
+       * the square's edge. */
+      trapStyle?: 'fill' | 'ring' | 'frame';
+      line?: string;
+      /** A color for each rank, 1 to 8, in place of the checkerboard. */
+      ranks?: string[];
+      /** Colors laid over the files: one for each file, a to h (empty for
+       * none), or one for each class of file: the outer two on each side
+       * (a, b, g, h), the trap files (c, f) and the centre two (d, e). */
+      files?: string[] | { outer?: string; trap?: string; center?: string };
+    }
   /** `grid` locates the 8×8 playing area inside the image, in image pixels. */
   | { kind: 'image'; src: string; width: number; height: number; grid: GridRect };
 
@@ -22,8 +39,28 @@ export interface GlyphColors {
   text: string;
 }
 
+/** A procedural piece's size: `radius` is the disc's outer radius and
+ * `stroke` its border width, in board units (a square is 100). */
+export interface GlyphSize {
+  radius?: number;
+  stroke?: number;
+  /** Cuts the disc flat on the side facing the piece's own home row, this
+   * far from the centre as a share of the radius (0.5: halfway out); 1 is a
+   * whole disc. For rabbits, which can't step back. */
+  flatBack?: number;
+}
+
+export const GLYPH_SIZE_DEFAULTS: Required<GlyphSize> = { radius: 42, stroke: 4, flatBack: 1 };
+
 export type PieceSpec =
-  | { kind: 'procedural'; gold: GlyphColors; silver: GlyphColors }
+  | {
+      kind: 'procedural';
+      gold: GlyphColors;
+      silver: GlyphColors;
+      /** Per-kind sizes, so strength can show at a glance; any kind or
+       * field left out takes `GLYPH_SIZE_DEFAULTS`. */
+      sizes?: Partial<Record<PieceKind, GlyphSize>>;
+    }
   /** `srcs` is keyed by piece letter (E M H D C R gold, e m h d c r silver). */
   | { kind: 'image'; srcs: Record<string, string>; scale?: number };
 
@@ -122,7 +159,76 @@ function resolveAsset(manifestPath: string, rel: string): string {
   return url ?? '';
 }
 
+const PIECE_KINDS: PieceKind[] = ['rabbit', 'cat', 'dog', 'horse', 'camel', 'elephant'];
+const FILE_CLASSES = ['outer', 'trap', 'center'];
+const TRAP_STYLES = ['fill', 'ring', 'frame'];
+
+/** What's wrong with a theme manifest, in words for its author: the
+ * mistakes that would otherwise only show as black squares or missing
+ * pieces. Empty when nothing is. */
+export function themeProblems(t: Theme): string[] {
+  const problems: string[] = [];
+  const isColor = (v: unknown) => typeof v === 'string';
+  const isList8 = (v: unknown) => Array.isArray(v) && v.length === 8 && v.every(isColor);
+  if (typeof t.id !== 'string' || !t.id) problems.push('`id` is missing');
+  if (typeof t.name !== 'string' || !t.name) problems.push('`name` is missing');
+  const b = t.board;
+  if (b?.kind === 'procedural') {
+    for (const k of ['light', 'dark', 'trap'] as const) {
+      if (!isColor(b[k])) problems.push(`\`board.${k}\` must be a color`);
+    }
+    if (b.ranks !== undefined && !isList8(b.ranks)) {
+      problems.push('`board.ranks` must list 8 colors, rank 1 to 8');
+    }
+    if (Array.isArray(b.files)) {
+      if (!isList8(b.files)) problems.push('`board.files` must list 8 colors, a to h (or use outer, trap, center)');
+    } else if (b.files !== undefined) {
+      for (const [k, v] of Object.entries(b.files)) {
+        if (!FILE_CLASSES.includes(k)) problems.push(`\`board.files.${k}\` isn't a file class (outer, trap, center)`);
+        else if (!isColor(v)) problems.push(`\`board.files.${k}\` must be a color`);
+      }
+    }
+    if (b.trapStyle !== undefined && !TRAP_STYLES.includes(b.trapStyle)) {
+      problems.push(`\`board.trapStyle\` must be one of ${TRAP_STYLES.join(', ')}`);
+    }
+  } else if (b?.kind !== 'image') {
+    problems.push('`board.kind` must be "procedural" or "image"');
+  }
+  const p = t.pieces;
+  if (p?.kind === 'procedural') {
+    for (const side of ['gold', 'silver'] as const) {
+      for (const k of ['fill', 'stroke', 'text'] as const) {
+        if (!isColor(p[side]?.[k])) problems.push(`\`pieces.${side}.${k}\` must be a color`);
+      }
+    }
+    for (const [kind, size] of Object.entries(p.sizes ?? {})) {
+      const at = `\`pieces.sizes.${kind}\``;
+      if (!PIECE_KINDS.includes(kind as PieceKind)) {
+        problems.push(`${at} isn't a piece kind (${PIECE_KINDS.join(', ')})`);
+        continue;
+      }
+      const { radius, stroke, flatBack } = { ...GLYPH_SIZE_DEFAULTS, ...size };
+      if (typeof radius !== 'number' || !(radius > 0 && radius <= 50)) {
+        problems.push(`${at}.radius must be a number over 0 and at most 50 (half a square)`);
+      }
+      if (typeof stroke !== 'number' || !(stroke >= 0 && stroke < radius)) {
+        problems.push(`${at}.stroke must be a number from 0 up to the radius`);
+      }
+      if (typeof flatBack !== 'number' || !(flatBack >= -0.9 && flatBack <= 1)) {
+        problems.push(`${at}.flatBack must be a number from -0.9 to 1`);
+      }
+    }
+  } else if (p?.kind === 'image') {
+    const missing = 'EMHDCRemhdcr'.split('').filter((l) => typeof p.srcs?.[l] !== 'string');
+    if (missing.length) problems.push(`\`pieces.srcs\` has no image for ${missing.join(' ')}`);
+  } else {
+    problems.push('`pieces.kind` must be "procedural" or "image"');
+  }
+  return problems;
+}
+
 function load(path: string, raw: Theme): Theme {
+  for (const problem of themeProblems(raw)) console.warn(`theme ${path}: ${problem}`);
   const t: Theme = structuredClone(raw);
   if (t.board.kind === 'image') t.board.src = resolveAsset(path, t.board.src);
   if (t.pieces.kind === 'image') {
@@ -145,9 +251,13 @@ export const themes: Theme[] = Object.entries(manifests)
   .sort((a, b) => a.name.localeCompare(b.name));
 
 export const DEFAULT_THEME = 'classic-stone';
-export const FALLBACK_THEME = 'placeholder';
+export const FALLBACK_THEME = 'abstract';
+
+/** Old theme ids, so a saved choice survives a rename. */
+const RENAMED: Record<string, string> = { placeholder: 'abstract' };
 
 export function findTheme(id: string | null): Theme {
+  if (id && Object.hasOwn(RENAMED, id)) id = RENAMED[id];
   return (
     themes.find((t) => t.id === id) ??
     themes.find((t) => t.id === DEFAULT_THEME) ??
