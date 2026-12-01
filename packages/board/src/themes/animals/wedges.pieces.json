@@ -1,0 +1,36 @@
+{
+  "id": "wedges",
+  "name": "Wedges",
+  "attribution": null,
+  "pieces": {
+    "kind": "image",
+    "srcs": {
+      "E": "wedges/GoldElephant.svg",
+      "e": "wedges/SilverElephant.svg",
+      "M": "wedges/GoldCamel.svg",
+      "m": "wedges/SilverCamel.svg",
+      "H": "wedges/GoldHorse.svg",
+      "h": "wedges/SilverHorse.svg",
+      "D": "wedges/GoldDog.svg",
+      "d": "wedges/SilverDog.svg",
+      "C": "wedges/GoldCat.svg",
+      "c": "wedges/SilverCat.svg",
+      "R": "wedges/GoldRabbit.svg",
+      "r": "wedges/SilverRabbit.svg"
+    },
+    "turnedSrcs": {
+      "E": "wedges/GoldElephantTurned.svg",
+      "e": "wedges/SilverElephantTurned.svg",
+      "M": "wedges/GoldCamelTurned.svg",
+      "m": "wedges/SilverCamelTurned.svg",
+      "H": "wedges/GoldHorseTurned.svg",
+      "h": "wedges/SilverHorseTurned.svg",
+      "D": "wedges/GoldDogTurned.svg",
+      "d": "wedges/SilverDogTurned.svg",
+      "C": "wedges/GoldCatTurned.svg",
+      "c": "wedges/SilverCatTurned.svg",
+      "R": "wedges/GoldRabbitTurned.svg",
+      "r": "wedges/SilverRabbitTurned.svg"
+    }
+  }
+}

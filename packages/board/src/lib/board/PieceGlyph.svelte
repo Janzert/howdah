@@ -13,7 +13,8 @@
 
 {#if theme.pieces.kind === 'image'}
   {@const size = SQ * (theme.pieces.scale ?? 1)}
-  <image href={theme.pieces.srcs[letter]} x={(SQ - size) / 2} y={(SQ - size) / 2} width={size} height={size} />
+  {@const srcs = (flipped && theme.pieces.turnedSrcs) || theme.pieces.srcs}
+  <image href={srcs[letter]} x={(SQ - size) / 2} y={(SQ - size) / 2} width={size} height={size} />
 {:else}
   {@const c = piece.color === 'gold' ? theme.pieces.gold : theme.pieces.silver}
   {@const s = { ...GLYPH_SIZE_DEFAULTS, ...theme.pieces.sizes?.[piece.kind] }}

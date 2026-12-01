@@ -92,4 +92,11 @@ describe('pieceSetProblems', () => {
       "`pieces.sizes.wolf` isn't a piece kind (rabbit, cat, dog, horse, camel, elephant)",
     ]);
   });
+
+  it('names a turned image missing', () => {
+    const t = structuredClone(findPieceSet('wedges'));
+    if (t.pieces.kind !== 'image') throw new Error('wedges are images');
+    delete t.pieces.turnedSrcs?.r;
+    expect(pieceSetProblems(t)).toEqual(['`pieces.turnedSrcs` has no image for r']);
+  });
 });

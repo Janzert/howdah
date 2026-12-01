@@ -64,8 +64,11 @@ export type PieceSpec =
        * field left out takes `GLYPH_SIZE_DEFAULTS`. */
       sizes?: Partial<Record<PieceKind, GlyphSize>>;
     }
-  /** `srcs` is keyed by piece letter (E M H D C R gold, e m h d c r silver). */
-  | { kind: 'image'; srcs: Record<string, string>; scale?: number };
+  /** `srcs` is keyed by piece letter (E M H D C R gold, e m h d c r
+   * silver), drawn as seen with gold at the bottom. `turnedSrcs`
+   * (optional, every letter) are drawn for a turned board, for pieces
+   * that show which way they face (Wedges point at the opponent). */
+  | { kind: 'image'; srcs: Record<string, string>; turnedSrcs?: Record<string, string>; scale?: number };
 
 /** The colors drawn over a board: they belong to the board theme, which
  * they have to stand out against. */
@@ -271,6 +274,10 @@ export function pieceSetProblems(t: PieceSet): string[] {
   } else if (p?.kind === 'image') {
     const missing = 'EMHDCRemhdcr'.split('').filter((l) => typeof p.srcs?.[l] !== 'string');
     if (missing.length) problems.push(`\`pieces.srcs\` has no image for ${missing.join(' ')}`);
+    if (p.turnedSrcs !== undefined) {
+      const missing = 'EMHDCRemhdcr'.split('').filter((l) => typeof p.turnedSrcs?.[l] !== 'string');
+      if (missing.length) problems.push(`\`pieces.turnedSrcs\` has no image for ${missing.join(' ')}`);
+    }
   } else {
     problems.push('`pieces.kind` must be "procedural" or "image"');
   }
@@ -297,7 +304,9 @@ function loadPieces(path: string, raw: PieceSet): PieceSet {
   for (const problem of pieceSetProblems(raw)) console.warn(`piece set ${path}: ${problem}`);
   const t: PieceSet = structuredClone(raw);
   if (t.pieces.kind === 'image') {
-    for (const k of Object.keys(t.pieces.srcs)) t.pieces.srcs[k] = resolveAsset(path, t.pieces.srcs[k]);
+    for (const srcs of [t.pieces.srcs, t.pieces.turnedSrcs ?? {}]) {
+      for (const k of Object.keys(srcs)) srcs[k] = resolveAsset(path, srcs[k]);
+    }
   }
   return t;
 }

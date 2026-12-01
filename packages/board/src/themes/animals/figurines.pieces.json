@@ -1,0 +1,22 @@
+{
+  "id": "figurines",
+  "name": "Figurines",
+  "attribution": null,
+  "pieces": {
+    "kind": "image",
+    "srcs": {
+      "E": "figurines/GoldElephant.svg",
+      "e": "figurines/SilverElephant.svg",
+      "M": "figurines/GoldCamel.svg",
+      "m": "figurines/SilverCamel.svg",
+      "H": "figurines/GoldHorse.svg",
+      "h": "figurines/SilverHorse.svg",
+      "D": "figurines/GoldDog.svg",
+      "d": "figurines/SilverDog.svg",
+      "C": "figurines/GoldCat.svg",
+      "c": "figurines/SilverCat.svg",
+      "R": "figurines/GoldRabbit.svg",
+      "r": "figurines/SilverRabbit.svg"
+    }
+  }
+}
