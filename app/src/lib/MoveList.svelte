@@ -262,6 +262,13 @@
     overflow-x: hidden;
     font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
     font-size: 13px;
+    /* Windows' scrollbar takes its width from the rows (Linux overlays
+       one); a thin one leaves room for a four-step move with its time,
+       number and eval on one line. */
+    scrollbar-width: thin;
+    /* Wide enough for "100g". */
+    --label-col: 2.5em;
+    --gap: 6px;
   }
   .row {
     /* Variations are indented one step per level, with a guide line. */
@@ -297,7 +304,7 @@
   .move,
   .pending {
     display: flex;
-    gap: 8px;
+    gap: var(--gap);
     width: 100%;
     padding: 3px 8px;
     text-align: left;
@@ -319,7 +326,7 @@
     color: var(--accent-text);
   }
   .label {
-    flex: 0 0 3.2em;
+    flex: 0 0 var(--label-col);
     color: var(--muted);
   }
   /* Times are right-aligned before the move number; comments line up
@@ -328,7 +335,7 @@
     --time-col: 0px;
   }
   .moves.timed {
-    --time-col: calc(3.2em + 8px);
+    --time-col: calc(3.2em + var(--gap));
   }
   .time {
     /* Wide enough for formatShort's five characters. */
@@ -383,7 +390,7 @@
     font-weight: bold;
   }
   .comment {
-    padding: 0 8px 3px calc(8px + var(--time-col) + 3.2em + 8px);
+    padding: 0 8px 3px calc(8px + var(--time-col) + var(--label-col) + var(--gap));
     font-family: system-ui, sans-serif;
     font-size: 12px;
     color: var(--muted);
