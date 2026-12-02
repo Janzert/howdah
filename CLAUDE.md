@@ -470,7 +470,8 @@ plans the engine test and tournament runner.
   `howdah-arimaa`). The classic manifests and files are embedded from
   `packages/board/src/themes/classic/` (a new image board needs adding to
   `BOARDS`, a new image piece set to `PIECE_SETS`; it reads PNG and JPEG
-  only, so the SVG sets, Figurines and Wedges, aren't in it), and pieces are placed
+  only, so the SVG sets, Figurines, Wedges and Xiangqi, and the Xiangqi
+  board aren't in it), and pieces are placed
   as the board does: centred in the board's `grid`, scaled by the piece
   set's `pieces.scale`. The `howdah-render` binary reads anything
   `StartPosition::parse` does, skipping `#` lines (`--board`, `--pieces`,
@@ -1709,10 +1710,15 @@ For image boards, `grid` is the 8×8 playing area in image pixels. It's
 picked up automatically. Image pieces may be SVG: Figurines and Wedges
 (`themes/animals/`) are drawn by `packages/board/scripts/animal-pieces.mjs`
 (the six silhouettes, each traced as one outline, and both treatments;
-edit it and run it with node rather than editing the SVGs). An image
+edit it and run it with node rather than editing the SVGs), and so is
+Xiangqi, from character outlines in `scripts/xiangqi-glyphs.json`
+(`scripts/glyph-outlines.py`); its board is drawn by
+`scripts/xiangqi-board.mjs`. An image
 set's `turnedSrcs` (optional, every letter) are drawn on a turned board
 (`PieceGlyph`'s `flipped`), for pieces that show a direction: Wedges
-point at the opponent. Procedural pieces take
+point at the opponent, and Xiangqi's names face their owner. Off the
+board (captures, chat symbols, the editor's trays) such pieces are
+drawn base down: `flipped` for silver's. Procedural pieces take
 `pieces.sizes` (optional): each kind's disc radius and border width
 (Abstract grows both with strength) and `flatBack`, the disc cut flat
 toward its own home row (Abstract's rabbits, which can't step back;

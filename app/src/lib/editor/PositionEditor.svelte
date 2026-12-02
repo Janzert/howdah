@@ -254,7 +254,10 @@
           }
         }}
       >
-        <svg viewBox="0 0 100 100" aria-hidden="true"><PieceGlyph {piece} {theme} {flipped} /></svg>
+        <!-- base down whichever side, as in the player bars' captures -->
+        <svg viewBox="0 0 100 100" aria-hidden="true"
+          ><PieceGlyph {piece} {theme} flipped={piece.color === 'silver'} /></svg
+        >
         <span class="count" class:over={n < 0} class:none={n === 0}>{n}</span>
       </button>
     {/each}

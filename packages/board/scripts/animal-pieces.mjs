@@ -1,7 +1,10 @@
 // Draws the Figurines and Wedges piece sets from the same six animal
 // silhouettes: outlined figurines sized by strength, and shogi-style
-// tiles pointing at the opponent. Writes one SVG per piece into
-// `src/themes/animals/<set>/`; run it again after changing a drawing:
+// tiles pointing at the opponent; and the Xiangqi set, round disks
+// carved with the animals' names (兎 猫 犬 馬 駱駝 象) from the outlines
+// in `xiangqi-glyphs.json` (made by `glyph-outlines.py`). Writes one SVG
+// per piece into `src/themes/animals/<set>/`; run it again after
+// changing a drawing:
 //
 //   node packages/board/scripts/animal-pieces.mjs
 //
@@ -12,7 +15,7 @@
 // shoulders and hips; `extras` are filled with it as one silhouette,
 // `lines` are strokes of their width (tails), `details` are drawn over
 // it in the ink, as are `eye` and `nose`, and `tusk` is drawn in front.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -255,6 +258,38 @@ function fitInTile(a) {
   return { k: +k.toFixed(3), bx: (b.x0 + b.x1) / 2, by: GROUND };
 }
 
+/** The characters, as outlines in a 1000-unit em (`glyph-outlines.py`). */
+const GLYPHS = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'xiangqi-glyphs.json'), 'utf8'),
+).glyphs;
+const NAMES = { elephant: '象', camel: '駱駝', horse: '馬', dog: '犬', cat: '猫', rabbit: '兎' };
+
+/** A character's outline fitted into the box `[x, y, w, h]`, centred,
+ * keeping its shape unless `squash` lets it be flattened to fill the
+ * box's height; `turned` then turns it about the piece's centre. The
+ * turn is in the path's own transform, since a clip path (where the
+ * names go) can't hold a group. */
+function glyphIn(ch, [x, y, w, h], squash = false, turned = false) {
+  const g = GLYPHS[ch];
+  const [x0, y0, x1, y1] = g.box;
+  const sx = w / (x1 - x0);
+  const sy = h / (y1 - y0);
+  const k = Math.min(sx, sy);
+  const [kx, ky] = squash ? [k, sy] : [k, k];
+  const tx = x + w / 2 - (kx * (x0 + x1)) / 2;
+  const ty = y + h / 2 - (ky * (y0 + y1)) / 2;
+  const [a, d, e, f] = turned ? [-kx, -ky, 100 - tx, 100 - ty] : [kx, ky, tx, ty];
+  return `<path transform="matrix(${+a.toFixed(5)} 0 0 ${+d.toFixed(5)} ${+e.toFixed(3)} ${+f.toFixed(3)})" d="${g.d}"/>`;
+}
+
+/** A name in the disk's face: one character in a square, or two stacked
+ * and flattened, as on a Xiangqi piece; `turned`, upside down. */
+function nameIn(kind, turned = false) {
+  const chars = [...NAMES[kind]];
+  if (chars.length === 1) return glyphIn(chars[0], [27, 27, 46, 46], false, turned);
+  return glyphIn(chars[0], [29, 25.5, 42, 23.5], true, turned) + glyphIn(chars[1], [29, 51, 42, 23.5], true, turned);
+}
+
 /** Each set draws a piece for its side, `up` when its tile should point
  * up the board (a set that doesn't turn ignores it). */
 const SETS = {
@@ -304,10 +339,42 @@ const SETS = {
         ),
     );
   },
+  /** Round Xiangqi-style disks of one wood, a little bigger the
+   * stronger the piece (rabbit 0.8 of a square, elephant 0.92), the
+   * name carved in and inked: gold's in gold, silver's in silver. The
+   * name faces its owner, so a piece the far side owns reads upside
+   * down; only the name turns, and the light stays where it is: the
+   * carving shows as a dark line along each stroke's upper left, and
+   * the ink is lit from the top, both laid through the name as a clip. */
+  xiangqi(kind, gold, up) {
+    const [ink0, ink1] = gold ? ['#ffe9a8', '#c8901f'] : ['#ffffff', '#a9b3c1'];
+    const name = nameIn(kind, !up);
+    const size = 0.8 + 0.12 * ((STRENGTH[kind] - 0.72) / 0.28);
+    return svg(
+      `<defs><radialGradient id="wood" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#7a4a2a"/>` +
+        `<stop offset="1" stop-color="#4a2a16"/></radialGradient>` +
+        `<linearGradient id="ink" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${ink0}"/>` +
+        `<stop offset="1" stop-color="${ink1}"/></linearGradient>` +
+        `<clipPath id="name">${name}</clipPath></defs>` +
+        scaled(
+          size,
+          50,
+          50,
+          `<circle cx="51.5" cy="52.5" r="45" fill="#000" fill-opacity="0.28"/>` +
+            `<circle cx="50" cy="50" r="45" fill="#2e1a0d"/>` +
+            `<circle cx="50" cy="50" r="43" fill="url(#wood)"/>` +
+            // the carved ring
+            `<circle cx="49.6" cy="49.6" r="37" fill="none" stroke="#1c0f06" stroke-width="2.6"/>` +
+            `<circle cx="50" cy="50" r="37" fill="none" stroke="url(#ink)" stroke-width="2"/>` +
+            `<g transform="translate(-0.7 -0.7)"><rect x="20" y="20" width="60" height="60" fill="#1c0f06" clip-path="url(#name)"/></g>` +
+            `<rect x="20" y="20" width="60" height="60" fill="url(#ink)" clip-path="url(#name)"/>`,
+        ),
+    );
+  },
 };
 
 /** Sets whose pieces turn with the board, drawn twice. */
-const TURNS = { wedges: true };
+const TURNS = { wedges: true, xiangqi: true };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../src/themes/animals');
 for (const [set, draw] of Object.entries(SETS)) {
@@ -317,7 +384,8 @@ for (const [set, draw] of Object.entries(SETS)) {
   for (const kind of Object.keys(ANIMALS)) {
     for (const gold of [true, false]) {
       const name = `${gold ? 'Gold' : 'Silver'}${FILE_NAMES[kind]}`;
-      // as seen with gold at the bottom: gold's point up, silver's down
+      // as seen with gold at the bottom: gold's point (or face) up,
+      // silver's down
       writeFileSync(join(dir, `${name}.svg`), draw(kind, gold, gold));
       if (TURNS[set]) writeFileSync(join(dir, `${name}Turned.svg`), draw(kind, gold, !gold));
     }

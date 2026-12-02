@@ -13,13 +13,21 @@ young).
   its new games by itself: it looks soon after each day's update is
   published and downloads it, saying in the Game database panel what
   it added. A new copy of the whole archive still waits for Update.
+  Settings, under Updates, can turn it off.
 - Two piece sets with the animals drawn: Figurines, outlined
   silhouettes that are bigger the stronger the piece, gold's facing
   right and silver's left, and Wedges, shogi-style tiles, light wood
   for gold and dark slate for silver, that point at the opponent (also
   on a turned board) and grow with strength, each animal standing on
   its tile's wide end (so the far side's are upside down).
-  Settings, under Updates, can turn it off.
+- The Xiangqi piece set: round wooden disks carved with each animal's
+  name in brush lettering (兎 猫 犬 馬 駱駝 象), inked gold or silver,
+  a little bigger the stronger the piece, each name facing its owner
+  (so the far side's read upside down, also on a turned board), and a Xiangqi board to go
+  with it: pale maple inked with a grid, the traps crossed like a
+  Xiangqi palace. Suggested by bestaludulo.
+- The position editor's trays show both sides' pieces base down, as
+  the captured pieces are, whichever way the board is turned.
 - The Game database panel's Sources… says how many games arimaa.com's
   archive holds, through which date, and when it was last updated,
   with how many games that added.

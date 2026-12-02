@@ -1,0 +1,36 @@
+{
+  "id": "xiangqi",
+  "name": "Xiangqi",
+  "attribution": "Characters from the Yuji Syuku font, © 2021 The Yuji Project Authors (SIL Open Font License 1.1).",
+  "pieces": {
+    "kind": "image",
+    "srcs": {
+      "E": "xiangqi/GoldElephant.svg",
+      "e": "xiangqi/SilverElephant.svg",
+      "M": "xiangqi/GoldCamel.svg",
+      "m": "xiangqi/SilverCamel.svg",
+      "H": "xiangqi/GoldHorse.svg",
+      "h": "xiangqi/SilverHorse.svg",
+      "D": "xiangqi/GoldDog.svg",
+      "d": "xiangqi/SilverDog.svg",
+      "C": "xiangqi/GoldCat.svg",
+      "c": "xiangqi/SilverCat.svg",
+      "R": "xiangqi/GoldRabbit.svg",
+      "r": "xiangqi/SilverRabbit.svg"
+    },
+    "turnedSrcs": {
+      "E": "xiangqi/GoldElephantTurned.svg",
+      "e": "xiangqi/SilverElephantTurned.svg",
+      "M": "xiangqi/GoldCamelTurned.svg",
+      "m": "xiangqi/SilverCamelTurned.svg",
+      "H": "xiangqi/GoldHorseTurned.svg",
+      "h": "xiangqi/SilverHorseTurned.svg",
+      "D": "xiangqi/GoldDogTurned.svg",
+      "d": "xiangqi/SilverDogTurned.svg",
+      "C": "xiangqi/GoldCatTurned.svg",
+      "c": "xiangqi/SilverCatTurned.svg",
+      "R": "xiangqi/GoldRabbitTurned.svg",
+      "r": "xiangqi/SilverRabbitTurned.svg"
+    }
+  }
+}

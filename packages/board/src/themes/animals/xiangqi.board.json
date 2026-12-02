@@ -1,0 +1,26 @@
+{
+  "id": "xiangqi",
+  "name": "Xiangqi",
+  "attribution": null,
+  "board": {
+    "kind": "image",
+    "src": "xiangqi-board.svg",
+    "width": 872,
+    "height": 872,
+    "grid": {
+      "x": 36,
+      "y": 36,
+      "width": 800,
+      "height": 800
+    }
+  },
+  "ui": {
+    "highlight": "rgba(255, 170, 0, 0.45)",
+    "arrow": "rgba(30, 110, 200, 0.8)",
+    "target": "rgba(20, 20, 20, 0.35)",
+    "coord": "rgba(58, 35, 18, 0.75)",
+    "pushPending": "rgba(210, 40, 40, 0.8)",
+    "lastMove": "rgba(245, 155, 25, 0.75)",
+    "lastMoveDisplaced": "rgba(225, 75, 95, 0.75)"
+  }
+}
