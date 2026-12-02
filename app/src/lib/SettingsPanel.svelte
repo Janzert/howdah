@@ -15,6 +15,7 @@
   import { play } from '@howdah/board/sound';
   import { boardThemes, findBoardTheme, findPieceSet, findTheme, pieceSets } from '@howdah/board/theme';
   import MiniBoard from '@howdah/board/board/MiniBoard.svelte';
+  import type { ChatPresence } from './chatroom';
   import type { PieceKind, PositionView } from '@howdah/board/types';
   import { update } from './update.svelte';
   import { clock } from './clock.svelte';
@@ -30,6 +31,12 @@
     { value: '12', label: '12-hour' },
     { value: '24', label: '24-hour' },
   ]);
+
+  const presenceChoices: { value: ChatPresence; label: string }[] = [
+    { value: 'summary', label: 'Summed up' },
+    { value: 'all', label: 'Every line' },
+    { value: 'hidden', label: 'Hidden' },
+  ];
 
   const coordinateChoices: { value: Coordinates; label: string }[] = [
     { value: 'none', label: 'None' },
@@ -268,6 +275,21 @@
       <p class="hint">
         When you play a rated game against a person that isn't postal, or any event game, you leave the chat room as it
         starts. You can enter again during the game.
+      </p>
+      <fieldset class="row gap">
+        <legend>In and out</legend>
+        <div class="choices">
+          {#each presenceChoices as c (c.value)}
+            <label>
+              <input type="radio" name="chat-presence" value={c.value} bind:group={settings.chatPresence} />
+              {c.label}
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+      <p class="hint">
+        In the chat room and its archive. Summed up leaves out anyone timing out or leaving and back within five
+        minutes, and puts the rest between two messages on one line, which opens to show them.
       </p>
     </section>
     <section>

@@ -1262,7 +1262,12 @@ plans the engine test and tournament runner.
     `lib/chatroom.ts` has the colors, spoilers (exact white,
     `SPOILER_COLOR`, which the color popup's Spoiler option sends for one
     message), times, and the faces and piece symbols for the message
-    box's picker, `FACES` and `PIECE_SYMBOLS`). The message being written
+    box's picker, `FACES` and `PIECE_SYMBOLS`, and
+    the comings and goings as the `chatPresence` setting has them:
+    `foldPresence` drops a timeout or leaving the same user's return
+    follows within `PRESENCE_GAP`, from `flapIds` over the room's whole
+    log, and sums up the rest between two messages as a
+    `PresenceLine`). The message being written
     is previewed as the room will show it (`format_chat_message`, the
     same `format_message` the log uses, drawn by `ChatLine` with
     `preview`). Closing its panel leaves the room.

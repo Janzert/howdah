@@ -8,7 +8,10 @@
   import { clock } from '../clock.svelte';
   import Icon from '../Icon.svelte';
   import type { ChatDaySummary } from '../bindings/ChatDaySummary';
+  import { foldPresence, itemKey } from '../chatroom';
+  import { settings } from '../settings.svelte';
   import ChatLine from './ChatLine.svelte';
+  import PresenceLine from './PresenceLine.svelte';
   import { addDays, chatArchive, isoDate } from './chatArchive.svelte';
 
   $effect(() => chatArchive.start());
@@ -63,6 +66,7 @@
   }
 
   const day = $derived(chatArchive.day);
+  const dayItems = $derived(foldPresence(day?.events ?? [], settings.chatPresence));
   const s = $derived(day?.summary);
   const longDate = $derived(
     chatArchive.selected
@@ -161,8 +165,11 @@
         role="log"
         aria-label="Chat on {longDate}"
       >
-        {#each day?.events ?? [] as e (e.id)}
-          <ChatLine event={e} time={clockTime} />
+        {#each dayItems as item (itemKey(item))}
+          {#if item.type === 'event'}<ChatLine event={item.event} time={clockTime} />{:else}<PresenceLine
+              {item}
+              time={clockTime}
+            />{/if}
         {:else}
           {#if !chatArchive.fetching}<p class="empty">Nothing kept for this day.</p>{/if}
         {/each}

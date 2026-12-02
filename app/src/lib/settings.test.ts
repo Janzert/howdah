@@ -26,6 +26,7 @@ describe('settings parse', () => {
         volume: 40,
         spectatorTicks: true,
         chatRoomSound: false,
+        chatPresence: 'hidden',
         stepMs: 120,
         continueTurns: false,
         moveTimes: 'game',
@@ -52,6 +53,7 @@ describe('settings parse', () => {
       volume: 40,
       spectatorTicks: true,
       chatRoomSound: false,
+      chatPresence: 'hidden',
       stepMs: 120,
       continueTurns: false,
       moveTimes: 'game',
@@ -75,6 +77,7 @@ describe('settings parse', () => {
         moveTimes: 'all',
         timeFormat: '24h',
         checkForUpdates: 'no',
+        chatPresence: 'some',
       }),
       none,
     );

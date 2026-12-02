@@ -1,4 +1,5 @@
 // The gameroom chat room's look: message colors, spoilers and times.
+import type { ChatEventView } from './bindings/ChatEventView';
 import type { ChatRoomView } from './bindings/ChatRoomView';
 import type { Color } from './bindings/Color';
 import type { PieceKind } from './bindings/PieceKind';
@@ -144,4 +145,121 @@ export function newRoomMessages(prev: ChatRoomView | null, next: ChatRoomView): 
   if (prev?.state !== 'in' || next.state !== 'in') return 0;
   const last = prev.events.at(-1)?.id ?? -1;
   return next.events.filter((e) => e.id > last && e.kind === 'message' && e.user !== next.user).length;
+}
+
+/** How the chat shows people coming and going: every event, summed up
+ * (`foldPresence`), or not at all (the room's list still shows who's in). */
+export type ChatPresence = 'all' | 'summary' | 'hidden';
+
+/** A timeout or leaving followed this soon by the same user coming back
+ * in (seconds) wasn't really leaving. The room times out a client that
+ * asks too slowly and lets it in on its next request, often in the same
+ * second, which fills the log with pairs of lines. */
+export const PRESENCE_GAP = 300;
+
+/** The ids of the events that are someone leaving or timing out and
+ * coming back within `gap`, both halves, however much is said between.
+ * Live, a timeout shows until its return arrives and then goes. */
+export function flapIds(events: readonly ChatEventView[], gap = PRESENCE_GAP): Set<number> {
+  const ids = new Set<number>();
+  const away = new Map<string, ChatEventView>();
+  for (const e of events) {
+    if (e.kind === 'out' || e.kind === 'timeout') away.set(e.user, e);
+    else if (e.kind === 'in') {
+      const left = away.get(e.user);
+      away.delete(e.user);
+      if (left && e.time - left.time <= gap) ids.add(left.id).add(e.id);
+    }
+  }
+  return ids;
+}
+
+/** A line of the chat: an event, or the comings and goings between two
+ * messages summed up. */
+export type ChatItem =
+  | { type: 'event'; event: ChatEventView }
+  | {
+      type: 'presence';
+      /** The first event's id. */
+      key: number;
+      /** The events summed up, oldest first. */
+      events: ChatEventView[];
+      /** Who wasn't in before and is after, who was and isn't, who came
+       * and went, and who went and came back, in order of first event. */
+      came: string[];
+      left: string[];
+      visited: string[];
+      returned: string[];
+    };
+
+/** `events` as lines in the `mode` asked for. Summed up, the events
+ * `drop` names (from `flapIds`, which may be given more of the log than
+ * these) are left out, and the rest of the comings and goings between
+ * two messages make one line, unless there's only one. */
+export function foldPresence(
+  events: readonly ChatEventView[],
+  mode: ChatPresence,
+  drop: ReadonlySet<number> = flapIds(events),
+): ChatItem[] {
+  if (mode === 'all') return events.map((event) => ({ type: 'event', event }));
+  if (mode === 'hidden') return events.filter((e) => e.kind === 'message').map((event) => ({ type: 'event', event }));
+  const items: ChatItem[] = [];
+  let run: ChatEventView[] = [];
+  const flush = () => {
+    if (run.length === 1) items.push({ type: 'event', event: run[0] });
+    else if (run.length > 1) items.push(sumUp(run));
+    run = [];
+  };
+  for (const e of events) {
+    if (e.kind === 'message') {
+      flush();
+      items.push({ type: 'event', event: e });
+    } else if (!drop.has(e.id)) run.push(e);
+  }
+  flush();
+  return items;
+}
+
+function sumUp(events: ChatEventView[]): ChatItem {
+  const seen = new Map<string, { first: ChatEventView; last: ChatEventView }>();
+  for (const e of events) {
+    const s = seen.get(e.user);
+    if (s) s.last = e;
+    else seen.set(e.user, { first: e, last: e });
+  }
+  const item = {
+    type: 'presence' as const,
+    key: events[0].id,
+    events,
+    came: [] as string[],
+    left: [] as string[],
+    visited: [] as string[],
+    returned: [] as string[],
+  };
+  for (const [user, { first, last }] of seen) {
+    const before = first.kind !== 'in';
+    const after = last.kind === 'in';
+    (before ? (after ? item.returned : item.left) : after ? item.came : item.visited).push(user);
+  }
+  return item;
+}
+
+/** A summed-up line's words: "a and b came in · c left". */
+export function presenceText(item: Extract<ChatItem, { type: 'presence' }>): string {
+  const names = (users: string[]) =>
+    users.length === 1 ? users[0] : `${users.slice(0, -1).join(', ')} and ${users.at(-1)}`;
+  return [
+    [item.came, 'came in'],
+    [item.left, 'left'],
+    [item.visited, 'came and went'],
+    [item.returned, 'left and came back'],
+  ]
+    .filter(([users]) => users.length > 0)
+    .map(([users, what]) => `${names(users as string[])} ${what}`)
+    .join(' · ');
+}
+
+/** A chat line's key in a keyed `each`. */
+export function itemKey(item: ChatItem): string {
+  return item.type === 'event' ? `e${item.event.id}` : `p${item.key}`;
 }

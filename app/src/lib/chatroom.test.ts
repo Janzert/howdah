@@ -5,12 +5,16 @@ import {
   browserCanOpen,
   chatTime,
   FACE_EMOJI,
+  flapIds,
+  foldPresence,
   luminance,
   messageColor,
   newRoomMessages,
   parseHex,
   PIECE_SYMBOLS,
+  presenceText,
 } from './chatroom';
+import type { ChatEventView } from './bindings/ChatEventView';
 
 describe('chat room colors', () => {
   it('hides white, the spoiler tag, and only white', () => {
@@ -132,5 +136,66 @@ describe('chat room sound', () => {
 
   it('counts from an empty log', () => {
     expect(newRoomMessages(room([]), room([ev(0, 'ann')]))).toBe(1);
+  });
+});
+
+describe('comings and goings', () => {
+  let id = 0;
+  const ev = (time: number, user: string, kind: ChatEventKind): ChatEventView => ({
+    id: id++,
+    time,
+    user,
+    kind,
+    color: null,
+    emote: false,
+    parts: kind === 'message' ? [{ type: 'text', text: 'hi' }] : [],
+  });
+  const shape = (items: ReturnType<typeof foldPresence>) =>
+    items.map((i) => (i.type === 'event' ? `${i.event.user} ${i.event.kind}` : presenceText(i)));
+
+  it('drops a timeout and the return after it, with talk between', () => {
+    const log = [
+      ev(0, 'b', 'in'),
+      ev(60, 'b', 'timeout'),
+      ev(60, 'b', 'in'),
+      ev(100, 'a', 'timeout'),
+      ev(110, 'c', 'message'),
+      ev(200, 'a', 'in'),
+      ev(250, 'b', 'out'),
+    ];
+    expect(shape(foldPresence(log, 'summary'))).toEqual(['b in', 'c message', 'b out']);
+    expect(foldPresence(log, 'all')).toHaveLength(7);
+    expect(shape(foldPresence(log, 'hidden'))).toEqual(['c message']);
+  });
+
+  it('keeps a leaving the return comes too late for, and one with no return yet', () => {
+    const log = [ev(0, 'a', 'out'), ev(301, 'a', 'in'), ev(400, 'b', 'timeout')];
+    expect(flapIds(log).size).toBe(0);
+    expect(shape(foldPresence(log, 'summary'))).toEqual(['b left · a left and came back']);
+  });
+
+  it('sums up what is between two messages by its net change', () => {
+    const log = [
+      ev(0, 'm', 'message'),
+      ev(10, 'a', 'in'),
+      ev(20, 'b', 'in'),
+      ev(30, 'c', 'out'),
+      ev(40, 'd', 'in'),
+      ev(900, 'd', 'out'),
+      ev(950, 'm', 'message'),
+      ev(960, 'e', 'in'),
+    ];
+    const items = foldPresence(log, 'summary');
+    expect(shape(items)).toEqual(['m message', 'a and b came in · c left · d came and went', 'm message', 'e in']);
+    expect(items[1]).toMatchObject({ type: 'presence', key: log[1].id });
+    if (items[1].type === 'presence') expect(items[1].events).toHaveLength(5);
+  });
+
+  it('takes the drops from a longer log', () => {
+    const older = [ev(0, 'a', 'timeout')];
+    const live = [ev(30, 'a', 'in'), ev(40, 'x', 'message')];
+    const drop = flapIds([...older, ...live]);
+    expect(shape(foldPresence(older, 'summary', drop))).toEqual([]);
+    expect(shape(foldPresence(live, 'summary', drop))).toEqual(['x message']);
   });
 });

@@ -10,13 +10,26 @@
   import type { ChatEventView } from '../bindings/ChatEventView';
   import type { ChatMessageView } from '../bindings/ChatMessageView';
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
-  import { CHAT_PALETTE, chatTime, FACES, messageColor, parseHex, PIECE_SYMBOLS, SPOILER_COLOR } from '../chatroom';
+  import {
+    CHAT_PALETTE,
+    chatTime,
+    type ChatItem,
+    FACES,
+    flapIds,
+    foldPresence,
+    itemKey,
+    messageColor,
+    parseHex,
+    PIECE_SYMBOLS,
+    SPOILER_COLOR,
+  } from '../chatroom';
   import { SQ } from '@howdah/board/geometry';
   import { clock } from '../clock.svelte';
   import { settings } from '../settings.svelte';
   import { findTheme } from '@howdah/board/theme';
   import Icon from '../Icon.svelte';
   import ChatLine from './ChatLine.svelte';
+  import PresenceLine from './PresenceLine.svelte';
   import LiveGameBoard from './LiveGameBoard.svelte';
   import LiveGames from './LiveGames.svelte';
   import { chatroom } from './chatroom.svelte';
@@ -24,6 +37,11 @@
   import { gameroom } from './store.svelte';
 
   const view = $derived(chatroom.view);
+  // Comings and goings as the setting has them; a return can cancel a
+  // timeout from before the room's own log.
+  const flaps = $derived(flapIds([...chatroom.older, ...(view?.events ?? [])]));
+  const olderItems = $derived(foldPresence(chatroom.older, settings.chatPresence, flaps));
+  const liveItems = $derived(foldPresence(view?.events ?? [], settings.chatPresence, flaps));
   const roomState = $derived(view?.state ?? 'out');
 
   // Kept in the store, so a message half written outlasts a panel change.
@@ -287,6 +305,13 @@
   const swatch = (hex: string) => messageColor(hex, darkMode.dark).color ?? 'var(--text)';
 </script>
 
+{#snippet chatItem(item: ChatItem)}
+  {#if item.type === 'event'}<ChatLine event={item.event} time={roomTime} />{:else}<PresenceLine
+      {item}
+      time={roomTime}
+    />{/if}
+{/snippet}
+
 <div class="room">
   {#if roomState === 'out' || roomState === 'entering'}
     <section class="card" aria-labelledby="chat-out-title">
@@ -353,13 +378,13 @@
               {/if}
               {#if chatroom.earlierError}<span class="error" role="alert">{chatroom.earlierError}</span>{/if}
             </div>
-            {#each chatroom.older as e (e.id)}
-              <ChatLine event={e} time={roomTime} />
+            {#each olderItems as item (itemKey(item))}
+              {@render chatItem(item)}
             {/each}
             <!-- Apart, so only new lines are announced. -->
             <div role="log" aria-label="Chat room" aria-live="polite">
-              {#each view?.events ?? [] as e (e.id)}
-                <ChatLine event={e} time={roomTime} />
+              {#each liveItems as item (itemKey(item))}
+                {@render chatItem(item)}
               {:else}
                 <p class="empty">Nothing said lately.</p>
               {/each}

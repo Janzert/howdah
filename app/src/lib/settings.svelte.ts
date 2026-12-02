@@ -4,6 +4,7 @@
 import { STEP_MS } from '@howdah/board/board/boardModel.svelte';
 import { findBoardTheme, findPieceSet, splitThemeId } from '@howdah/board/theme';
 import type { Coordinates, HoverInput } from '@howdah/board/types';
+import type { ChatPresence } from './chatroom';
 
 export type { Coordinates, HoverInput };
 /** Times in the move list: none, each move's time, or the time from the
@@ -40,6 +41,8 @@ export interface SettingsData {
   spectatorTicks: boolean;
   /** Play the chat sound for others' messages in the gameroom's chat room. */
   chatRoomSound: boolean;
+  /** How the chat room and its archive show people coming and going. */
+  chatPresence: ChatPresence;
   /** How long a piece takes to slide one step, in ms; 0 shows moves at once. */
   stepMs: number;
   hoverInput: HoverInput;
@@ -82,6 +85,7 @@ export const DEFAULTS: SettingsData = {
   volume: 100,
   spectatorTicks: false,
   chatRoomSound: true,
+  chatPresence: 'summary',
   stepMs: STEP_MS,
   hoverInput: 'off',
   continueTurns: true,
@@ -138,6 +142,9 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
   }
   if (typeof raw.spectatorTicks === 'boolean') s.spectatorTicks = raw.spectatorTicks;
   if (typeof raw.chatRoomSound === 'boolean') s.chatRoomSound = raw.chatRoomSound;
+  if (raw.chatPresence === 'all' || raw.chatPresence === 'summary' || raw.chatPresence === 'hidden') {
+    s.chatPresence = raw.chatPresence;
+  }
   if (typeof raw.stepMs === 'number' && Number.isFinite(raw.stepMs)) {
     s.stepMs = Math.round(Math.min(MAX_STEP_MS, Math.max(0, raw.stepMs)));
   }
@@ -262,6 +269,12 @@ class Settings {
     this.update({ boardsInWindows: v });
   }
 
+  get chatPresence() {
+    return this.#data.chatPresence;
+  }
+  set chatPresence(v: ChatPresence) {
+    this.update({ chatPresence: v });
+  }
   get leaveChatForGames() {
     return this.#data.leaveChatForGames;
   }

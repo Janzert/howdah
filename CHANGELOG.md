@@ -9,6 +9,13 @@ young).
 
 ### Added
 
+- The chat room and its archive sum up people coming and going. A
+  timeout or leaving followed by the same person coming back within
+  five minutes is left out (arimaa.com times out slow clients and lets
+  them straight back in), and the rest between two messages is one
+  line, such as "Adanac and 99of9 came in · Boo left", which opens to
+  show each. Settings, under arimaa.com chat, can show every line or
+  hide them all.
 - Once arimaa.com's game archive is in the game database, Howdah adds
   its new games by itself: it looks soon after each day's update is
   published and downloads it, saying in the Game database panel what
