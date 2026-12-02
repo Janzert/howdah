@@ -14,6 +14,8 @@ describe('settings parse', () => {
       JSON.stringify({
         appearance: 'dark',
         coordinates: 'all',
+        lastMoveArrows: false,
+        engineLineArrows: false,
         sound: false,
         board: 'marble',
         pieces: 'abstract',
@@ -40,6 +42,8 @@ describe('settings parse', () => {
       board: 'marble',
       pieces: 'abstract',
       coordinates: 'all',
+      lastMoveArrows: false,
+      engineLineArrows: false,
       sound: false,
       hoverInput: 'step',
       humanAtBottom: false,
@@ -61,6 +65,8 @@ describe('settings parse', () => {
       JSON.stringify({
         appearance: 'dim',
         coordinates: 'diagonal',
+        lastMoveArrows: 'no',
+        engineLineArrows: 0,
         sound: 'yes',
         board: 'gone',
         pieces: 'gone',

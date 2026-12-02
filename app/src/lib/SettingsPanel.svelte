@@ -136,6 +136,13 @@
           {/each}
         </div>
       </fieldset>
+      <fieldset class="row">
+        <legend>Move arrows</legend>
+        <div class="choices">
+          <label><input type="checkbox" bind:checked={settings.lastMoveArrows} /> Last move</label>
+          <label><input type="checkbox" bind:checked={settings.engineLineArrows} /> Engine's best move</label>
+        </div>
+      </fieldset>
       <label class="check">
         <input type="checkbox" bind:checked={settings.humanAtBottom} />
         Put the human player at the bottom

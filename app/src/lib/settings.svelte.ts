@@ -29,6 +29,10 @@ export interface SettingsData {
   pieces: string;
   /** Board labels: none, the four trap squares, or files and ranks along the edges. */
   coordinates: Coordinates;
+  /** Draw the last move played as arrows on the board. */
+  lastMoveArrows: boolean;
+  /** Draw the first turn of the analysing engine's line as arrows. */
+  engineLineArrows: boolean;
   sound: boolean;
   /** Sound volume, 0 to 100. */
   volume: number;
@@ -72,6 +76,8 @@ export const DEFAULTS: SettingsData = {
   board: findBoardTheme(null).id,
   pieces: findPieceSet(null).id,
   coordinates: 'traps',
+  lastMoveArrows: true,
+  engineLineArrows: true,
   sound: true,
   volume: 100,
   spectatorTicks: false,
@@ -124,6 +130,8 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
   if (raw.coordinates === 'none' || raw.coordinates === 'traps' || raw.coordinates === 'all') {
     s.coordinates = raw.coordinates;
   }
+  if (typeof raw.lastMoveArrows === 'boolean') s.lastMoveArrows = raw.lastMoveArrows;
+  if (typeof raw.engineLineArrows === 'boolean') s.engineLineArrows = raw.engineLineArrows;
   if (typeof raw.sound === 'boolean') s.sound = raw.sound;
   if (typeof raw.volume === 'number' && Number.isFinite(raw.volume)) {
     s.volume = Math.round(Math.min(100, Math.max(0, raw.volume)));
@@ -182,6 +190,18 @@ class Settings {
   }
   set coordinates(v: Coordinates) {
     this.update({ coordinates: v });
+  }
+  get lastMoveArrows() {
+    return this.#data.lastMoveArrows;
+  }
+  set lastMoveArrows(v: boolean) {
+    this.update({ lastMoveArrows: v });
+  }
+  get engineLineArrows() {
+    return this.#data.engineLineArrows;
+  }
+  set engineLineArrows(v: boolean) {
+    this.update({ engineLineArrows: v });
   }
   get sound() {
     return this.#data.sound;

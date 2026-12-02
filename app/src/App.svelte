@@ -576,7 +576,12 @@
     return { line: view.storedAnalysis, stored: view.storedAnalysis != null };
   });
   /** The PV's first turn, drawn on the board while no steps are taken. */
-  const pvMove = $derived(view?.turn?.steps.length ? null : (shown.line?.pv[0]?.steps ?? null));
+  const pvMove = $derived(
+    view?.turn?.steps.length || !settings.engineLineArrows ? null : (shown.line?.pv[0]?.steps ?? null),
+  );
+  const lastMoveShown = $derived(
+    view?.turn?.steps.length || !settings.lastMoveArrows ? null : (view?.lastMove ?? null),
+  );
   /** A match is still being played: its live node has no result. */
   const matchOn = $derived.by(() => {
     if (!view?.players || view.live == null) return false;
@@ -955,7 +960,7 @@
             {flipped}
             {interactive}
             pushPending={view?.turn?.pushPending ?? null}
-            lastMove={view?.turn?.steps.length ? null : (view?.lastMove ?? null)}
+            lastMove={lastMoveShown}
             {pvMove}
             coordinates={settings.coordinates}
             hoverInput={settings.hoverInput}

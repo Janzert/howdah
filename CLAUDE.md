@@ -1553,7 +1553,9 @@ plans the engine test and tournament runner.
     applied by `lib/appearance.ts`, which also gives GTK's `<select>`
     popups and tooltips the page's colors through
     `set_native_appearance`, since WebKitGTK draws them with the GTK
-    theme; board theme and piece set, coordinates,
+    theme; board theme and piece set, coordinates, `lastMoveArrows` and
+    `engineLineArrows` (whether App passes the last move's trails and
+    the engine line's first turn to the board),
     sound and volume, animation speed (`stepMs`, the board's base speed),
     hover input, `humanAtBottom`, which turns the board when a match
     with one human side starts, `boardsInWindows`, where the lobby

@@ -28,6 +28,8 @@ young).
   Xiangqi palace. Suggested by bestaludulo.
 - The position editor's trays show both sides' pieces base down, as
   the captured pieces are, whichever way the board is turned.
+- Settings can turn off the arrows the board draws for the last move
+  and for the analysing engine's line, each on its own.
 - The Game database panel's Sources… says how many games arimaa.com's
   archive holds, through which date, and when it was last updated,
   with how many games that added.
