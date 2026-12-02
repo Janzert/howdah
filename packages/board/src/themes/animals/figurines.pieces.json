@@ -18,5 +18,7 @@
       "R": "figurines/GoldRabbit.svg",
       "r": "figurines/SilverRabbit.svg"
     }
-  }
+  },
+  "frozen": { "cool": 0.4, "outline": "#6f97b8" },
+  "captured": { "opacity": 0.35 }
 }

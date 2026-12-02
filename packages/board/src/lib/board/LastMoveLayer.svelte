@@ -5,7 +5,7 @@
   // next move instead, in the engine color and without ghosts.
   import type { LastMoveView, Square } from '../types';
   import { SQ, squareXY } from '../geometry';
-  import type { Theme } from '../theme';
+  import { CAPTURED_DEFAULTS, type Theme } from '../theme';
   import { lastMoveTrails } from './lastMove';
   import PieceGlyph from './PieceGlyph.svelte';
 
@@ -17,6 +17,7 @@
   }: { lastMove: LastMoveView; theme: Theme; flipped: boolean; pv?: boolean } = $props();
 
   const drawn = $derived(lastMoveTrails(lastMove));
+  const ghost = $derived({ ...CAPTURED_DEFAULTS, ...theme.ui.captured });
 
   function center(sq: Square) {
     const p = squareXY(sq, flipped);
@@ -55,7 +56,12 @@
   const ordered = $derived([...drawn.trails].sort((a, b) => Number(a.displaced) - Number(b.displaced)));
 </script>
 
-<g class={pv ? 'pv-move' : 'last-move'} aria-hidden="true">
+<g
+  class={pv ? 'pv-move' : 'last-move'}
+  aria-hidden="true"
+  style:--ghost-opacity={ghost.opacity}
+  style:--ghost-grayscale={ghost.grayscale}
+>
   {#each pv ? [] : drawn.captured as c (c.square)}
     {@const p = squareXY(c.square, flipped)}
     <g class="ghost" transform="translate({p.x}, {p.y})">
@@ -77,8 +83,8 @@
     pointer-events: none;
   }
   .ghost {
-    opacity: 0.55;
-    filter: grayscale(0.6);
+    opacity: var(--ghost-opacity);
+    filter: grayscale(var(--ghost-grayscale));
   }
   .trail {
     --c: var(--last-move);

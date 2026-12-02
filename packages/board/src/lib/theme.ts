@@ -88,7 +88,21 @@ export interface ThemeUi extends BoardUi {
   /** The frozen-piece marker, from the piece set; any field left out takes
    * its default. */
   frozen?: FrozenSpec;
+  /** The ghost of a piece captured on the last move, from the piece set. */
+  captured?: CapturedSpec;
 }
+
+/** The ghost left on a trap by a piece captured on the last move
+ * (`board/LastMoveLayer.svelte`): the piece faded and grayed, so it
+ * doesn't pass for a piece still on the board (or a frozen one). */
+export interface CapturedSpec {
+  /** The ghost's opacity, 0 to 1. */
+  opacity?: number;
+  /** How far its colors shift toward gray, 0 to 1. */
+  grayscale?: number;
+}
+
+export const CAPTURED_DEFAULTS: Required<CapturedSpec> = { opacity: 0.55, grayscale: 0.6 };
 
 /** The frozen-piece marker: the piece frosted over, inside an icy outline
  * (`board/FrozenFilter.svelte`). */
@@ -142,6 +156,8 @@ export interface PieceSet {
   pieces: PieceSpec;
   /** Tunes the frozen-piece marker for these pieces. */
   frozen?: FrozenSpec;
+  /** Tunes the captured-piece ghost for these pieces. */
+  captured?: CapturedSpec;
 }
 
 /** What the board draws with: a board theme and a piece set together. */
@@ -281,6 +297,11 @@ export function pieceSetProblems(t: PieceSet): string[] {
   } else {
     problems.push('`pieces.kind` must be "procedural" or "image"');
   }
+  for (const [k, v] of Object.entries(t.captured ?? {})) {
+    if (!(k in CAPTURED_DEFAULTS)) problems.push(`\`captured.${k}\` isn't a setting (opacity, grayscale)`);
+    else if (typeof v !== 'number' || !(v >= 0 && v <= 1))
+      problems.push(`\`captured.${k}\` must be a number from 0 to 1`);
+  }
   return problems;
 }
 
@@ -372,7 +393,7 @@ export function findTheme(board: string | null, pieces: string | null = null): T
       attribution: attributions.length ? attributions.join(' ') : null,
       board: b.board,
       pieces: p.pieces,
-      ui: p.frozen ? { ...b.ui, frozen: p.frozen } : b.ui,
+      ui: { ...b.ui, frozen: p.frozen, captured: p.captured },
       sounds: b.sounds,
       soundVariation: b.soundVariation,
     };

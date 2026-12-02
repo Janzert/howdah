@@ -1711,8 +1711,8 @@ for a board or `<name>.pieces.json` for pieces (see `lib/theme.ts` for
 the schemas, `BoardTheme` and `PieceSet`) next to its files. A board
 theme holds the board, the colors drawn over it (`ui`: highlight,
 arrows, targets, coordinates, last move), since they must stand out
-against it, and its `sounds`; a piece set holds the pieces and
-`frozen`. Check a new one against every existing board or piece set.
+against it, and its `sounds`; a piece set holds the pieces,
+`frozen` and `captured`. Check a new one against every existing board or piece set.
 For image boards, `grid` is the 8×8 playing area in image pixels. It's
 picked up automatically. Image pieces may be SVG: Figurines and Wedges
 (`themes/animals/`) are drawn by `packages/board/scripts/animal-pieces.mjs`
@@ -1740,7 +1740,10 @@ the bundled ones have none. A piece set's `frozen` (optional) tunes
 the frozen-piece marker, an SVG filter drawn from each piece's alpha
 (`board/FrozenFilter.svelte`): how far colors cool, the rim and speck
 strength, and the glow and outline colors; anything left out takes
-`FROZEN_DEFAULTS`. `sounds` (optional) maps board sounds (`step`,
+`FROZEN_DEFAULTS`. Its `captured` (optional) tunes the ghost of a piece
+captured on the last move (`board/LastMoveLayer.svelte`): `opacity` and
+`grayscale`, 0 to 1, defaults in `CAPTURED_DEFAULTS`. Pale pieces need a
+lower opacity (Figurines' silver ghosts passed for frozen pieces). `sounds` (optional) maps board sounds (`step`,
 `lastStep`, `capture`, `ownLoss`, `restore`) to WAV files beside the
 manifest (8- or 16-bit PCM); any left out keep the app's default, as the
 classic stone board does for all but its steps. Renaming or replacing
