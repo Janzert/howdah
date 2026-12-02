@@ -240,7 +240,10 @@ function woodGrain(rand) {
     const [p1, p2, a1] = [rand() * 6.3, rand() * 6.3, 0.6 + rand() * 1.2];
     const pts = [];
     for (let y = -4; y <= 104; y += 9) {
-      pts.push([x0 + 1.6 * Math.sin(y * 0.03 + flow) + a1 * Math.sin(y * 0.06 + p1) + 0.5 * Math.sin(y * 0.17 + p2), y]);
+      pts.push([
+        x0 + 1.6 * Math.sin(y * 0.03 + flow) + a1 * Math.sin(y * 0.06 + p1) + 0.5 * Math.sin(y * 0.17 + p2),
+        y,
+      ]);
     }
     const light = rand() < 0.3;
     lines.push(
@@ -261,10 +264,28 @@ function slate(rand) {
     `<feColorMatrix type="matrix" values="${matrix}"/></filter>`;
   const defs =
     // broad layers, much longer than they are tall
-    noise('slateLight', Math.floor(rand() * 1000), '0.012 0.16', 3, '0 0 0 0 0.8 0 0 0 0 0.85 0 0 0 0 0.93 2 0 0 0 -1') +
-    noise('slateDark', Math.floor(rand() * 1000), '0.012 0.16', 3, '0 0 0 0 0.04 0 0 0 0 0.06 0 0 0 0 0.09 -2 0 0 0 1') +
+    noise(
+      'slateLight',
+      Math.floor(rand() * 1000),
+      '0.012 0.16',
+      3,
+      '0 0 0 0 0.8 0 0 0 0 0.85 0 0 0 0 0.93 2 0 0 0 -1',
+    ) +
+    noise(
+      'slateDark',
+      Math.floor(rand() * 1000),
+      '0.012 0.16',
+      3,
+      '0 0 0 0 0.04 0 0 0 0 0.06 0 0 0 0 0.09 -2 0 0 0 1',
+    ) +
     // the stone's fine, matte grain
-    noise('slateGrain', Math.floor(rand() * 1000), '0.5 0.9', 2, '0 0 0 0 0.75 0 0 0 0 0.8 0 0 0 0 0.88 1.2 0 0 0 -0.45');
+    noise(
+      'slateGrain',
+      Math.floor(rand() * 1000),
+      '0.5 0.9',
+      2,
+      '0 0 0 0 0.75 0 0 0 0 0.8 0 0 0 0 0.88 1.2 0 0 0 -0.45',
+    );
   const cracks = [];
   const count = 1 + Math.floor(rand() * 2);
   for (let i = 0; i < count; i++) {
