@@ -152,7 +152,7 @@ the match engines, with its own engine actor.
   - the actor sends the profile's and the user's options once, after
     the handshake; and
   - a `Think` that arrives while the engine is searching first sends
-    `stop` and waits for its `bestmove` (2 s, then the engine is treated
+    `stop` and waits for its `bestmove` (10 s, then the engine is treated
     as failed), so `makemove`/`newgame` never land mid-search. A match
     never does this, so play is unchanged.
 - **The session says what to analyse:** `Session::analysis_target()`
@@ -379,7 +379,7 @@ set time; since 2026-11-14 it takes a time for the whole game
   its first iteration in a quarter second midgame, and says where it got
   to only on `stop` (2026-11-20: moving on at once, without it, left 26
   of 41 positions with no line). An engine that doesn't answer within
-  `STOP_TIMEOUT` (2 s) is left to the next `Think`, which fails as usual
+  `STOP_TIMEOUT` (10 s) is left to the next `Think`, which fails as usual
   if it won't stop, so a lost `stop` can't hang the run. The time charged
   is up to the `stop`. A search ending by itself (a proven win) moves on
   at once.

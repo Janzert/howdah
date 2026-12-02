@@ -38,8 +38,11 @@ pub const ANALYSIS_UPDATE: &str = "analysis://update";
 /// Longest `stop` is sent before a deadline.
 const STOP_MARGIN: Duration = Duration::from_secs(1);
 
-/// How long an engine has to answer `stop` before a new search.
-const STOP_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long an engine has to answer `stop` before a new search. Generous:
+/// an engine may do real work after `stop` (Clew, finishing its turn from
+/// a search of millions of playouts, took over 2 s), and a `bestmove`
+/// that comes in time is never an error.
+const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long after a repeated `go` the repeated `stop` follows, when Sharp
 /// lost the first `stop` (`Profile::ends_search_without_move`): long enough
