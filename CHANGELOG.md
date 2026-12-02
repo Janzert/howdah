@@ -17,7 +17,8 @@ young).
 - Two piece sets with the animals drawn: Figurines, outlined
   silhouettes that are bigger the stronger the piece, gold's facing
   right and silver's left, and Wedges, shogi-style tiles, light wood
-  for gold and dark slate for silver, that point at the opponent (also
+  with its grain showing for gold and layered dark slate for silver,
+  that point at the opponent (also
   on a turned board) and grow with strength, each animal standing on
   its tile's wide end (so the far side's are upside down).
 - The Xiangqi piece set: round wooden disks carved with each animal's

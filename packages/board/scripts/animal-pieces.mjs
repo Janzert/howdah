@@ -39,9 +39,11 @@ const ANIMALS = {
   camel: {
     body:
       // muzzle, forehead, ear, back of the head
-      'M6 23 C8 20 13 18 19 18 L22 14 L24 18 C27 20 29 23 30 27 ' +
-      // neck to the withers, the big hump, rump
-      'C33 35 39 41 45 41 C48 37 50 22 61 16 C71 12 78 24 79 35 C83 37 88 41 89 48 C90 54 88 59 86 62 ' +
+      'M13 20 C15 17 20 15 26 15 L29 11 L31 15 C34 17 36 20 37 24 ' +
+      // neck to the withers, the hump (round at the top, over the
+      // middle of the body), sloping down into the rump
+      'C37.2 33.2 39.8 39.2 44 40 C47 40 49 35 51 29 C53 23 56 18 60 18 C64.5 18 71 21.5 76 28.5 ' +
+      'C78.5 32 84 38.5 88 44.5 C88.7 46 89 47.5 89 49 C90 54 88 59 86 62 ' +
       // near hind leg, with its hock
       'C85.5 67 85.5 71 85 75 L85.5 85.5 Q85.5 88 83 88 L80 88 Q79 88 79 86 L79 76 C79 71 78 67 75 65 ' +
       // far hind leg
@@ -50,10 +52,12 @@ const ANIMALS = {
       'C61 69 56 69 52 67 L52 75 L51.5 86 Q51.5 88 49.5 88 L47 88 Q46 88 46 86 L46 75 L46 67 ' +
       'L44 67 L43.5 75 L43 86 Q43 88 41 88 L38.5 88 Q37.5 88 37.5 86 L37.5 75 C37.5 70 37 64 36 60 ' +
       // the neck's underside, throat, jaw and drooping lip
-      'C32 57 26 51 23 43 C21 37 18.5 34 15 32.5 C12 31 9 31 7 30 C5 29 4.5 27 5 25 C5 24 5.5 23.5 6 23 Z',
+      'C32.7 56.7 29.5 49.5 28.9 40.5 C28 34 25.5 31 22 29.5 C19 28 16 28 14 27 C12 26 11.5 24 12 22 C12 21 12.5 20.5 13 20 Z',
     lines: [{ d: 'M88 46 Q93 52 92 63', width: 2.6 }],
-    eye: [15, 23, 1.5],
-    nose: [7.2, 24.2, 0.9],
+    eye: [22, 20, 1.5],
+    nose: [14.4, 23, 0.9],
+    // in a wedge, as big as the elephant looks in its larger tile
+    wedgeMax: 0.625,
   },
   horse: {
     body:
@@ -197,6 +201,87 @@ const TILE_INNER = [
 ];
 const pathOf = (pts) => `M${pts.map((p) => p.join(' ')).join(' L')} Z`;
 
+/** A small seeded random generator (mulberry32), so each tile's texture
+ * is its own but the same every run. */
+function random(seedText) {
+  let a = [...seedText].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 0x9e3779b1) >>> 0, 0x2545f491);
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const r1 = (n) => +n.toFixed(1);
+
+/** A smooth path through points: quadratic curves between midpoints. */
+function smooth(pts) {
+  let d = `M${r1(pts[0][0])} ${r1(pts[0][1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x, y] = pts[i];
+    const [nx, ny] = pts[i + 1];
+    d += ` Q${r1(x)} ${r1(y)} ${r1((x + nx) / 2)} ${r1((y + ny) / 2)}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d} L${r1(last[0])} ${r1(last[1])}`;
+}
+
+/** Straight (quarter-sawn) grain running along the tile toward its
+ * point, as on good shogi pieces: thin dark lines that drift together,
+ * each wavering a little on its own, with a few light ones between. */
+function woodGrain(rand) {
+  const flow = rand() * 6.3;
+  const lines = [];
+  const n = 13;
+  for (let i = 0; i < n; i++) {
+    const x0 = 4 + (92 * (i + 0.2 + rand() * 0.6)) / n;
+    const [p1, p2, a1] = [rand() * 6.3, rand() * 6.3, 0.6 + rand() * 1.2];
+    const pts = [];
+    for (let y = -4; y <= 104; y += 9) {
+      pts.push([x0 + 1.6 * Math.sin(y * 0.03 + flow) + a1 * Math.sin(y * 0.06 + p1) + 0.5 * Math.sin(y * 0.17 + p2), y]);
+    }
+    const light = rand() < 0.3;
+    lines.push(
+      `<path d="${smooth(pts)}" stroke="${light ? '#fff6dc' : '#8a5418'}" ` +
+        `stroke-width="${r1(light ? 1.4 + rand() : 0.5 + rand() * 0.9)}" ` +
+        `stroke-opacity="${(light ? 0.18 + rand() * 0.12 : 0.1 + rand() * 0.14).toFixed(2)}"/>`,
+    );
+  }
+  return `<g fill="none" stroke-linecap="round">${lines.join('')}</g>`;
+}
+
+/** Slate: soft mottling stretched across the tile (the stone splits in
+ * layers), light and dark from two noises, and a cleavage line or two. */
+function slate(rand) {
+  const noise = (id, seed, freq, octaves, matrix) =>
+    `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">` +
+    `<feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="${octaves}" seed="${seed}"/>` +
+    `<feColorMatrix type="matrix" values="${matrix}"/></filter>`;
+  const defs =
+    // broad layers, much longer than they are tall
+    noise('slateLight', Math.floor(rand() * 1000), '0.012 0.16', 3, '0 0 0 0 0.8 0 0 0 0 0.85 0 0 0 0 0.93 2 0 0 0 -1') +
+    noise('slateDark', Math.floor(rand() * 1000), '0.012 0.16', 3, '0 0 0 0 0.04 0 0 0 0 0.06 0 0 0 0 0.09 -2 0 0 0 1') +
+    // the stone's fine, matte grain
+    noise('slateGrain', Math.floor(rand() * 1000), '0.5 0.9', 2, '0 0 0 0 0.75 0 0 0 0 0.8 0 0 0 0 0.88 1.2 0 0 0 -0.45');
+  const cracks = [];
+  const count = 1 + Math.floor(rand() * 2);
+  for (let i = 0; i < count; i++) {
+    const y = 25 + rand() * 60;
+    const tilt = (rand() - 0.5) * 10;
+    const pts = [];
+    for (let x = 0; x <= 100; x += 12.5) pts.push([x, y + (tilt * (x - 50)) / 50 + (rand() - 0.5) * 1.6]);
+    cracks.push(`<path d="${smooth(pts)}"/>`);
+  }
+  const body =
+    `<rect width="100" height="100" filter="url(#slateLight)" opacity="0.16"/>` +
+    `<rect width="100" height="100" filter="url(#slateDark)" opacity="0.3"/>` +
+    `<rect width="100" height="100" filter="url(#slateGrain)" opacity="0.12"/>` +
+    `<g fill="none" stroke="#c9d2de" stroke-opacity="0.14" stroke-width="0.6">${cracks.join('')}</g>`;
+  return { defs, body };
+}
+
 /** An animal's bounding box from its points (control points included,
  * so it errs on the large side), tails' widths and circles' radii. */
 function bounds(a) {
@@ -243,7 +328,8 @@ const BASELINE = 84;
 /** The largest scale (up to `MAX_K`) at which the animal, standing on
  * the baseline and centred across, stays `MARGIN` inside the border.
  * The cap keeps the tall animals (cat, rabbit), which fit easily, in
- * proportion with the wide ones, which the border holds smaller. */
+ * proportion with the wide ones, which the border holds smaller; an
+ * animal's `wedgeMax` replaces it. */
 const MAX_K = 0.6;
 const MARGIN = 3.5;
 function fitInTile(a) {
@@ -253,7 +339,7 @@ function fitInTile(a) {
     const half = (k * (b.x1 - b.x0)) / 2;
     return [top, bottom].every((y) => [50 - half, 50 + half].every((x) => insideBy(TILE_INNER, [x, y], MARGIN)));
   };
-  let k = MAX_K;
+  let k = a.wedgeMax ?? MAX_K;
   while (k > 0.3 && !fits(k)) k -= 0.005;
   return { k: +k.toFixed(3), bx: (b.x0 + b.x1) / 2, by: GROUND };
 }
@@ -309,7 +395,8 @@ const SETS = {
     );
   },
   /** Shogi-style tiles pointing at the opponent, sized by strength:
-   * gold light boxwood inked dark, silver dark slate inked light. Each
+   * gold light boxwood inked dark, its grain running to the point
+   * (`woodGrain`), silver dark slate inked light (`slate`). Each
    * animal is fitted inside the tile's inner border (`fitInTile`) and
    * turns with the tile: feet toward its foot, facing right as seen
    * from there, so a tile pointing down shows it upside down. */
@@ -324,16 +411,22 @@ const SETS = {
     // `silhouette`, so the fit's box stays centred
     const place = `translate(50 ${BASELINE}) scale(${-fit.k} ${fit.k}) translate(${-fit.bx} ${-fit.by})`;
     const animal = silhouette(ANIMALS[kind], { fill: ink, ink: detail, tusk: detail });
+    // the texture is the tile's own, the same on its turned drawing
+    const rand = random(`${kind}${gold}`);
+    const texture = gold ? { defs: '', body: woodGrain(rand) } : slate(rand);
     return svg(
       `<defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/>` +
-        `<stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+        `<stop offset="1" stop-color="${b}"/></linearGradient>` +
+        `<clipPath id="tile"><path d="${TILE}"/></clipPath>${texture.defs}</defs>` +
         scaled(
           s,
           50,
           50,
           // the shadow falls down and right whichever way the tile points
           `<g transform="translate(1.5 2.5)"><path d="${TILE}"${turn} fill="#000" fill-opacity="0.28"/></g>` +
-            `<g${turn}><path d="${TILE}" fill="url(#wood)" stroke="${edge}" stroke-width="2.5" stroke-linejoin="round"/>` +
+            `<g${turn}><path d="${TILE}" fill="url(#wood)"/>` +
+            `<g clip-path="url(#tile)">${texture.body}</g>` +
+            `<path d="${TILE}" fill="none" stroke="${edge}" stroke-width="2.5" stroke-linejoin="round"/>` +
             `<path d="${pathOf(TILE_INNER)}" fill="none" stroke="${edge}" stroke-opacity="0.35" stroke-width="1.2" stroke-linejoin="round"/>` +
             `<g transform="${place}">${animal}</g></g>`,
         ),
