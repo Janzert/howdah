@@ -3,7 +3,9 @@
 Status: the first version is built (2026-10-03): build steps 1 to 5. The
 design was reviewed with Brian, and availability, setups and partial
 turns were settled (see "Decided"). Where the build differs from the
-sections below, "As built" says how.
+sections below, "As built" says how. A rework (sources, viewing
+without an engine, game and position modes, analysis files) is
+drafted in "Rework", not built.
 
 Analysis mode runs an engine on the position the board shows, without
 playing. It restarts as you move around the game, and its best line can
@@ -689,6 +691,223 @@ session gives it the main line as `Entry`s from `sweep_entries`):
   right after the search under way. Live mode was checked with a human
   against OpFor in the bridge: new positions joined with their allowance,
   and the run searched the live position while OpFor thought.
+
+## Rework: sources, viewing, modes (draft, 2026-12-03)
+
+A second pass over analysis mode, drafted for review. Nothing here is
+built yet. Brian's starting points (2026-12-03):
+
+- A game's analysis can come from several engines, and the design
+  keeps room for several running at once, though that comes later.
+- Analysis can be imported and exported as a whole, computed
+  elsewhere: a game analysed by an outside batch run, say.
+- Analysis can be viewed without an engine running, or even
+  installed, and stopping the engine leaves what it found on screen.
+- Opening analysis starts a whole-game run with the time last used;
+  analysing the shown position is a mode to switch to.
+- The source shown is the one used last. Later the eval graph gets a
+  mode that shows several engines at once.
+- Opening analysis on a game already analysed shows what's stored,
+  with a way to start the engine again.
+
+### Where the first version stands in the way
+
+- **Lines are kept by the engine list's id, not by who found them.**
+  `Session.evals` is keyed by engine id, while the database keeps lines
+  by author (`id name` and `id version`). A stored line only comes back
+  through an engine on this computer whose author is known
+  (`engine_authors`, `local_engines`), so lines from an engine that
+  isn't installed, from another computer or from an import never show.
+- **Open and running are one state.** `SessionView.analysisEngine` is
+  both "the panel is open" and "an engine is running": the panel, the
+  eval bar and the eval graph show only while it's set (or just after a
+  failure), so stopping the engine hides everything it found.
+  `evals_engine` already outlives the engine, but nothing shows it.
+- **One engine.** `Session.analysis` holds one engine and
+  `analysis_target()` gives one target; the run over the game belongs
+  to it.
+
+### Sources
+
+A **source** is who found a line: the author the database already keys
+lines by. Everything the session keeps, looks up, shows and exports is
+by source; an engine in the list is one way to make lines for a source.
+
+- `Session.evals` becomes `HashMap<Source, HashMap<NodeId, AnalysisLine>>`.
+  A running engine's lines go under its author, known once it has
+  started (`ActorEvent::Started`), as now. Lines that arrive before
+  that wait, as unsaved ones do now.
+- **Lookups bring every source.** The saver's lookups (`take_eval_lookups`,
+  `merge_stored_eval`) return each author's line for a position, not
+  only those of engines on this computer. `local_engines` still maps an
+  engine id to its author, so the panel can offer to run an installed
+  engine for a source, and show its lines before it starts.
+- **The author is the whole source.** Nothing else (options such as
+  `threads` or `hash`) splits a source. Clew's strength is mostly in
+  its net, so Clew names the net in its `id version` (decided,
+  2026-12-03), rather than Howdah adding it. Existing lines keep their
+  authors.
+- **The shown source** (`evals_engine` now, renamed `shown_source`) is
+  the one the eval bar, graph, move list evals, marks and the panel show.
+  It's the source used last, kept as a setting (`analysisSource`, an
+  author) across games and windows. Running an engine shows its source;
+  picking a source in the panel shows it without starting anything.
+  When the game has no lines from it, the last-used installed engine's
+  source is shown instead (`analysisEngine`, as `l` picks now), which a
+  game run then fills; the setting doesn't change. The picker lists the
+  sources the game does have.
+- Turning a line into `%eval` for a record, judging moves (`judge_move`)
+  and the run's priorities read the shown source, as they read the
+  analysis engine's lines now.
+
+### Open, running, stopped
+
+Analysis on a board is **closed** or **open**, and while it's open an
+engine is **running** or not.
+
+- `l` and the Analysis button open and close it. Open shows the panel,
+  eval bar, graph and move list evals for the shown source, with or
+  without an engine. Closing stops the engine and hides them all.
+- **Stop** stops the engine (it quits, as turning analysis off does
+  now) and leaves everything open. **Start** runs it again, in the
+  panel's mode. A failure leaves it open, with the reason in the panel.
+- **The panel's picker lists sources:** those with lines in this game,
+  then the installed engines without any. A source with an installed
+  engine can be started; one without says so ("stored; engine not
+  installed") and its Start offers the installed engines instead,
+  which starts a new source.
+- **Opening** in game mode (below) starts a run unless there's nothing
+  to run: no engine installed for the shown source, or a run of the
+  last budget finding nothing to do (`start_sweep` already counts time
+  spent on each position, from stored lines too, and reports a game as
+  settled). Then it opens on what's stored. In position mode it starts
+  the engine when one is installed.
+- **Refused while the user plays online**, as now: it can't open, and
+  nothing stored shows (`analysis_allowed`).
+- **Across new games** it stays open, as analysis stays on now. A
+  running engine in position mode goes on to the new game's shown
+  position; a game run ends with its game, and the new game opens as
+  above.
+- `SessionView` gets `analysis: AnalysisState` (`closed`, or `open`
+  with the shown source, the mode, and the running engine if any) in
+  place of `analysisEngine`.
+
+### Modes
+
+- **Game** (the default): a run over the main line, as **Analyse game**
+  does now, with the budget last used (a setting, `analysisBudget`:
+  minutes, or until stopped; the panel's minutes menu forgets it now).
+  In a game in progress it follows the new moves (`sweep_live`), as
+  now. A graph click asks for a move next (`focus_sweep`).
+- **Position**: the first version's analysis, the shown position
+  searched until the board moves on.
+- A two-way switch in the panel's header changes mode. While an engine
+  runs, switching moves it to the other mode at once; while stopped it
+  only changes what Start does.
+- **When a game run ends** (budget spent or settled) the engine stops,
+  and the mode stays game (decided, 2026-12-03). The first version went
+  back to the shown position instead.
+
+### Import and export
+
+The unit is **a game's analysis by one source**: the game, the source,
+and a line per position. A run's details (the budget, the time spent,
+the options) come with it when there was a run.
+
+There are three ways out already, none of them quite this:
+
+- **A game database export** (`Database::export`, evals by engine)
+  carries lines with their provenance, but it's a SQLite file, mostly
+  for whole collections, and holds nothing about a run.
+- **A record with `%eval`/`%win`** loses the PV, depth and source.
+- **An outside run's own file**, such as the page data of a batch
+  analyser, is close in content but shaped for drawing a page.
+
+Proposed: **an analysis file**, JSON, one game and one source:
+
+```json
+{
+  "format": "howdah-analysis",
+  "version": 1,
+  "source": { "author": "Clew 1.0 r009-3207", "name": "Clew", "version": "1.0 r009-3207" },
+  "game": "<the game as a record, tags included>",
+  "run": { "budgetS": 1800, "elapsedS": 1800, "status": "done" },
+  "lines": [
+    { "ply": 12, "depth": "65536", "eval": { "cr": 58, "chance": 571 },
+      "nodes": 65536, "pv": ["Ed4n Ed5n Hb3n Hb4n", "…"], "timeMs": 30000 }
+  ]
+}
+```
+
+- `lines` hold `StoredEval`'s fields, so a line reads and writes as the
+  database's payload does, and each carries the engine's PV. There's
+  one for each main line position the source searched (`ply`). Lines
+  at positions in the game's own variations (side lines in the record)
+  can come later, giving `path`, the moves from the start, in place of
+  `ply`.
+- The game is a record so any reader can replay it with its own record
+  parser, and an import can match it as `import_records` does (`GameId`,
+  then fingerprint and players).
+- **Import**: the game is added if missing, and the lines go into
+  `position_data` under the source's author, with an origin named for
+  the file (or one per source, as `annotator_uuid` does for
+  annotators), so Sources… can remove them again. A line replaces a
+  stored one only when it's from more search.
+- **Export**: from a board, the shown source's analysis of the game.
+  Many games at once (a JSON Lines file, a game per line) can follow
+  for the Games panel.
+- **Producers outside Howdah** write the same file, keeping anything of
+  their own (a page's boards, marks, a summary, a search log) under
+  other keys, which an import ignores. Marks aren't imported: they
+  follow from the lines, by the reader's own thresholds.
+- **Chance-only evals.** An engine that reports only a winning chance
+  needs a score to store: `Eval::CentiRabbits` has `chance` beside a
+  required `value`. Either the producer writes the engine's score too
+  (Clew sends both), or `Eval` gets a chance-only case. The first is
+  simpler.
+
+### Several engines (later)
+
+What the above keeps open:
+
+- Lines are by source, so several engines' lines sit side by side.
+- `Session.analysis` becomes runs by engine id (slots, as in "Later"),
+  `AnalysisView` names its source, and the commands that start and stop
+  a run take an engine id. They can take one now, while there is only
+  ever one run.
+- **The graph's compare mode** plots a series per chosen source
+  (`SessionView` would carry each one's main line evals); the bar, the
+  move list and the marks stay with the shown source.
+
+### Build order (rework)
+
+1. **Sources.** `evals` by author, lookups of every author, the shown
+   source as a setting. Lines from
+   engines not installed then show.
+2. **Open apart from running.** `AnalysisState`, Stop that keeps the
+   view, the source picker, opening with no engine.
+3. **Modes.** The game/position switch, the remembered budget, opening
+   into a game run unless there's nothing to run, a run that stops when
+   done.
+4. **Analysis files.** Export and import in Howdah; then outside
+   producers write it.
+5. Later: several engines at once, and the graph's compare mode.
+
+### Decided (2026-12-03)
+
+- Several engines running at once stays open for later; lines by
+  source come first.
+- The shown source defaults to the one used last, falling back to the
+  last-used installed engine's when the game has none from it.
+- A game already analysed opens on what's stored, with Start to run
+  the engine again.
+- A finished game run stops the engine.
+- A source is the author (`id name`, `id version`) alone; Clew puts its
+  net in `id version`.
+- Analysis files carry a line, with its PV, for each main line
+  position; positions in the game's variations can come later.
+- Direct import of an outside batch run's analyses is wanted; the
+  producer can change its format to the analysis file's.
 
 ## Build order
 
