@@ -448,6 +448,11 @@ pub struct AnalysisLine {
     pub nodes: Option<u64>,
     #[ts(type = "number | null")]
     pub time_ms: Option<u64>,
+    /// How many playouts the line's first turn led the next best turn by,
+    /// for an engine that says (Clew with `runner_up`): how near the
+    /// search was to changing its mind.
+    #[ts(type = "number | null")]
+    pub runner_up_lead: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]

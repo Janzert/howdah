@@ -44,6 +44,10 @@ young).
 
 ### Changed
 
+- Analysing a game with Clew no longer keeps deepening a move that beat
+  Clew's own choice when Clew's search had all but settled on its
+  choice: such a move counts for less, by how near the search came to
+  another turn, which Clew now reports while analysing.
 - The board and the pieces are chosen apart in Settings, so any board
   can go with any pieces (the classic pieces on the Abstract board, or
   Abstract's pieces, sized by strength, on the stone board). A small

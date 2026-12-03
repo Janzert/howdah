@@ -2292,6 +2292,7 @@ impl Session {
                     gold_to_move: node.position().side_to_move() == Color::Gold,
                     next_is_choice: played.zip(first).is_some_and(|(p, t)| same_turn(&t.notation, &p)),
                     searched: Duration::from_millis(stored.and_then(|l| l.time_ms).unwrap_or(0)),
+                    open: stored.and_then(|l| Some(sweep::choice_open(l.runner_up_lead?, l.nodes?))),
                 }
             })
             .collect()
@@ -5502,6 +5503,7 @@ mod tests {
             nodes: None,
             pv: Vec::new(),
             time_ms: Some(1000),
+            runner_up_lead: None,
         };
         let mut s = Session::new();
         s.start_match([Player::Human, remote("opponent")], [None, None], false);
@@ -5643,6 +5645,7 @@ mod tests {
             pv: vec![],
             nodes: None,
             time_ms: Some(ms),
+            runner_up_lead: None,
         };
         let searched = |ms| searched_at(line[2], ms);
         // The setups were searched long enough already.
@@ -5696,6 +5699,7 @@ mod tests {
                 .collect(),
             nodes: None,
             time_ms: Some(1000),
+            runner_up_lead: None,
         };
         s.store_analysis(s.generation(), "e", &eval(line[2], before, &[best]));
         s.store_analysis(s.generation(), "e", &eval(line[3], after, &[]));
@@ -5763,6 +5767,7 @@ mod tests {
             pv: vec![],
             nodes: None,
             time_ms: ms,
+            runner_up_lead: None,
         };
         s.store_analysis(s.generation(), "e", &line("12", Some(4000)));
         s.store_analysis(s.generation(), "e", &line("14", Some(1000)));
@@ -6044,6 +6049,7 @@ mod tests {
             pv: Vec::new(),
             nodes: None,
             time_ms: None,
+            runner_up_lead: None,
         };
         let g = s.generation();
         s.store_analysis(g, "e", &line("8"));

@@ -67,6 +67,7 @@ engine's `id name` after the handshake:
 |---|---|---|
 | Sharp | `ignoretc true`, `verbose true` | log eval / 10; `Decided` is a win or loss |
 | OpFor | none | `info score`; ≥ 32,000 is a win |
+| Clew | `runner_up 1` | `info score` and `winrate`; `info proven`; `runnerup_lead` kept on the line |
 | Generic | none | `info score` as centi-rabbits; no win detection |
 
 `EngineSpec` also gets an `options` list (name, value) sent after the
@@ -538,10 +539,11 @@ by MCTS (Clew, and others like it), with two signals read differently.
   the deepest, as Lc0 reports them, and both creep up smoothly, so a
   score change between depths says little. Its signs are the best turn's share of the root's
   visits and its lead in value over the second, the value drifting across
-  reports, and the most visited turn not being the best valued. Over AEI
-  only the drift shows now; Clew could add a line with its top two root
-  turns' visits and values, and reading it goes in `Profile`, like the
-  rest of an engine family's quirks.
+  reports, and the most visited turn not being the best valued. Clew
+  now reports its runner-up turn while analysing (with `runner_up` on,
+  which `Profile::Clew` sends): the turn, how many playouts the best
+  leads it by (`runnerup_lead`), both turns' visits and its win
+  chance. The run reads the lead (see "As built").
 - **Errors look different.** Its evals are smoother than alpha-beta's,
   with fewer horizon effects; its misses are the value head's blind spots,
   often slow tactics and goal threats. Self-consistency still catches
@@ -651,7 +653,11 @@ session gives it the main line as `Entry`s from `sweep_entries`):
 
 - **Priorities** come from the stored evals only: self-consistency (the
   engine's own choice played), the drop's nearness to a threshold or how
-  far a move beat the engine's choice (otherwise), and spikes, each
+  far a move beat the engine's choice (otherwise; times how open that
+  choice still was, for an engine that says: Clew's `runnerup_lead`,
+  how many playouts its turn led the next best by, over its playouts,
+  `choice_open`; a search that had all but settled won't find the move
+  played by doubling), and spikes, each
   weighted by closeness, 4p(1 − p) of the share, the higher of the two
   positions'. A position's priority is divided by 1 + log2 of its search
   time over the quick pass's, so long-searched positions count for less.

@@ -50,6 +50,16 @@ pub struct Entry {
     pub next_is_choice: bool,
     /// How long it has been searched (the stored line's time).
     pub searched: Duration,
+    /// How open its search's choice still was, 0 to 1, for an engine that
+    /// says how far its turn led the next best ([`choice_open`]).
+    pub open: Option<f64>,
+}
+
+/// How open a search's choice still was: the share of its playouts not
+/// already spent putting its turn ahead of the next best. 1 is a tie; near
+/// 0, doubling the search would hardly change its mind.
+pub fn choice_open(runner_up_lead: u64, nodes: u64) -> f64 {
+    if nodes == 0 { 1.0 } else { (1.0 - runner_up_lead as f64 / nodes as f64).clamp(0.0, 1.0) }
 }
 
 /// What to search next.
@@ -430,7 +440,9 @@ pub fn unsettled(
 /// How much more search could change the move from `entries[i]`: the
 /// self-consistency gap when it was the engine's choice, otherwise how near
 /// its drop is to a mark's threshold, or how far it beat the engine's
-/// choice; weighted by how close the game is.
+/// choice, by how open that choice still was (a search far from changing
+/// its mind won't find the move played by doubling); weighted by how close
+/// the game is.
 fn move_signal(entries: &[Entry], i: usize) -> Option<f64> {
     let (a, b) = (&entries[i], entries.get(i + 1)?);
     if a.setup {
@@ -443,7 +455,7 @@ fn move_signal(entries: &[Entry], i: usize) -> Option<f64> {
     } else {
         let near =
             THRESHOLDS.iter().map(|t| (NEAR_THRESHOLD - (drop - t).abs()).max(0.0)).fold(0.0, f64::max);
-        near.max(-drop)
+        near.max(-drop * a.open.unwrap_or(1.0))
     };
     Some(signal * closeness(sa).max(closeness(sb)))
 }
@@ -474,6 +486,7 @@ mod tests {
                 gold_to_move: i % 2 == 0,
                 next_is_choice: true,
                 searched: Duration::ZERO,
+                open: None,
             })
             .collect()
     }
@@ -675,6 +688,41 @@ mod tests {
         run.refresh(&es, false);
         let batch: Vec<NodeId> = run.batch.iter().map(|&(n, _)| n).collect();
         assert_eq!(batch, vec![es[1].node, es[2].node]);
+    }
+
+    #[test]
+    fn a_move_beating_a_settled_choice_counts_for_less() {
+        // Gold's move beat the engine's choice by 0.3 in an even game.
+        let mut es = entries(&[0.5, 0.8]);
+        es[0].next_is_choice = false;
+        let quick = Duration::from_secs(1);
+        let first = |es: &[Entry]| {
+            priorities(es, |e| e.searched, quick)
+                .into_iter()
+                .filter(|&(i, _)| i == 0)
+                .map(|(_, p)| p)
+                .fold(0.0, f64::max)
+        };
+        let unknown = first(&es);
+        assert!((unknown - 0.3 * closeness(0.5)).abs() < 1e-9, "{unknown}");
+        // A search that had spent nine tenths of its playouts on its lead
+        // is a tenth as likely to change its mind.
+        es[0].open = Some(choice_open(900, 1000));
+        assert!((first(&es) - unknown * 0.1).abs() < 1e-9);
+        // Settled: below the floor, so the move is left as it is.
+        es[0].open = Some(choice_open(1000, 1000));
+        assert!(first(&es) < MIN_PRIORITY);
+        // A close choice keeps it.
+        es[0].open = Some(choice_open(50, 1000));
+        assert!(first(&es) > 0.9 * unknown);
+    }
+
+    #[test]
+    fn choice_openness_is_the_share_not_spent_on_the_lead() {
+        assert_eq!(choice_open(0, 1000), 1.0);
+        assert_eq!(choice_open(250, 1000), 0.75);
+        assert_eq!(choice_open(2000, 1000), 0.0);
+        assert_eq!(choice_open(5, 0), 1.0);
     }
 
     #[test]

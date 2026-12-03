@@ -14,4 +14,10 @@ node: NodeId,
 /**
  * As the engine writes it, e.g. `12+`.
  */
-depth: string | null, eval: Eval | null, pv: Array<PvTurn>, nodes: number | null, timeMs: number | null, };
+depth: string | null, eval: Eval | null, pv: Array<PvTurn>, nodes: number | null, timeMs: number | null, 
+/**
+ * How many playouts the line's first turn led the next best turn by,
+ * for an engine that says (Clew with `runner_up`): how near the
+ * search was to changing its mind.
+ */
+runnerUpLead: number | null, };

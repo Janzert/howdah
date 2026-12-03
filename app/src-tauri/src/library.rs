@@ -758,6 +758,9 @@ pub struct StoredEval {
     pub pv: Vec<String>,
     #[serde(rename = "timeMs")]
     pub time_ms: Option<u64>,
+    /// Left out when unknown, so lines without it keep their bytes.
+    #[serde(rename = "runnerUpLead", default, skip_serializing_if = "Option::is_none")]
+    pub runner_up_lead: Option<u64>,
 }
 
 /// A score from gold's side: centi-rabbits (`cr`, with gold's chance of
@@ -782,6 +785,7 @@ impl StoredEval {
             nodes: line.nodes,
             pv: line.pv.iter().map(|t| t.notation.clone()).collect(),
             time_ms: line.time_ms,
+            runner_up_lead: line.runner_up_lead,
         }
     }
 
@@ -807,6 +811,7 @@ impl StoredEval {
             pv,
             nodes: self.nodes,
             time_ms: self.time_ms,
+            runner_up_lead: self.runner_up_lead,
         }
     }
 }
@@ -952,6 +957,7 @@ mod tests {
             pv: Vec::new(),
             nodes: Some(1000),
             time_ms: Some(5000),
+            runner_up_lead: None,
         };
         {
             let mut s = session.lock().unwrap();

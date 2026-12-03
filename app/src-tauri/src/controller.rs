@@ -813,6 +813,7 @@ impl Analysis {
             pv: Vec::new(),
             nodes: None,
             time_ms: None,
+            runner_up_lead: None,
         });
         line.eval = update_eval(line.eval, &mut self.proven, &search, mover);
         if let Some(d) = search.depth {
@@ -823,6 +824,9 @@ impl Analysis {
         }
         if let Some(t) = search.time {
             line.time_ms = Some((t * 1000.0).round() as u64);
+        }
+        if let Some(l) = search.runner_up_lead {
+            line.runner_up_lead = Some(l);
         }
         if let Some(pv) = search.pv {
             let (turns, cut) = validate_pv(&t.game, &pv);
@@ -1273,6 +1277,9 @@ struct Search {
     proven: bool,
     /// The winner's turns to a proven result, its next one as 1.
     turns: Option<u32>,
+    /// How many playouts the search's turn led the next best by
+    /// (Clew's `runnerup_lead`).
+    runner_up_lead: Option<u64>,
 }
 
 impl Search {
@@ -1285,6 +1292,7 @@ impl Search {
             || self.time.is_some()
             || self.win_rate.is_some()
             || self.proven
+            || self.runner_up_lead.is_some()
     }
 }
 
@@ -1329,7 +1337,12 @@ fn read_search(profile: Profile, msg: EngineMessage) -> Option<Search> {
                     format!("proven {}{n}", if win { "win" } else { "loss" })
                 }
                 Info::CurrMoveNumber(n) => format!("currmovenumber {n}"),
-                Info::Other { key, value } => format!("{key} {value}"),
+                Info::Other { key, value } => {
+                    if key == "runnerup_lead" {
+                        out.runner_up_lead = value.parse().ok();
+                    }
+                    format!("{key} {value}")
+                }
             };
         }
         EngineMessage::Log(text) => {
@@ -1449,6 +1462,16 @@ mod tests {
             eval_for_gold(Score::Win, Color::Gold, None),
             Eval::Decided { winner: Color::Gold, turns: None }
         );
+    }
+
+    #[test]
+    fn clews_runner_up_lead_is_read() {
+        let info = |text: &str| read_search(Profile::Clew, EngineMessage::Info(Info::parse(text))).unwrap();
+        let s = info("runnerup_lead 75268");
+        assert_eq!(s.runner_up_lead, Some(75268));
+        assert!(s.progress());
+        assert_eq!(info("runnerup Hg2n Ed2n").runner_up_lead, None);
+        assert_eq!(Profile::Clew.analysis_options(), &[("runner_up", "1")]);
     }
 
     #[test]

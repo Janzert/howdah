@@ -30,6 +30,7 @@ const line = (over: Partial<AnalysisLine> = {}): AnalysisLine => ({
   ],
   nodes: 2_400_000,
   timeMs: 2000,
+  runnerUpLead: null,
   ...over,
 });
 

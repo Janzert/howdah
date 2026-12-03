@@ -42,6 +42,9 @@ pub enum Profile {
     /// bot_OpFor: standard `info` lines in centi-rabbits; searches until
     /// `stop` when no time control is set.
     OpFor,
+    /// Clew: standard `info` lines in centi-rabbits with `winrate`;
+    /// analysis also reports its runner-up turn (`runner_up`).
+    Clew,
     /// Any other engine: `info score` read as centi-rabbits, no win
     /// detection.
     Generic,
@@ -60,6 +63,7 @@ impl Profile {
         match name.strip_prefix("bot_").unwrap_or(&name) {
             "sharp" => Profile::Sharp,
             "opfor" => Profile::OpFor,
+            "clew" => Profile::Clew,
             _ => Profile::Generic,
         }
     }
@@ -72,6 +76,9 @@ impl Profile {
             // `stop`. `verbose` needs our fork of Sharp
             // (github.com/Janzert/arimaasharp).
             Profile::Sharp => &[("ignoretc", "true"), ("verbose", "true")],
+            // How near the search came to another turn (`runnerup_lead`),
+            // for the analysis run's priorities. Off by default in Clew.
+            Profile::Clew => &[("runner_up", "1")],
             Profile::OpFor | Profile::Generic => &[],
         }
     }
@@ -121,6 +128,7 @@ mod tests {
         assert_eq!(Profile::detect(&id("sharp")), Profile::Sharp);
         assert_eq!(Profile::detect(&id("bot_Sharp")), Profile::Sharp);
         assert_eq!(Profile::detect(&id("OpFor")), Profile::OpFor);
+        assert_eq!(Profile::detect(&id("Clew")), Profile::Clew);
         assert_eq!(Profile::detect(&id("aei-test-engine")), Profile::Generic);
         assert_eq!(Profile::detect(&EngineId::default()), Profile::Generic);
     }
