@@ -63,6 +63,11 @@ young).
 
 ### Fixed
 
+- Analysis no longer marks a move as differing from the engine's choice
+  when the two leave the same position by other steps (two like pieces
+  each going to the other's square, or another path to the same
+  square). The same goes for analysis runs, the "agrees" note, and a
+  line carried to the move played.
 - Analyse game keeps up with a game in progress: a new move gets its
   quick look at once, and until the game ends the run only starts
   searches that fit in the time moves are taking, searching the

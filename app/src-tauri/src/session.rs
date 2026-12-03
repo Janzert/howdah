@@ -389,6 +389,16 @@ pub(crate) fn format_chance(tenths: u16) -> String {
     }
 }
 
+/// Whether `turn` from `parent` is the move to `child`: it leaves the same
+/// position, however its steps go (like pieces swapped, or another order).
+/// A turn that doesn't play from there is compared by its steps.
+fn same_move(tree: &GameTree, parent: NodeId, turn: &str, child: NodeId) -> bool {
+    match tree.position_after(parent, turn) {
+        Ok(end) => end == *tree[child].position(),
+        Err(_) => tree[child].mv().is_some_and(|m| same_turn(turn, &m.notation())),
+    }
+}
+
 /// Whether two turns are the same steps, perhaps in another order.
 fn same_turn(a: &str, b: &str) -> bool {
     let steps = |t: &str| {
@@ -2282,7 +2292,7 @@ impl Session {
                     Some(r) if node.is_terminal() => Some(f64::from(u8::from(r.winner == Color::Gold))),
                     _ => stored.and_then(|l| l.eval).map(gold_share),
                 };
-                let played = line.get(i + 1).and_then(|&c| self.tree[c].mv()).map(Move::notation);
+                let child = line.get(i + 1).copied();
                 let first = stored.and_then(|l| l.pv.first());
                 sweep::Entry {
                     node: n,
@@ -2290,7 +2300,9 @@ impl Session {
                     setup,
                     share,
                     gold_to_move: node.position().side_to_move() == Color::Gold,
-                    next_is_choice: played.zip(first).is_some_and(|(p, t)| same_turn(&t.notation, &p)),
+                    next_is_choice: child
+                        .zip(first)
+                        .is_some_and(|(c, t)| same_move(&self.tree, n, &t.notation, c)),
                     searched: Duration::from_millis(stored.and_then(|l| l.time_ms).unwrap_or(0)),
                     open: stored.and_then(|l| Some(sweep::choice_open(l.runner_up_lead?, l.nodes?))),
                 }
@@ -2514,10 +2526,7 @@ impl Session {
     /// Whether `node` already has `turn` as one of its moves.
     fn has_child_move(&self, node: NodeId, turn: Option<&PvTurn>) -> bool {
         let Some(turn) = turn else { return false };
-        self.tree[node]
-            .children()
-            .iter()
-            .any(|&c| self.tree[c].mv().is_some_and(|m| same_turn(&m.notation(), &turn.notation)))
+        self.tree[node].children().iter().any(|&c| same_move(&self.tree, node, &turn.notation, c))
     }
 
     /// The shown engine's line for the position before the shown move.
@@ -2529,10 +2538,12 @@ impl Session {
             return None;
         }
         let line = self.shown_eval(parent);
-        let played = node.mv()?.notation();
+        node.mv()?;
         Some(PriorAnalysis {
             label: self.tree.label_of(id)?,
-            agrees: line.and_then(|l| l.pv.first()).is_some_and(|t| same_turn(&t.notation, &played)),
+            agrees: line
+                .and_then(|l| l.pv.first())
+                .is_some_and(|t| same_move(&self.tree, parent, &t.notation, id)),
             line: line.cloned(),
         })
     }
@@ -2553,8 +2564,8 @@ impl Session {
             Color::Gold => before - after,
             Color::Silver => after - before,
         };
-        let played = node.mv()?.notation();
-        if line.pv.first().is_some_and(|t| same_turn(&t.notation, &played)) {
+        node.mv()?;
+        if line.pv.first().is_some_and(|t| same_move(&self.tree, parent, &t.notation, id)) {
             return None;
         }
         let &(_, glyph) = MARK_DROPS.iter().find(|(d, _)| drop >= *d)?;
@@ -2612,14 +2623,13 @@ impl Session {
     /// game, which isn't searched.
     fn carry_eval(&mut self, node: NodeId) {
         let Some(parent) = self.tree[node].parent() else { return };
-        let Some(played) = self.tree[node].mv().map(Move::notation) else { return };
-        if self.tree[node].is_terminal() {
+        if self.tree[node].mv().is_none() || self.tree[node].is_terminal() {
             return;
         }
         let mover = self.tree[parent].position().side_to_move();
         for (engine, evals) in &mut self.evals {
             let Some(line) = evals.get(&parent) else { continue };
-            if !line.pv.first().is_some_and(|t| same_turn(&t.notation, &played)) {
+            if !line.pv.first().is_some_and(|t| same_move(&self.tree, parent, &t.notation, node)) {
                 continue;
             }
             let eval = line.eval.map(|e| match e {
@@ -5826,6 +5836,15 @@ mod tests {
     fn the_engines_own_choice_isnt_marked() {
         assert!(mark_of(&judged(0, -400, "Ee2n Ee3n Ee4n Ee5e")).is_none());
         assert!(mark_of(&judged(0, -400, "Ee3n Ee2n Ee5e Ee4n")).is_none(), "in another order");
+        // Other steps to the same position are the same move (672433's 25g,
+        // two rabbits each going to the other's square, as here the elephant
+        // reaching f5 by f4).
+        let s = judged(0, -400, "Ee2n Ee3n Ee4e Ef4n");
+        assert!(mark_of(&s).is_none(), "the same position");
+        let line = s.tree.main_line();
+        assert!(s.sweep_entries()[2].next_is_choice);
+        assert!(s.has_child_move(line[2], s.shown_eval(line[2]).unwrap().pv.first()));
+        assert!(mark_of(&judged(0, -400, "Ee2n Ee3n Ee4e Ef4e")).is_some(), "a different square");
     }
 
     #[test]

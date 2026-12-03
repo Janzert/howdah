@@ -643,6 +643,26 @@ impl GameTree {
         }
     }
 
+    /// The position a move in notation (a setup or steps) would leave from
+    /// `parent`, without adding it. Two moves leaving the same position
+    /// are the same move however their steps go (like pieces swapped, or
+    /// the steps in another order). The repetition rule isn't checked.
+    pub fn position_after(&self, parent: NodeId, text: &str) -> Result<Position, GameError> {
+        let (body, _marker) = notation::parse_move_body(text)?;
+        match body {
+            MoveBody::Empty => Err(GameError::EmptyMove),
+            MoveBody::Pass => Err(GameError::Pass),
+            MoveBody::Setup(p) => {
+                let node = self.check_can_move(parent)?;
+                if !Game::is_setup_ply(self.start + node.ply) {
+                    return Err(GameError::ExpectedTurn);
+                }
+                Ok(apply_setup(&node.position, &p)?)
+            }
+            MoveBody::Steps(steps) => Ok(build_turn(self.begin_turn(parent)?, &steps)?.end),
+        }
+    }
+
     /// Ends the game at `node` for a reason outside the rules (timeout,
     /// resignation, ...). Moves after it, such as a likely continuation
     /// after a resignation, stay as analysis; the main line ends here.
@@ -907,6 +927,24 @@ mod tests {
         // Engines and servers can't send one.
         assert!(matches!(t.add_notation(moved, "pass"), Err(GameError::Pass)));
         assert!(matches!(GameTree::new().add_pass(GameTree::ROOT), Err(GameError::ExpectedSetup)));
+    }
+
+    #[test]
+    fn moves_leaving_the_same_position_end_alike() {
+        use crate::position::tests::pos;
+        // Two rabbits side by side, each moved to the other's square and
+        // on: other steps, the same position.
+        let mut t = GameTree::from_position(pos(Color::Gold, "Rd2 Re2 Ec4 ee7"), 2).unwrap();
+        let played = t.add_notation(GameTree::ROOT, "Re2e Rd2n Rd3e Ec4e").unwrap();
+        let other = t.position_after(GameTree::ROOT, "Re2n Ec4e Rd2e Re2e").unwrap();
+        assert_eq!(other, *t[played].position());
+        assert_eq!(t[GameTree::ROOT].children().len(), 1, "nothing added");
+        assert_ne!(t.position_after(GameTree::ROOT, "Ec4e Rd2n").unwrap(), *t[played].position());
+        assert!(t.position_after(GameTree::ROOT, "Ec4s Ec3s Ec2s Ec1s Ec1e").is_err());
+        assert!(matches!(
+            GameTree::new().position_after(GameTree::ROOT, "Ed2n"),
+            Err(GameError::ExpectedSetup)
+        ));
     }
 
     #[test]
