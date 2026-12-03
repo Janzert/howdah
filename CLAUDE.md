@@ -598,7 +598,12 @@ plans the engine test and tournament runner.
       and waits for its `bestmove` first, and only the newest queued
       `Think` runs. PVs are checked with `Game::play_notation` into
       `PvTurn`s, scores turned to gold's side, and snapshots sent as
-      `analysis://update` (`AnalysisView`) at most every 100 ms. The
+      `analysis://update` (`AnalysisView`) at most every 100 ms. An
+      engine keeping its tree (Clew's `keep_tree`, on for analysis,
+      `Profile::keeps_tree`) reports each search's own playouts and time;
+      `Analysis.kept` adds what that process searched of the line before,
+      so lines and runs count totals (a run's search takes only what its
+      time in all adds). The
       session keeps each engine's line per node (`store_analysis`), shown as
       `SessionView.storedAnalysis` on return. `add_line` adds a PV as a
       variation (a plan in a match), and its first move takes the

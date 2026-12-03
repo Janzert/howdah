@@ -10,10 +10,15 @@
 //! Analysis runs next to the match engines, with its own actor: while it's
 //! on, the engine searches the shown node until the board moves elsewhere,
 //! and what it finds goes out as `analysis://update`, at most every 100 ms.
+//! An engine that keeps its search tree (Clew's `keep_tree`) reports only
+//! each search's new playouts and time; the coordinator adds what it
+//! already searched of the same line in that process (`Analysis.kept`), so
+//! lines, the run over the game and its budget count totals.
 //!
 //! Commands call [`Controller::poke`] after changing the session, so the
 //! coordinator re-checks whose turn it is and what to analyse.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -43,6 +48,9 @@ const STOP_MARGIN: Duration = Duration::from_secs(1);
 /// a search of millions of playouts, took over 2 s), and a `bestmove`
 /// that comes in time is never an error.
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// The least a run's timed search takes when the engine's kept tree
+/// already holds nearly the time asked for.
+const MIN_KEPT_SEARCH: Duration = Duration::from_millis(100);
 
 /// How long after a repeated `go` the repeated `stop` follows, when Sharp
 /// lost the first `stop` (`Profile::ends_search_without_move`): long enough
@@ -172,6 +180,8 @@ struct Analysis {
     name: String,
     /// The options for this session it was last given.
     options: Vec<EngineOption>,
+    /// The engine's saved options, under `options`.
+    saved: Vec<EngineOption>,
     cmd: UnboundedSender<ActorCmd>,
     profile: Profile,
     started: bool,
@@ -201,6 +211,25 @@ struct Analysis {
     /// Something changed since the last update.
     dirty: bool,
     sent_at: Option<Instant>,
+    /// While the engine keeps its search tree: what this process has
+    /// searched of each line (by [`tree_key`]), in all.
+    kept: Option<HashMap<String, Searched>>,
+    /// What the engine had searched of this search's line before it began.
+    base: Searched,
+}
+
+/// Search done on a line: time and playouts.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Searched {
+    time_ms: u64,
+    nodes: u64,
+}
+
+/// A line as an engine keeps its tree: the start and the moves, which is
+/// the history its nodes depend on.
+fn tree_key(t: &AnalysisTarget) -> String {
+    let start = t.start.as_ref().map(|p| p.to_short_string()).unwrap_or_default();
+    format!("{start}|{}", t.moves.join(" "))
 }
 
 pub fn spawn(events: Events, session: SharedSession, registry: SharedRegistry) -> Controller {
@@ -414,6 +443,9 @@ impl Coordinator {
         if let Some(w) = wanted.filter(|_| restart) {
             a.options = w.options;
             let _ = a.cmd.send(ActorCmd::SetOptions(a.options.clone()));
+            if a.started {
+                a.follow_tree();
+            }
         }
         let same = match (&a.target, &target) {
             (Some(old), Some(new)) => old.same(new),
@@ -426,7 +458,8 @@ impl Coordinator {
                 && let Some(old) = a.target.as_ref().filter(|t| t.time.is_some())
             {
                 let elapsed = a.stopping.take().unwrap_or_else(|| from.elapsed());
-                lock(&self.session).sweep_cut(old.generation, old.node, elapsed);
+                let total = a.searched_total(elapsed);
+                lock(&self.session).sweep_cut(old.generation, old.node, elapsed, total);
             }
             match target {
                 Some(t) => {
@@ -465,7 +498,7 @@ impl Coordinator {
         let (cmd_tx, cmd_rx) = unbounded_channel();
         let origin = Origin::Analysis { run };
         tokio::spawn(run_actor(
-            spec,
+            spec.clone(),
             engine.options.clone(),
             Purpose::Analysis,
             origin,
@@ -477,6 +510,7 @@ impl Coordinator {
             engine_id: engine.id.clone(),
             name: engine.name.clone(),
             options: engine.options.clone(),
+            saved: spec.options.clone(),
             cmd: cmd_tx,
             profile: Profile::Generic,
             started: false,
@@ -492,6 +526,8 @@ impl Coordinator {
             proven: false,
             dirty: true,
             sent_at: None,
+            kept: None,
+            base: Searched::default(),
         })
     }
 
@@ -593,13 +629,10 @@ impl Coordinator {
         let stopped = a.stopping.take();
         let Some(from) = a.timed_from.take() else { return };
         let Some(t) = a.target.as_ref().filter(|t| t.time.is_some()) else { return };
+        let elapsed = stopped.unwrap_or_else(|| from.elapsed());
+        let total = a.searched_total(elapsed);
         let mut s = lock(&self.session);
-        s.sweep_done(
-            t.generation,
-            t.node,
-            stopped.unwrap_or_else(|| from.elapsed()),
-            ended && stopped.is_none(),
-        );
+        s.sweep_done(t.generation, t.node, elapsed, total, ended && stopped.is_none());
         emit_session(&self.events, &s, Vec::new(), None);
     }
 
@@ -715,6 +748,7 @@ impl Coordinator {
                 lock(&self.session).set_engine_author(&a.engine_id, author);
                 a.profile = profile;
                 a.started = true;
+                a.follow_tree();
                 a.set_stop_time();
                 if a.state == AnalysisState::Starting {
                     a.state = if a.target.is_some() { AnalysisState::Searching } else { AnalysisState::Idle };
@@ -766,6 +800,7 @@ impl Analysis {
         // If the actor is gone, its failure report is on the way.
         let _ = self.cmd.send(cmd);
         self.state = if self.started { AnalysisState::Searching } else { AnalysisState::Starting };
+        self.base = self.kept.as_ref().and_then(|k| k.get(&tree_key(&target)).copied()).unwrap_or_default();
         self.target = Some(target);
         self.line = None;
         self.pv_cut = false;
@@ -774,11 +809,32 @@ impl Analysis {
         self.set_stop_time();
     }
 
-    /// Starts the clock of a timed search, once the engine is up.
+    /// Starts the clock of a timed search, once the engine is up. A run
+    /// asks for a position's search in all, so a kept tree's search takes
+    /// only what it adds.
     fn set_stop_time(&mut self) {
         let time = self.target.as_ref().and_then(|t| t.time).filter(|_| self.started);
+        let base = Duration::from_millis(self.base.time_ms);
+        let time = time.map(|t| t.saturating_sub(base).max(MIN_KEPT_SEARCH));
         self.stop_at = time.map(|t| Instant::now() + t);
         self.timed_from = time.map(|_| Instant::now());
+    }
+
+    /// Checks, now that the engine is up or its options changed, whether
+    /// it keeps its tree, and forgets what it searched if that changed.
+    fn follow_tree(&mut self) {
+        let merged = merge_options(&self.saved, &self.options);
+        let keeps = self.profile.keeps_tree(merged.iter().map(|o| (o.name.as_str(), o.value.as_str())));
+        if keeps != self.kept.is_some() {
+            self.kept = keeps.then(HashMap::new);
+            self.base = Searched::default();
+        }
+    }
+
+    /// This search's line in all, `elapsed` into it: what the engine had
+    /// searched of the line before it, and this search.
+    fn searched_total(&self, elapsed: Duration) -> Duration {
+        Duration::from_millis(self.base.time_ms) + elapsed
     }
 
     /// Takes in the engine's answer. Without a PV (Sharp sends none for a
@@ -820,10 +876,16 @@ impl Analysis {
             line.depth = Some(d);
         }
         if let Some(n) = search.nodes {
-            line.nodes = Some(n);
+            line.nodes = Some(self.base.nodes + n);
         }
         if let Some(t) = search.time {
-            line.time_ms = Some((t * 1000.0).round() as u64);
+            line.time_ms = Some(self.base.time_ms + (t * 1000.0).round() as u64);
+        }
+        if let Some(kept) = &mut self.kept
+            && (search.nodes.is_some() || search.time.is_some())
+        {
+            let total = Searched { time_ms: line.time_ms.unwrap_or(0), nodes: line.nodes.unwrap_or(0) };
+            kept.insert(tree_key(t), total);
         }
         if let Some(l) = search.runner_up_lead {
             line.runner_up_lead = Some(l);
@@ -1471,7 +1533,7 @@ mod tests {
         assert_eq!(s.runner_up_lead, Some(75268));
         assert!(s.progress());
         assert_eq!(info("runnerup Hg2n Ed2n").runner_up_lead, None);
-        assert_eq!(Profile::Clew.analysis_options(), &[("runner_up", "1")]);
+        assert!(Profile::Clew.analysis_options().contains(&("runner_up", "1")));
     }
 
     #[test]
@@ -1865,6 +1927,47 @@ mod tests {
         let updates = lock(&recorder.0);
         let last = updates.iter().rev().find(|(e, _)| e == ANALYSIS_UPDATE).unwrap();
         assert_eq!(last.1["state"], "searching", "{}", last.1);
+    }
+
+    /// An engine that keeps its tree reports only each search's own time
+    /// and playouts; coming back to a position, its line counts the earlier
+    /// search too, so it's kept over the earlier line, and in a run the
+    /// next search takes only what it adds.
+    #[tokio::test]
+    async fn a_kept_tree_counts_earlier_searches_of_the_line() {
+        let path = std::env::temp_dir().join(format!("arimaa-kept-tree-test-{}.json", std::process::id()));
+        let mut registry = EngineRegistry::load(path.clone());
+        let spec = registry.save(test_engine(&["--until-stop", "--name", "Clew"])).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let session = Arc::new(Mutex::new(Session::new()));
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let (controller, run) = new(recorder.clone(), session.clone(), Arc::new(Mutex::new(registry)));
+        tokio::spawn(run);
+        let line = {
+            let mut s = lock(&session);
+            s.load(&format!("1g {}\n1s {}\n2g Ee2n Ee3n\n2s ed7s ed6s\n", SETUPS[0], SETUPS[1])).unwrap();
+            let engine = AnalysisEngine { id: spec.id.clone(), name: spec.name.clone(), options: vec![] };
+            s.set_analysis(Some(engine)).unwrap();
+            s.goto(3).unwrap();
+            s.view().tree.iter().map(|m| m.id).collect::<Vec<_>>()
+        };
+        let stored = |node| {
+            let s = lock(&session);
+            s.stored_analysis(s.generation(), &spec.id, node).cloned().unwrap()
+        };
+        controller.poke();
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        let first = stored(line[2]);
+        lock(&session).goto(2).unwrap();
+        controller.poke();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        lock(&session).goto(3).unwrap();
+        controller.poke();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let again = stored(line[2]);
+        let (t1, t2) = (first.time_ms.unwrap(), again.time_ms.unwrap());
+        assert!(t2 >= t1 + 200, "{t1} ms, then {t2} ms in all");
+        assert!(again.nodes.unwrap() > first.nodes.unwrap());
     }
 
     /// An engine that says nothing before `stop` (a search too short for

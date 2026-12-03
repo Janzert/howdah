@@ -2208,26 +2208,35 @@ impl Session {
         self.sweep = None;
     }
 
-    /// The run's search of `node` is over after `elapsed` (`ended`: the
+    /// The run's search of `node` is over after `elapsed`, `total` in all
+    /// with what an engine's kept tree already held of it (`ended`: the
     /// engine ended it by itself): on to the next position.
-    pub fn sweep_done(&mut self, generation: u64, node: NodeId, elapsed: Duration, ended: bool) {
+    pub fn sweep_done(
+        &mut self,
+        generation: u64,
+        node: NodeId,
+        elapsed: Duration,
+        total: Duration,
+        ended: bool,
+    ) {
         if generation != self.generation {
             return;
         }
         let Some(run) = &mut self.sweep else { return };
-        run.done(node, elapsed, ended);
+        run.done(node, elapsed, total, ended);
         self.refresh_sweep();
     }
 
-    /// The run's search of `node` was cut short after `elapsed` (a new
-    /// move in a game in progress, or a match engine's turn): charges it,
-    /// and the run comes back to it.
-    pub fn sweep_cut(&mut self, generation: u64, node: NodeId, elapsed: Duration) {
+    /// The run's search of `node` was cut short after `elapsed` (`total`
+    /// in all, as for [`Session::sweep_done`]; a new move in a game in
+    /// progress, or a match engine's turn): charges it, and the run comes
+    /// back to it.
+    pub fn sweep_cut(&mut self, generation: u64, node: NodeId, elapsed: Duration, total: Duration) {
         if generation != self.generation {
             return;
         }
         let Some(run) = &mut self.sweep else { return };
-        run.cut(node, elapsed);
+        run.cut(node, elapsed, total);
     }
 
     /// Has the run refine `node` and the position before it next.
@@ -5619,13 +5628,13 @@ mod tests {
         let t = s.analysis_target().unwrap();
         let quick = t.time.expect("a timed search");
         assert_eq!(t.node, line[0], "gold's setup");
-        s.sweep_done(s.generation() + 1, line[0], quick, false);
+        s.sweep_done(s.generation() + 1, line[0], quick, quick, false);
         assert_eq!(s.view().sweep.unwrap().done, 0, "an old game's");
-        s.sweep_done(s.generation(), line[0], quick, false);
+        s.sweep_done(s.generation(), line[0], quick, quick, false);
         assert_eq!(s.view().sweep.unwrap().done, 1);
         assert_eq!(s.analysis_target().unwrap().node, line[1], "silver's setup");
         // An engine that answers a setup at once (Sharp) settles it.
-        s.sweep_done(s.generation(), line[1], Duration::from_millis(5), true);
+        s.sweep_done(s.generation(), line[1], Duration::from_millis(5), Duration::from_millis(5), true);
         assert_eq!(s.analysis_target().unwrap().node, line[2]);
         s.stop_sweep();
         let t = s.analysis_target().unwrap();
@@ -5640,7 +5649,7 @@ mod tests {
         assert_eq!((v.remaining_ms, v.spent_ms, v.settled), (None, 0, false));
         let t = s.analysis_target().unwrap();
         assert_eq!(t.time, Some(Duration::from_millis(500)));
-        s.sweep_done(s.generation(), t.node, Duration::from_millis(500), false);
+        s.sweep_done(s.generation(), t.node, Duration::from_millis(500), Duration::from_millis(500), false);
         assert_eq!(s.view().sweep.unwrap().spent_ms, 500);
     }
 
@@ -5683,7 +5692,7 @@ mod tests {
         s.start_sweep(Some(minute)).unwrap();
         // Without evals there's nothing to refine after the quick pass.
         while let Some(t) = s.analysis_target().filter(|t| t.time.is_some()) {
-            s.sweep_done(s.generation(), t.node, t.time.unwrap(), false);
+            s.sweep_done(s.generation(), t.node, t.time.unwrap(), t.time.unwrap(), false);
         }
         assert!(s.view().sweep.is_none());
         s.start_sweep(Some(minute)).unwrap();
@@ -5730,7 +5739,7 @@ mod tests {
         s.start_sweep(Some(Duration::from_secs(60))).unwrap();
         assert!(s.view().sweep.unwrap().live);
         while let Some(t) = s.analysis_target().filter(|t| t.time.is_some()) {
-            s.sweep_done(g, t.node, t.time.unwrap(), false);
+            s.sweep_done(g, t.node, t.time.unwrap(), t.time.unwrap(), false);
         }
         // Nothing queued: the live position, until the next move.
         let live = s.tree.main_line()[4];

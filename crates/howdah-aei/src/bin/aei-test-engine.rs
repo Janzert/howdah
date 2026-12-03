@@ -9,7 +9,8 @@
 //! engine with a `Profile`.
 //! It logs each option it's sent (`log option NAME=VALUE`). With
 //! `--until-stop`, every `go` searches until `stop` (as an engine analysing
-//! does), sending `info depth/score/pv` every 20 ms, and any command but
+//! does), sending `info depth/score/nodes/time/pv` every 20 ms (the time
+//! since that `go`), and any command but
 //! `stop`, `isready`, `quit` and `setoption` (valid at any time) during a
 //! search is logged as an error. `--silent` sends that `info` only once
 //! stopped, as an engine still in its first iteration does.
@@ -329,10 +330,13 @@ fn main() {
                 if opts.until_stop {
                     let pv = best.clone().unwrap_or_default();
                     let mut depth = 1;
+                    let began = std::time::Instant::now();
                     let info = |depth: u32| {
                         [
                             format!("info depth {depth}"),
                             format!("info score {}", depth * 10),
+                            format!("info nodes {}", depth * 100),
+                            format!("info time {:.3}", began.elapsed().as_secs_f64()),
                             format!("info pv {pv}"),
                         ]
                     };

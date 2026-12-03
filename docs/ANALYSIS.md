@@ -69,7 +69,7 @@ engine's `id name` after the handshake:
 |---|---|---|
 | Sharp | `ignoretc true`, `verbose true` | log eval / 10; `Decided` is a win or loss |
 | OpFor | none | `info score`; ≥ 32,000 is a win |
-| Clew | `runner_up 1` | `info score` and `winrate`; `info proven`; `runnerup_lead` kept on the line |
+| Clew | `runner_up 1`, `keep_tree 1`, `max_memory 2000` | `info score` and `winrate`; `info proven`; `runnerup_lead` kept on the line; a kept tree's searches added up |
 | Generic | none | `info score` as centi-rabbits; no win detection |
 
 `EngineSpec` also gets an `options` list (name, value) sent after the
@@ -529,13 +529,34 @@ by MCTS (Clew, and others like it), with two signals read differently.
   its win rate, and the marks' thresholds and the closeness weighting mean
   the same for it. Its `info proven win` is a decided result.
 - **Order matters more.** Clew keeps its tree across `makemove`
-  (nodes are found by position) and drops it on `newgame`, as the
-  others drop their tables. But what carries over is the search itself:
+  (nodes are found by position) and, without `keep_tree` (below),
+  drops it on `newgame`, as the others drop their tables. But what carries over is the search itself:
   after the turn the engine expected, the next position already has
   most of the visits under it. So the forward quick pass and the batches
   in game order count for more here.
 - **Doubling suits it.** Strength grows smoothly with visits, where
   alpha-beta gains a ply at a time.
+- **Kept trees** (2026-12-03). With `keep_tree` on (which
+  `Profile::Clew` sends for analysis, with `max_memory` 2000 MB as a cap;
+  a user's option of the same name wins), Clew keeps its tree across
+  `newgame` and `setposition`, by the moves' history, so a position
+  searched again goes on from its last search, and later positions
+  start with what earlier ones found under them. Its `info nodes` and
+  `info time` then count only the new search, while `runnerup_lead`
+  counts the root's playouts in all. The coordinator adds what the same
+  process already searched of the line (`Analysis.kept`, by start and
+  moves; forgotten when the engine restarts or stops keeping its tree,
+  `Profile::keeps_tree`), so a line's `nodes` and `timeMs` are totals:
+  a returning search's line is kept over the earlier one, and
+  `choice_open` compares like with like. A run's timed search asks for
+  a position's time in all, and the engine searches only what that adds
+  (`set_stop_time`, at least `MIN_KEPT_SEARCH`); `Run::done` and
+  `Run::cut` charge the time run and count the total as searched. Checked
+  against Clew c652361: a 0.3 s repeat of a 1.5 s search reported
+  4,482 playouts and 0.301 s, with the runner-up's visits grown past
+  the first search's. Without kept trees, each doubling searched the
+  position again from nothing, which botdesk measured as about half of
+  a run's playouts.
 - **Unsettled search, read another way.** MCTS has no iterations: Clew's
   `info depth` is its playouts' average depth in steps and `seldepth`
   the deepest, as Lc0 reports them, and both creep up smoothly, so a

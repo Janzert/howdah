@@ -228,14 +228,16 @@ impl Run {
         }
     }
 
-    /// The run's search of `node` is over after `elapsed`; `ended` when
-    /// the engine ended it by itself.
-    pub fn done(&mut self, node: NodeId, elapsed: Duration, ended: bool) {
+    /// The run's search of `node` is over after `elapsed`, which is
+    /// charged; `total` is how long the position has been searched in
+    /// all, more than `elapsed` when the engine kept its tree from an
+    /// earlier search. `ended` when the engine ended it by itself.
+    pub fn done(&mut self, node: NodeId, elapsed: Duration, total: Duration, ended: bool) {
         if self.current.is_some_and(|(n, _)| n == node) {
             self.current = None;
         }
         let given = self.given.entry(node).or_default();
-        *given = (*given).max(elapsed);
+        *given = (*given).max(total);
         self.spent += elapsed;
         if ended {
             self.settled.insert(node);
@@ -246,14 +248,15 @@ impl Run {
     }
 
     /// The run's search of `node` was cut short after `elapsed`: the time
-    /// is charged and counts as searched, as one search of that length.
-    /// A batch's visit to `node` stays queued if it fits the pace.
-    pub fn cut(&mut self, node: NodeId, elapsed: Duration) {
+    /// is charged and `total` (as for [`Run::done`]) counts as searched,
+    /// as one search of that length. A batch's visit to `node` stays
+    /// queued if it fits the pace.
+    pub fn cut(&mut self, node: NodeId, elapsed: Duration, total: Duration) {
         if self.current.is_some_and(|(n, _)| n == node) {
             self.current = None;
         }
         let given = self.given.entry(node).or_default();
-        *given = (*given).max(elapsed);
+        *given = (*given).max(total);
         self.spent += elapsed;
     }
 
@@ -517,7 +520,7 @@ mod tests {
             if t != run.quick() {
                 break;
             }
-            run.done(n, t, false);
+            run.done(n, t, t, false);
         }
     }
 
@@ -533,7 +536,7 @@ mod tests {
                 break;
             }
             order.push(n);
-            run.done(n, t, false);
+            run.done(n, t, t, false);
         }
         assert_eq!(order, es.iter().map(|e| e.node).collect::<Vec<_>>(), "in game order");
         assert!(run.refresh(&es, false));
@@ -547,6 +550,23 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_trees_total_counts_as_searched_and_only_what_was_run_is_spent() {
+        let es = entries(&[0.5, 0.5, 0.52, 0.2, 0.5, 0.5]);
+        let mut run = Run::new(&es, Some(Duration::from_secs(60)));
+        quick_pass(&mut run, &es);
+        assert!(run.refresh(&es, false));
+        let spent = run.spent();
+        let Next::Search(n, t) = run.next(&es, false) else { panic!("a refinement") };
+        // The engine kept its tree: a search of what the run asked for in
+        // all took only what it added.
+        let added = t - run.quick();
+        run.done(n, added, t, false);
+        assert_eq!(run.spent(), spent + added, "charged what was run");
+        let e = es.iter().find(|e| e.node == n).unwrap();
+        assert_eq!(run.searched(e), t, "searched in all");
+    }
+
+    #[test]
     fn a_position_left_without_an_eval_is_searched_again() {
         // The quick look at position 2 gave no line: no share.
         let mut es = entries(&[0.5, 0.51, 0.5, 0.51, 0.5]);
@@ -557,7 +577,7 @@ mod tests {
         assert_eq!(run.next(&es, false), Next::Search(es[2].node, run.quick() * 2));
         // Still none after a few tries: the engine gives none here, so
         // the run stops asking.
-        run.done(es[2].node, run.quick() * 2, false);
+        run.done(es[2].node, run.quick() * 2, run.quick() * 2, false);
         es[2].searched = run.quick() * UNEVALUATED_QUICKS;
         assert!(!run.refresh(&es, false), "settled");
     }
@@ -572,7 +592,7 @@ mod tests {
         es[0].searched = run.quick();
         run.refresh(&es, false);
         assert_eq!(run.next(&es, false), Next::Search(es[0].node, run.quick()));
-        run.done(es[0].node, run.quick(), false);
+        run.done(es[0].node, run.quick(), run.quick(), false);
         run.refresh(&es, false);
         assert_eq!(run.next(&es, false), Next::Search(es[1].node, run.quick()));
         assert_eq!(run.remaining(), Some(Duration::from_secs(30) - run.quick()), "charged");
@@ -592,10 +612,10 @@ mod tests {
         let es = &all[..4];
         run.refresh(es, true);
         assert_eq!(run.next(es, true), Next::Search(es[3].node, run.quick()), "the new position first");
-        run.cut(deep, Duration::from_millis(100));
+        run.cut(deep, Duration::from_millis(100), Duration::from_millis(100));
         assert_eq!(run.spent(), spent + Duration::from_millis(100), "charged");
         assert_eq!(run.next(es, true), Next::Search(es[3].node, run.quick()));
-        run.done(es[3].node, run.quick(), false);
+        run.done(es[3].node, run.quick(), run.quick(), false);
         run.refresh(es, true);
         assert_eq!(run.next(es, true), Next::Search(deep, t), "then the cut search, in full");
     }
@@ -607,7 +627,7 @@ mod tests {
         quick_pass(&mut run, &es);
         // Deepen everything to 4 s, so the next level is 8 s.
         for e in &es {
-            run.done(e.node, Duration::from_secs(4), false);
+            run.done(e.node, Duration::from_secs(4), Duration::from_secs(4), false);
         }
         run.batch.clear();
         run.set_pace(Duration::from_secs(5));
@@ -653,7 +673,7 @@ mod tests {
         for _ in 0..40 {
             assert!(run.refresh(&es, false), "it goes on");
             let Next::Search(n, t) = run.next(&es, false) else { panic!("something to search") };
-            run.done(n, t, false);
+            run.done(n, t, t, false);
             times.insert(n, t);
         }
         assert!(run.settled_all(), "a steady game is settled");
@@ -663,7 +683,7 @@ mod tests {
         assert!(*hi <= *lo * 4, "{lo:?} to {hi:?}");
         // Proven everywhere: nothing left to search, so even this run ends.
         for e in &es {
-            run.done(e.node, Duration::ZERO, true);
+            run.done(e.node, Duration::ZERO, Duration::ZERO, true);
         }
         run.batch.clear();
         assert!(!run.refresh(&es, false));
@@ -739,7 +759,7 @@ mod tests {
         // A position whose search proved its result is never searched again.
         let mut run = Run::new(&es, Some(Duration::from_secs(60)));
         for e in &es {
-            run.done(e.node, run.quick(), true);
+            run.done(e.node, run.quick(), run.quick(), true);
         }
         assert!(!run.refresh(&es, false));
     }
@@ -754,7 +774,7 @@ mod tests {
         loop {
             run.refresh(&es, false);
             let Next::Search(n, t) = run.next(&es, false) else { break };
-            run.done(n, t, false);
+            run.done(n, t, t, false);
             total += t;
             visits += 1;
             assert!(visits < 100, "it ends");
@@ -790,7 +810,7 @@ mod tests {
         run.refresh(es, true);
         assert_eq!(run.remaining(), Some(before + run.quick() * ALLOWANCE_QUICKS));
         assert_eq!(run.next(es, true), Next::Search(es[3].node, run.quick()));
-        run.done(es[3].node, run.quick(), false);
+        run.done(es[3].node, run.quick(), run.quick(), false);
         run.refresh(es, true);
         assert_eq!(run.next(es, true), Next::Follow(es[3].node));
         // The game ends: with nothing to refine, the run is over.

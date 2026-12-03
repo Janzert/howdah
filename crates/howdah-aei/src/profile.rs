@@ -43,12 +43,18 @@ pub enum Profile {
     /// `stop` when no time control is set.
     OpFor,
     /// Clew: standard `info` lines in centi-rabbits with `winrate`;
-    /// analysis also reports its runner-up turn (`runner_up`).
+    /// analysis also reports its runner-up turn (`runner_up`) and keeps
+    /// its search tree (`keep_tree`, capped by `max_memory`).
     Clew,
     /// Any other engine: `info score` read as centi-rabbits, no win
     /// detection.
     Generic,
 }
+
+/// Clew's tree cap for analysis, in MB: a kept tree grows by 200–350
+/// bytes a playout without one, a few GB in a long run over a game. Past
+/// it Clew prunes its least-visited nodes.
+const CLEW_MAX_MEMORY: &str = "2000";
 
 /// Sharp's scale: about 1000 per rabbit.
 const SHARP_PER_CENTI_RABBIT: i32 = 10;
@@ -77,10 +83,30 @@ impl Profile {
             // (github.com/Janzert/arimaasharp).
             Profile::Sharp => &[("ignoretc", "true"), ("verbose", "true")],
             // How near the search came to another turn (`runnerup_lead`),
-            // for the analysis run's priorities. Off by default in Clew.
-            Profile::Clew => &[("runner_up", "1")],
+            // for the analysis run's priorities, and a kept search tree,
+            // so a position searched again goes on from its last search
+            // (see `keeps_tree`), capped in MB. All off by default in Clew.
+            Profile::Clew => &[("runner_up", "1"), ("keep_tree", "1"), ("max_memory", CLEW_MAX_MEMORY)],
             Profile::OpFor | Profile::Generic => &[],
         }
+    }
+
+    /// Whether the engine keeps its search tree between searches with
+    /// `options` (the user's, over the profile's analysis options): then
+    /// searching a position again goes on from its last search, and the
+    /// engine's `nodes` and `time` count only the new search. Clew's
+    /// `keep_tree`.
+    pub fn keeps_tree<'a>(self, options: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+        if self != Profile::Clew {
+            return false;
+        }
+        let mut value = "0";
+        for (name, v) in self.analysis_options().iter().copied().chain(options) {
+            if name.eq_ignore_ascii_case("keep_tree") {
+                value = v;
+            }
+        }
+        matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
     }
 
     /// Whether the engine's `log` lines carry its search (`SearchLog`).
@@ -121,6 +147,16 @@ mod tests {
 
     fn id(name: &str) -> EngineId {
         EngineId { name: Some(name.into()), ..EngineId::default() }
+    }
+
+    #[test]
+    fn clew_keeps_its_tree_for_analysis_unless_told_not_to() {
+        let none: [(&str, &str); 0] = [];
+        assert!(Profile::Clew.keeps_tree(none));
+        assert!(!Profile::Clew.keeps_tree([("Keep_Tree", "0")]));
+        assert!(Profile::Clew.keeps_tree([("keep_tree", "0"), ("keep_tree", "true")]), "the last one counts");
+        assert!(!Profile::OpFor.keeps_tree([("keep_tree", "1")]), "only Clew's option is known");
+        assert!(Profile::Clew.analysis_options().iter().any(|&(n, _)| n == "max_memory"), "capped");
     }
 
     #[test]
