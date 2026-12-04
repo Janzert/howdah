@@ -5,8 +5,8 @@ design was reviewed with Brian, and availability, setups and partial
 turns were settled (see "Decided"). Where the build differs from the
 sections below, "As built" says how. A rework (sources, viewing
 without an engine, game and position modes, analysis files) is
-drafted in "Rework"; its first step, sources, is built (2026-12-03),
-the rest isn't.
+drafted in "Rework"; its first two steps (sources; open apart from
+running) are built (2026-12-03), the rest isn't.
 
 Analysis mode runs an engine on the position the board shows, without
 playing. It restarts as you move around the game, and its best line can
@@ -796,16 +796,16 @@ by source; an engine in the list is one way to make lines for a source.
   lines before it runs in this session.
 - `shown_source` picks, in order: the running engine's source; the
   chosen source (`preferred_source`) if the game has lines from it;
-  the last-used engine's source (`preferred_engine`) if it has; and
-  else the source with the most lines in the game. The last step is
-  there so stored lines still show with nothing chosen. It goes away
-  once the picker (step 2) lets the user choose.
+  else the last-used engine's source (`preferred_engine`, once its
+  author is known), with lines or not, so opening analysis runs it.
+  With neither, nothing shows until a source is picked. (Step 1 first
+  fell back to the source with the most lines; step 2 dropped that, as
+  it opened on a source whose engine might not be installed instead
+  of starting the user's engine.)
 - The frontend keeps both choices as settings. `analysisSource`
   follows the running engine's `shownSource`. Each board sends both
   with `set_analysis_source`, the engine as `analysisEngine` resolves
   it to an installed one. Both are kept across games in the session.
-- There's no picker yet. Until step 2, a source is chosen by running
-  its engine.
 
 ### Open, running, stopped
 
@@ -838,6 +838,32 @@ engine is **running** or not.
 - `SessionView` gets `analysis: AnalysisState` (`closed`, or `open`
   with the shown source, the mode, and the running engine if any) in
   place of `analysisEngine`.
+
+**As built** (step 2, 2026-12-03):
+
+- `Session.analysis_open`, kept across games, is the open state.
+  `SessionView.analysisOpen` is it while analysis is allowed. The
+  running engine stays `analysisEngine`, and the shown source stays
+  `shownSource`. The `AnalysisState` field above wasn't needed, and
+  the mode comes with step 3.
+- `set_analysis_open` opens with nothing running, or closes (stopping
+  the engine). `set_analysis(Some)` runs an engine and opens.
+  `set_analysis(None)` is now Stop, which leaves it open, and a failure
+  does the same.
+- `analysisSources`: the sources with lines in the game, most lines
+  first, each with the engine ids known to write as it (from
+  `engine_authors`). The frontend lists them, then the installed
+  engines without lines (`enginesWithoutLines`). Picking a source shows
+  it (`analysisSource`) and stops an engine that writes as another.
+  Picking an engine runs it.
+- Start runs `engineForSource`: the installed engine of the shown
+  source, preferring the one used last. With none installed, the
+  status says so and Start becomes a menu of the installed engines.
+  Opening (`l`, the Analysis button, a game's end, an analysis board)
+  starts that engine. With none, it opens on what's stored, if the
+  game has anything.
+- Analyse game shows only while an engine runs (game mode, step 3,
+  changes that). Its Stop is "Stop game", next to the engine's Stop.
 
 ### Modes
 

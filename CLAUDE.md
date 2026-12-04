@@ -878,8 +878,10 @@ plans the engine test and tournament runner.
     installed here or not. Lines of an engine whose author isn't known
     yet wait under `UNNAMED`. `Session::shown_source` picks the source
     shown: the running engine's, else the chosen one
-    (`set_analysis_source`, the `analysisSource` setting), else the
-    last-used engine's, else the one with the most lines. Nothing stored is looked up,
+    (`set_analysis_source`, the `analysisSource` setting) when the game
+    has lines from it, else the last-used engine's. Analysis is open
+    (`analysis_open`, `set_analysis_open`) with or without an engine
+    running; `set_analysis(None)` stops the engine and leaves it open. Nothing stored is looked up,
     merged or shown while `analysis_allowed` is false (a game the user
     plays online), so earlier analysis never shows in a game being
     played; the lookups happen once it's over.
@@ -1175,11 +1177,14 @@ plans the engine test and tournament runner.
     it from each engine side's "Options…" button, `EnginePanel.svelte`
     from each engine's header during a game (`set_engine_options`), and
     `AnalysisPanel.svelte` from its header (`set_analysis_options`).
-  - `AnalysisPanel.svelte` (engine picker with Analyse game beside it,
+  - `AnalysisPanel.svelte` (source picker: the game's sources, then
+    installed engines without lines; Stop/Start; Analyse game while
+    running;
     eval/depth/speed, the line from before the shown move
     (`priorAnalysis`), PV chips with a `MiniBoard` hover preview, engine
     log), `EvalBar.svelte` beside the board, `EvalGraph.svelte` under it, and the PV's first turn drawn by `LastMoveLayer` with `pv`.
-    `lib/analysis.ts` formats evals and picks the engine.
+    `lib/analysis.ts` formats evals and picks the engine
+    (`engineForSource`).
   - `ExplorerPanel.svelte`, under the comment box (folded until
     opened, `board.explorerOpen`): the game database's move tree at the
     shown position (`explore_library`, from `Session::explorer_position`,

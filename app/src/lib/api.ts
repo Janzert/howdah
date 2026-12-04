@@ -237,7 +237,11 @@ function makeApi(sid: () => SessionId | null) {
       invoke<void>('press_engine_button', { session: sid(), side, name }),
     /** Turns analysis on with an engine, or off with null. Updates arrive as
      * `analysis://update` events. */
+    /** Runs an engine for analysis (opening it), or stops the one running,
+     * leaving analysis open. */
     setAnalysis: (engineId: string | null) => invoke<void>('set_analysis', { session: sid(), engineId }),
+    /** Opens analysis without running an engine, or closes it. */
+    setAnalysisOpen: (open: boolean) => invoke<void>('set_analysis_open', { session: sid(), open }),
     /** Runs analysis over the main line, `budget` seconds in all (null:
      * until stopped): a quick pass, then more search where the evals or
      * marks are unsettled. */

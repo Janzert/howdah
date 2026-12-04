@@ -120,6 +120,20 @@ pub struct MoveNodeView {
     pub mark: Option<MoveMark>,
 }
 
+/// A source of engine lines in the game: an engine's `id name` and `id
+/// version`, as the database keeps them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AnalysisSourceView {
+    pub source: String,
+    /// How many of the game's positions it has a line for.
+    pub lines: u32,
+    /// The engines (ids in the engine list) known to write as this
+    /// source; installed or not.
+    pub engines: Vec<String>,
+}
+
 /// The line the analysis engine keeps for the position before the shown
 /// move, beside that move.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -333,8 +347,14 @@ pub struct SessionView {
     /// In a match, the ply of the live position if it's on the line being
     /// shown.
     pub live_ply: Option<usize>,
-    /// The engine analysing the shown position, while analysis is on.
+    /// The engine analysing the shown position, while one runs.
     pub analysis_engine: Option<String>,
+    /// Whether analysis is open (its panel, the eval bar and the graph),
+    /// with an engine running or not.
+    pub analysis_open: bool,
+    /// The sources with lines in this game, for the analysis panel's
+    /// picker.
+    pub analysis_sources: Vec<AnalysisSourceView>,
     /// The source (an engine's author, `id name` and `id version`) whose
     /// lines are shown: the running engine's, else the one chosen last.
     pub shown_source: Option<String>,

@@ -1,6 +1,7 @@
 // Reading analysis results for display: evals as text and as an eval-bar
 // share, and the moves a PV click or hover sends.
 import type { AnalysisLine } from './bindings/AnalysisLine';
+import type { AnalysisSourceView } from './bindings/AnalysisSourceView';
 import type { EngineSpec } from './bindings/EngineSpec';
 import type { Eval } from './bindings/Eval';
 import type { GameResult } from './bindings/GameResult';
@@ -169,4 +170,26 @@ export function nodesPerSecond(line: AnalysisLine): string | null {
  * otherwise the first. */
 export function analysisEngine(engines: EngineSpec[], last: string | null): EngineSpec | null {
   return engines.find((e) => e.id === last) ?? engines[0] ?? null;
+}
+
+/** The installed engine to run for the source shown: the one used last if
+ * it writes as that source, else another that does. A source the game has
+ * no lines from (or none shown) runs the engine used last, or the first.
+ * Null when the shown source's engine isn't installed. */
+export function engineForSource(
+  engines: EngineSpec[],
+  sources: AnalysisSourceView[],
+  shown: string | null,
+  last: string | null,
+): EngineSpec | null {
+  const source = sources.find((s) => s.source === shown);
+  if (!source) return analysisEngine(engines, last);
+  const installed = engines.filter((e) => source.engines.includes(e.id));
+  return installed.find((e) => e.id === last) ?? installed[0] ?? null;
+}
+
+/** The installed engines without lines in the game, which the analysis
+ * panel's picker lists after the sources. */
+export function enginesWithoutLines(engines: EngineSpec[], sources: AnalysisSourceView[]): EngineSpec[] {
+  return engines.filter((e) => !sources.some((s) => s.engines.includes(e.id)));
 }

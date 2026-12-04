@@ -42,7 +42,7 @@ export function gameTitle(v: SessionView): string | null {
 export function boardTitle(v: SessionView): string {
   const players = gameTitle(v);
   if (players) return players;
-  if (v.analysisEngine) return 'Analysis board';
+  if (v.analysisOpen) return 'Analysis board';
   return v.moves.length > 0 ? 'Game record' : 'New board';
 }
 

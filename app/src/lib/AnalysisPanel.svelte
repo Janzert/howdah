@@ -1,9 +1,19 @@
 <script lang="ts">
-  // The analysis section of the side panel: the engine, depth, eval and
-  // speed, the principal variation as one chip per turn (hover previews the
-  // position after it, click adds the PV up to it), and the engine's output.
+  // The analysis section of the side panel: the source shown and its
+  // engine (running or not), depth, eval and speed, the principal variation
+  // as one chip per turn (hover previews the position after it, click adds
+  // the PV up to it), and the engine's output.
   import { onMount } from 'svelte';
-  import { evalTitle, formatEval, formatRabbits, nodesPerSecond, pvMoves, shortEval, sweepText } from './analysis';
+  import {
+    enginesWithoutLines,
+    evalTitle,
+    formatEval,
+    formatRabbits,
+    nodesPerSecond,
+    pvMoves,
+    shortEval,
+    sweepText,
+  } from './analysis';
   import { api, errorMessage } from './api';
   import Icon from './Icon.svelte';
   import type { AnalysisLine } from './bindings/AnalysisLine';
@@ -29,15 +39,53 @@
     flipped: boolean;
     /** Match engines are thinking too, on the same CPU. */
     sharesCpu: boolean;
+    /** The installed engine Start runs for the shown source; null when its
+     * engine isn't installed. */
+    startEngine: EngineSpec | null;
+    /** Runs engine `id` (an engine id). */
     onEngine: (id: string) => void;
+    /** Shows a source's stored lines. */
+    onSource: (source: string) => void;
     /** Adds the PV up to turn `index` as a line. */
     onAdd: (line: AnalysisLine, index: number) => void;
     preview: (line: AnalysisLine, index: number) => Promise<PositionView>;
     /** Runs a command, showing its error if it fails. */
     run: (p: Promise<unknown>) => Promise<boolean>;
   }
-  let { view, analysis, line, stored, engines, theme, flipped, sharesCpu, onEngine, onAdd, preview, run }: Props =
-    $props();
+  let {
+    view,
+    analysis,
+    line,
+    stored,
+    engines,
+    theme,
+    flipped,
+    sharesCpu,
+    startEngine,
+    onEngine,
+    onSource,
+    onAdd,
+    preview,
+    run,
+  }: Props = $props();
+
+  const running = $derived(view.analysisEngine != null);
+  /** Installed engines the game has no lines from, after the sources. */
+  const spare = $derived(enginesWithoutLines(engines, view.analysisSources));
+  /** The picker's value: `s:` and a source, or `e:` and a running engine
+   * that has no lines here yet. */
+  const picked = $derived.by(() => {
+    const shown = view.shownSource;
+    if (shown != null && view.analysisSources.some((s) => s.source === shown)) return `s:${shown}`;
+    if (view.analysisEngine != null) return `e:${view.analysisEngine}`;
+    if (startEngine && spare.some((e) => e.id === startEngine.id)) return `e:${startEngine.id}`;
+    return '';
+  });
+
+  function pick(value: string) {
+    if (value.startsWith('s:')) onSource(value.slice(2));
+    else if (value.startsWith('e:')) onEngine(value.slice(2));
+  }
 
   /** Times in all to choose from for a run over the game, in minutes; 0,
    * the default, runs until stopped. */
@@ -73,7 +121,9 @@
     };
   });
 
-  const phase = $derived(analysis?.state ?? 'starting');
+  const phase = $derived(
+    running ? (analysis?.state ?? 'starting') : analysis?.state === 'failed' ? 'failed' : 'stopped',
+  );
   const nps = $derived(line ? nodesPerSecond(line) : null);
   const beforeSteps = $derived((view.turn?.steps.length ?? 0) > 0);
 
@@ -93,7 +143,19 @@
       case 'failed':
         return analysis?.detail ?? 'The engine failed.';
       case 'off':
-        return 'Off';
+      case 'stopped': {
+        const parts = [
+          !line
+            ? view.analysisSources.length
+              ? 'Not searched here'
+              : 'No stored analysis for this game'
+            : line.depth
+              ? `Stored, depth ${line.depth}`
+              : 'Stored',
+        ];
+        if (!startEngine && view.shownSource != null) parts.push('its engine isn’t installed');
+        return parts.join(' · ');
+      }
     }
   });
 
@@ -261,18 +323,49 @@
   <header>
     <select
       class="engine"
-      aria-label="Analysis engine"
-      value={view.analysisEngine ?? ''}
-      onchange={(e) => onEngine((e.target as HTMLSelectElement).value)}
+      aria-label="Analysis source"
+      title="Whose analysis to show: the engines with lines in this game, then the installed engines without any"
+      value={picked}
+      onchange={(e) => pick((e.target as HTMLSelectElement).value)}
     >
-      {#if !view.analysisEngine}<option value="" disabled>engine…</option>{/if}
-      {#each engines as e (e.id)}
-        <option value={e.id}>{e.name}</option>
-      {/each}
+      {#if picked === ''}<option value="" disabled>source…</option>{/if}
+      {#if view.analysisSources.length}
+        <optgroup label="In this game">
+          {#each view.analysisSources as s (s.source)}
+            <option value="s:{s.source}">{s.source} ({s.lines})</option>
+          {/each}
+        </optgroup>
+      {/if}
+      {#if spare.length}
+        <optgroup label="Engines">
+          {#each spare as e (e.id)}
+            <option value="e:{e.id}">{e.name}</option>
+          {/each}
+        </optgroup>
+      {/if}
     </select>
+    {#if running}
+      <button class="small" onclick={() => run(api.setAnalysis(null))} title="Stop the engine, keeping what it found"
+        >Stop</button
+      >
+    {:else if startEngine}
+      <button class="small" onclick={() => onEngine(startEngine.id)} title="Run {startEngine.name} again">Start</button>
+    {:else if engines.length}
+      <select
+        class="start-with"
+        aria-label="Start an engine"
+        value=""
+        onchange={(e) => onEngine((e.target as HTMLSelectElement).value)}
+      >
+        <option value="" disabled>Start…</option>
+        {#each engines as e (e.id)}
+          <option value={e.id}>{e.name}</option>
+        {/each}
+      </select>
+    {/if}
     {#if view.sweep}
-      <button class="small" onclick={() => run(api.stopSweep())} title="Stop analysing the game">Stop</button>
-    {:else}
+      <button class="small" onclick={() => run(api.stopSweep())} title="Stop analysing the game">Stop game</button>
+    {:else if running}
       <button
         class="small"
         title="Analyse game: a quick look at every position of the main line, then more search where the evals or marks are unsettled, in the time chosen"
@@ -339,6 +432,9 @@
   }
   .engine {
     flex: 1;
+    min-width: 6em;
+  }
+  .start-with {
     min-width: 0;
   }
   .small {

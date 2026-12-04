@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { analysisEngine, barEval, earlierEval, pvMoves } from './lib/analysis';
+  import { analysisEngine, barEval, earlierEval, engineForSource, pvMoves } from './lib/analysis';
   import AnalysisPanel from './lib/AnalysisPanel.svelte';
   import { api, errorMessage, isDocked, session } from './lib/api';
   import type { AnalysisLine } from './lib/bindings/AnalysisLine';
@@ -320,10 +320,19 @@
     const engine = analysisEngine(engines, settings.analysisEngine)?.id ?? null;
     api.setAnalysisSource(settings.analysisSource, engine).catch(() => {});
   });
-  // A running engine's source becomes the one shown by default.
+  // A running engine's source becomes the one shown by default, once as it
+  // starts (a source picked while it runs stops it, and stays picked).
+  let syncedRun = '';
   $effect(() => {
-    const source = view?.analysisEngine != null ? view.shownSource : null;
-    if (source != null && source !== settings.analysisSource) settings.analysisSource = source;
+    const engine = view?.analysisEngine;
+    const source = engine != null ? view!.shownSource : null;
+    if (source == null) {
+      syncedRun = '';
+      return;
+    }
+    if (`${engine}|${source}` === syncedRun) return;
+    syncedRun = `${engine}|${source}`;
+    if (source !== untrack(() => settings.analysisSource)) settings.analysisSource = source;
   });
 
   function flash(text: string) {
@@ -576,12 +585,22 @@
     view?.players != null && (view.players.gold.kind === 'engine' || view.players.silver.kind === 'engine'),
   );
 
+  /** An engine runs for analysis. */
   const analysing = $derived(view?.analysisEngine != null);
+  /** Analysis is open: its panel, the eval bar and the graph, with an
+   * engine running or not. */
+  const analysisOpen = $derived(view?.analysisOpen ?? false);
+  /** The installed engine Start runs for the shown source, if any. */
+  const startEngine = $derived(
+    view ? engineForSource(engines, view.analysisSources, view.shownSource, settings.analysisEngine) : null,
+  );
   /** What analysis found for the shown node: this search's line once it
-   * arrives, until then the one kept from an earlier visit. */
+   * arrives, until then the one kept from an earlier visit (or stored). */
   const shown = $derived.by((): { line: AnalysisLine | null; stored: boolean } => {
-    if (!view || !analysing) return { line: null, stored: false };
-    if (analysis?.node === view.cursor && analysis.line) return { line: analysis.line, stored: analysis.stored };
+    if (!view || !analysisOpen) return { line: null, stored: false };
+    if (analysing && analysis?.node === view.cursor && analysis.line) {
+      return { line: analysis.line, stored: analysis.stored };
+    }
     return { line: view.storedAnalysis, stored: view.storedAnalysis != null };
   });
   /** The PV's first turn, drawn on the board while no steps are taken. */
@@ -675,7 +694,7 @@
     }
     editing = null;
     lastSpec = null;
-    if (!analysing && analysisEngine(engines, settings.analysisEngine)) startAnalysis();
+    if (!analysisOpen) openAnalysis();
     return null;
   }
 
@@ -684,8 +703,6 @@
     if (view) model.snap(view.position.pieces);
   }
 
-  /** The analysis panel is showing: analysis is on, or it failed. */
-  const analysisShown = $derived(analysing || analysis?.state === 'failed');
   /** A turn or a setup is being entered: its buttons show by the board. */
   const turnActive = $derived(
     view != null &&
@@ -702,33 +719,41 @@
     if (view?.sweep) void run(api.focusSweep(id));
   }
 
-  /** Turns analysis off (or puts away the panel saying it failed), or on. */
+  /** Closes analysis (stopping its engine), or opens it. */
   function toggleAnalysis() {
-    if (analysing) run(api.setAnalysis(null));
-    if (analysisShown) {
+    if (analysisOpen) {
       analysis = null;
+      run(api.setAnalysisOpen(false));
       return;
     }
-    startAnalysis();
+    openAnalysis();
   }
 
-  /** Turns analysis on with the engine used last (or the first). */
-  function startAnalysis() {
+  /** Opens analysis on the shown source, running its engine when it's
+   * installed; with nothing stored and no engine there's nothing to open. */
+  function openAnalysis() {
     if (view && !view.analysisAllowed) {
       flash('No analysis during your arimaa.com game (after leaving one mid-game, load another game first)');
       return;
     }
-    const engine = analysisEngine(engines, settings.analysisEngine);
-    if (!engine) {
+    if (startEngine) {
+      useAnalysisEngine(startEngine.id);
+    } else if (view?.analysisSources.length) {
+      run(api.setAnalysisOpen(true));
+    } else {
       flash('Add an engine first (Engines, in the lobby)');
-      return;
     }
-    useAnalysisEngine(engine.id);
   }
 
   function useAnalysisEngine(id: string) {
     settings.analysisEngine = id;
     run(api.setAnalysis(id));
+  }
+
+  /** Shows `source`'s lines, stopping an engine that writes as another. */
+  function useAnalysisSource(source: string) {
+    if (analysing && view?.shownSource !== source) run(api.setAnalysis(null));
+    settings.analysisSource = source;
   }
 
   function addPv(line: AnalysisLine, index: number) {
@@ -938,8 +963,8 @@
           away={watch?.away[flipped ? 0 : 1] ?? false}
         />
       {/if}
-      <div class="board-wrap" class:with-bar={analysing}>
-        {#if analysing}
+      <div class="board-wrap" class:with-bar={analysisOpen}>
+        {#if analysisOpen}
           <div class="eval-box">
             <EvalBar
               evaluation={barEval(view?.result ?? null, shown.line?.eval ?? null)}
@@ -1004,7 +1029,7 @@
             />
           {/if}
         </div>
-        {#if analysisShown}
+        {#if analysisOpen}
           <EvalGraph tree={view.tree} cursor={view.cursor} onGoto={gotoFromGraph} />
         {/if}
       {/if}
@@ -1061,7 +1086,7 @@
         {#if (hasEngine || view.testGame) && view.players}
           <EnginePanel players={view.players} resetKey={matchKey} {engines} daemon={view.testGame != null} {flipped} />
         {/if}
-        {#if analysisShown}
+        {#if analysisOpen}
           <AnalysisPanel
             {view}
             {analysis}
@@ -1071,7 +1096,9 @@
             {theme}
             {flipped}
             sharesCpu={matchRunning}
+            {startEngine}
             onEngine={useAnalysisEngine}
+            onSource={useAnalysisSource}
             onAdd={addPv}
             preview={(line, i) => api.previewLine(line.node, pvMoves(line, i))}
             {run}
@@ -1106,13 +1133,13 @@
       <div class="tools" role="toolbar" aria-label="Game tools">
         <button
           onclick={toggleAnalysis}
-          aria-pressed={analysisShown}
-          disabled={!analysisShown && view != null && !view.analysisAllowed}
+          aria-pressed={analysisOpen}
+          disabled={!analysisOpen && view != null && !view.analysisAllowed}
           title={view && !view.analysisAllowed
             ? 'No analysis during your arimaa.com game (after leaving one mid-game, load another game first)'
-            : analysisShown
-              ? 'Turn analysis off (l)'
-              : 'Analyse the shown position with an engine (l)'}
+            : analysisOpen
+              ? 'Close analysis, stopping its engine (l)'
+              : 'Open analysis: the evals stored for this game, and an engine to find more (l)'}
         >
           Analysis
         </button>
@@ -1257,7 +1284,7 @@
     onRematch={watch || view.testGame ? undefined : rematch}
     onSwapSides={swappedSpec && !watch ? () => startGame(swappedSpec!) : undefined}
     note={watch?.chatOpen ? 'The chat stays open below the board.' : undefined}
-    onAnalyse={engines.length && !analysing ? startAnalysis : undefined}
+    onAnalyse={!analysisOpen && (engines.length || view.analysisSources.length) ? openAnalysis : undefined}
     follow={following && view.testGame ? { waiting: followWait, onNext: followNext } : undefined}
     onClose={() => {
       showGameEnd = false;

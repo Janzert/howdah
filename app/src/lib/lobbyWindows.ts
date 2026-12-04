@@ -33,7 +33,7 @@ function kind(v: SessionView, watch: WatchView | undefined): string {
     const engine = v.players.gold.kind === 'engine' || v.players.silver.kind === 'engine';
     return engine ? 'Against an engine' : 'Game';
   }
-  if (v.analysisEngine) return 'Analysis';
+  if (v.analysisOpen) return 'Analysis';
   if (v.moves.length > 0) return `${v.moves.length} moves`;
   return v.position.pieces.length > 0 ? 'Position' : 'Empty board';
 }

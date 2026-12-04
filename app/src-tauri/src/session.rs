@@ -44,11 +44,11 @@ use howdah_arimaa::notation;
 use crate::sweep;
 
 use crate::dto::{
-    AnalysisLine, AnimPiece, AnimStep, ApiError, CapturedView, ClockView, EVAL_BAR_SCALE, EngineOption,
-    EngineOutput, Eval, GameInfoView, LastMoveView, LastStepView, MoveMark, MoveNodeView, MoveReplay,
-    MoveView, Phase, PieceAt, PieceId, PieceView, PlayerKind, PlayerView, PlayersView, PositionView,
-    PriorAnalysis, PuzzleStatus, PuzzleView, PvTurn, SessionView, SideClockView, StartSetupView, StepTarget,
-    SweepPhase, SweepView, TakebackView, TestGameTag, TurnStepView, TurnView,
+    AnalysisLine, AnalysisSourceView, AnimPiece, AnimStep, ApiError, CapturedView, ClockView, EVAL_BAR_SCALE,
+    EngineOption, EngineOutput, Eval, GameInfoView, LastMoveView, LastStepView, MoveMark, MoveNodeView,
+    MoveReplay, MoveView, Phase, PieceAt, PieceId, PieceView, PlayerKind, PlayerView, PlayersView,
+    PositionView, PriorAnalysis, PuzzleStatus, PuzzleView, PvTurn, SessionView, SideClockView,
+    StartSetupView, StepTarget, SweepPhase, SweepView, TakebackView, TestGameTag, TurnStepView, TurnView,
 };
 use crate::library::StoredEval;
 
@@ -531,8 +531,11 @@ pub struct Session {
     /// Bumped whenever the game is replaced or the match changes, so
     /// background work for an old game can tell it's stale.
     generation: u64,
-    /// The engine analysing the shown position, while analysis is on.
+    /// The engine analysing the shown position, while one runs.
     analysis: Option<AnalysisEngine>,
+    /// Whether analysis is open on this board (the panel, the eval bar,
+    /// the graph), with an engine running or not; kept across games.
+    analysis_open: bool,
     /// The user left an online game they were playing (the match ended
     /// while the game went on at the server): analysis stays refused
     /// until another game is loaded, which resets the session.
@@ -644,6 +647,7 @@ impl Session {
             end_detail: None,
             generation: 0,
             analysis: None,
+            analysis_open: false,
             left_online: false,
             evals: HashMap::new(),
             preferred_source: None,
@@ -667,8 +671,8 @@ impl Session {
     /// Analysis stays on.
     fn replace(&mut self, tree: GameTree, tags: Vec<(String, String)>, at: NodeId, matchup: Option<Match>) {
         let generation = self.generation + 1;
-        let (analysis, continue_turns, output_seq) =
-            (self.analysis.take(), self.continue_turns, self.output_seq);
+        let (analysis, analysis_open, continue_turns, output_seq) =
+            (self.analysis.take(), self.analysis_open, self.continue_turns, self.output_seq);
         let engine_authors = std::mem::take(&mut self.engine_authors);
         let preferred = (self.preferred_source.take(), self.preferred_engine.take());
         // In a server's game, the server's results are the game's.
@@ -677,6 +681,7 @@ impl Session {
         *self = Session::with_tree(tree, tags, at);
         self.generation = generation;
         self.analysis = analysis;
+        self.analysis_open = analysis_open;
         self.continue_turns = continue_turns;
         self.output_seq = output_seq;
         self.engine_authors = engine_authors;
@@ -2052,8 +2057,8 @@ impl Session {
     /// The source whose lines are shown (the eval bar, the graph, the move
     /// list's evals and marks, the record's `%eval`, a run's priorities):
     /// the running engine's; else the one the user chose last, when the
-    /// game has lines from it; else the engine they analysed with last,
-    /// when it has; else the source with the most lines.
+    /// game has lines from it; else that of the engine they analysed with
+    /// last (once its author is known), which opening analysis runs.
     fn shown_source(&self) -> Option<Cow<'_, str>> {
         if let Some(a) = &self.analysis {
             return Some(self.source_of(&a.id));
@@ -2062,11 +2067,8 @@ impl Session {
         if let Some(s) = self.preferred_source.as_deref().filter(|s| has(s)) {
             return Some(Cow::Borrowed(s));
         }
-        if let Some(s) = self.preferred_engine.as_deref().map(|e| self.source_of(e)).filter(|s| has(s)) {
-            return Some(s);
-        }
-        let most = self.evals.iter().filter(|(_, l)| !l.is_empty());
-        most.max_by_key(|(s, l)| (l.len(), std::cmp::Reverse(*s))).map(|(s, _)| Cow::Borrowed(s.as_str()))
+        let engine = self.preferred_engine.as_deref()?;
+        self.engine_authors.get(engine).map(|a| Cow::Borrowed(a.as_str()))
     }
 
     /// The source `engine` (its id in the engine list) keeps its lines
@@ -2203,15 +2205,14 @@ impl Session {
         Ok(Vec::new())
     }
 
-    /// Turns analysis on with `engine`, or off with `None`. Turning it on
-    /// is refused while the user plays an online game ([`Session::plays_online`]).
+    /// Runs `engine` for analysis (opening analysis), or stops the one
+    /// running with `None`, leaving analysis open on what it found.
+    /// Running one is refused while the user plays an online game
+    /// ([`Session::plays_online`]).
     pub fn set_analysis(&mut self, engine: Option<AnalysisEngine>) -> Result<(), ApiError> {
-        if engine.is_some() && !self.analysis_allowed() {
-            return Err(ApiError::state(if self.left_online {
-                "analysis is off for a game you left while it was being played; load another game"
-            } else {
-                "analysis is off while you play a game on arimaa.com"
-            }));
+        if engine.is_some() {
+            self.check_analysis_allowed()?;
+            self.analysis_open = true;
         }
         // Choosing the same engine again keeps its options.
         let options = match (&self.analysis, &engine) {
@@ -2230,6 +2231,56 @@ impl Session {
         }
         self.analysis = engine.map(|e| AnalysisEngine { options, ..e });
         Ok(())
+    }
+
+    /// Opens analysis on this board, with no engine running, or closes
+    /// it, stopping the engine. Opening is refused while the user plays
+    /// an online game.
+    pub fn set_analysis_open(&mut self, open: bool) -> Result<(), ApiError> {
+        if open {
+            self.check_analysis_allowed()?;
+        } else {
+            self.set_analysis(None)?;
+        }
+        self.analysis_open = open;
+        Ok(())
+    }
+
+    fn check_analysis_allowed(&self) -> Result<(), ApiError> {
+        if self.analysis_allowed() {
+            return Ok(());
+        }
+        Err(ApiError::state(if self.left_online {
+            "analysis is off for a game you left while it was being played; load another game"
+        } else {
+            "analysis is off while you play a game on arimaa.com"
+        }))
+    }
+
+    /// The sources with lines in this game, most lines first, each with
+    /// the engines (ids in the engine list) known to write as it; none
+    /// while analysis isn't allowed.
+    fn analysis_sources(&self) -> Vec<AnalysisSourceView> {
+        if !self.analysis_allowed() {
+            return Vec::new();
+        }
+        let mut out: Vec<AnalysisSourceView> = self
+            .evals
+            .iter()
+            .filter(|(s, l)| !l.is_empty() && !s.starts_with(UNNAMED))
+            .map(|(source, lines)| {
+                let mut engines: Vec<String> = self
+                    .engine_authors
+                    .iter()
+                    .filter(|(_, a)| *a == source)
+                    .map(|(e, _)| e.clone())
+                    .collect();
+                engines.sort();
+                AnalysisSourceView { source: source.clone(), lines: lines.len() as u32, engines }
+            })
+            .collect();
+        out.sort_by(|a, b| b.lines.cmp(&a.lines).then_with(|| a.source.cmp(&b.source)));
+        out
     }
 
     /// Starts a run of analysis over the main line with `budget` in all,
@@ -3475,6 +3526,8 @@ impl Session {
             }),
             live_ply: self.matchup.as_ref().and_then(|m| self.line.iter().position(|&n| n == m.live)),
             analysis_engine: self.analysis.as_ref().map(|a| a.id.clone()),
+            analysis_open: self.analysis_open && self.analysis_allowed(),
+            analysis_sources: self.analysis_sources(),
             shown_source: self
                 .shown_source()
                 .filter(|s| self.analysis_allowed() && !s.starts_with(UNNAMED))
@@ -5628,6 +5681,7 @@ mod tests {
         assert!(s.plays_online());
         assert!(s.take_eval_lookups().is_empty(), "positions aren't looked up while playing");
         let at = *s.tree.main_line().last().unwrap();
+        s.set_preferred_source(Some("e".into()), None);
         assert!(!s.merge_stored_eval("e", at, &stored));
         assert!(s.shown_eval(at).is_none());
         // Once the game is over, they're looked up after all.
@@ -6166,6 +6220,47 @@ mod tests {
     }
 
     #[test]
+    fn analysis_stays_open_without_an_engine() {
+        let mut s = Session::new();
+        s.load(SAMPLE).unwrap();
+        let line = |s: &Session| AnalysisLine {
+            node: s.cursor_node(),
+            depth: Some("7".into()),
+            eval: None,
+            pv: Vec::new(),
+            nodes: None,
+            time_ms: None,
+            runner_up_lead: None,
+        };
+        assert!(!s.view().analysis_open);
+        s.set_analysis_open(true).unwrap();
+        let v = s.view();
+        assert!(v.analysis_open && v.analysis_engine.is_none(), "open with nothing running");
+        analysing(&mut s);
+        s.set_engine_author("e", "E 1".into());
+        s.store_analysis(s.generation(), "e", &line(&s));
+        // Stop keeps it open, on what was found.
+        s.set_analysis(None).unwrap();
+        let v = s.view();
+        assert!(v.analysis_open && v.analysis_engine.is_none());
+        assert_eq!(v.stored_analysis.and_then(|l| l.depth).as_deref(), Some("7"));
+        let sources = &v.analysis_sources;
+        assert_eq!(sources.len(), 1);
+        assert_eq!(
+            (sources[0].source.as_str(), sources[0].lines, sources[0].engines.clone()),
+            ("E 1", 1, vec!["e".to_string()])
+        );
+        // Kept across games.
+        s.load(SAMPLE).unwrap();
+        assert!(s.view().analysis_open);
+        // Closing stops the engine.
+        analysing(&mut s);
+        s.set_analysis_open(false).unwrap();
+        let v = s.view();
+        assert!(!v.analysis_open && v.analysis_engine.is_none());
+    }
+
+    #[test]
     fn the_shown_source_falls_back_from_the_chosen_one_to_the_last_engine() {
         let mut s = Session::new();
         s.load(SAMPLE).unwrap();
@@ -6197,17 +6292,16 @@ mod tests {
         s.store_analysis(g, "f", &at(&s, "6"));
         assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
         // A chosen source without lines here falls back to the engine used
-        // last, then to the source with the most lines.
+        // last, with lines or not (opening analysis runs it); one that has
+        // never started names no source.
         s.set_preferred_source(Some("Gone 3".into()), Some("e".into()));
         assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
         s.set_preferred_source(Some("Gone 3".into()), Some("g".into()));
-        assert_eq!(s.view().shown_source.as_deref(), Some("F 2"));
-        // Kept across games, falling back while the new one has no lines.
-        s.set_preferred_source(Some("E 1".into()), None);
-        s.load(SAMPLE).unwrap();
         assert_eq!(s.view().shown_source, None);
-        s.store_analysis(s.generation(), "f", &at(&s, "6"));
-        assert_eq!(s.view().shown_source.as_deref(), Some("F 2"));
+        // Kept across games.
+        s.set_preferred_source(Some("E 1".into()), Some("f".into()));
+        s.load(SAMPLE).unwrap();
+        assert_eq!(s.view().shown_source.as_deref(), Some("F 2"), "no lines yet");
         s.store_analysis(s.generation(), "e", &at(&s, "2"));
         assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
     }
@@ -6227,6 +6321,8 @@ mod tests {
             runner_up_lead: None,
         };
         let g = s.generation();
+        s.set_engine_author("e", "E".into());
+        s.set_preferred_source(None, Some("e".into()));
         s.store_analysis(g, "e", &line("8"));
         s.store_analysis(g, "e", &line("12"));
         s.store_analysis(g, "e", &line("9+"));

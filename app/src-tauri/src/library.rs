@@ -961,7 +961,8 @@ mod tests {
         ]);
         assert!(save_session(&library, &session, &Mutex::new(None)));
         let mut s = session.lock().unwrap();
-        assert!(s.view().shown_source.is_some(), "one of them shows");
+        assert!(s.view().shown_source.is_none(), "neither is chosen");
+        assert_eq!(s.view().analysis_sources.len(), 2, "both can be");
         s.set_preferred_source(Some("bot_Sharp 2026".into()), None);
         assert_eq!(s.view().shown_source.as_deref(), Some("bot_Sharp 2026"));
         let shown = s.view().stored_analysis;

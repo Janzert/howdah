@@ -47,10 +47,10 @@ describe('gameTitle', () => {
 
 describe('boardTitle', () => {
   it('names the players, else what the board holds', () => {
-    const plain = { ...match('human', 'engine', 2), players: null, moves: [], analysisEngine: null } as SessionView;
+    const plain = { ...match('human', 'engine', 2), players: null, moves: [], analysisOpen: false } as SessionView;
     expect(boardTitle(match('human', 'engine', 2))).toBe('Al - Bob');
     expect(boardTitle(plain)).toBe('New board');
-    expect(boardTitle({ ...plain, analysisEngine: 'sharp' } as SessionView)).toBe('Analysis board');
+    expect(boardTitle({ ...plain, analysisOpen: true } as SessionView)).toBe('Analysis board');
     expect(boardTitle({ ...plain, moves: [{}] } as unknown as SessionView)).toBe('Game record');
   });
 });

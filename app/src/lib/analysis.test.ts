@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   analysisEngine,
+  engineForSource,
+  enginesWithoutLines,
   barEval,
   earlierEval,
   evalGraph,
@@ -87,6 +89,19 @@ describe('analysis display', () => {
     expect(analysisEngine([e('a'), e('b')], 'b')?.id).toBe('b');
     expect(analysisEngine([e('a'), e('b')], 'gone')?.id).toBe('a');
     expect(analysisEngine([], 'a')).toBeNull();
+  });
+
+  it("runs the shown source's engine, if it's installed", () => {
+    const e = (id: string): EngineSpec => ({ id, name: id, program: id, args: [], workingDir: null, options: [] });
+    const sources = [
+      { source: 'A 1', lines: 5, engines: ['a', 'a2'] },
+      { source: 'Gone 1', lines: 3, engines: ['gone'] },
+    ];
+    expect(engineForSource([e('a'), e('a2'), e('b')], sources, 'A 1', 'a2')?.id).toBe('a2');
+    expect(engineForSource([e('a'), e('a2'), e('b')], sources, 'A 1', 'b')?.id).toBe('a');
+    expect(engineForSource([e('a'), e('b')], sources, 'Gone 1', 'b')).toBeNull();
+    expect(engineForSource([e('a'), e('b')], sources, null, 'b')?.id).toBe('b');
+    expect(enginesWithoutLines([e('a'), e('b')], sources).map((x) => x.id)).toEqual(['b']);
   });
 });
 

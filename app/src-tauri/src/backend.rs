@@ -606,7 +606,14 @@ impl Backend {
         })
     }
 
-    /// Starts a run of analysis over the main line.
+    /// Opens analysis without starting an engine, or closes it.
+    pub fn set_analysis_open(&self, id: SessionId, open: bool) -> Result<(), ApiError> {
+        self.mutate(id, |s| {
+            s.set_analysis_open(open)?;
+            Ok(Vec::new())
+        })
+    }
+
     /// Starts a run of analysis over the main line, `budget` seconds in
     /// all, or until stopped (`None`).
     pub fn start_sweep(&self, id: SessionId, budget: Option<u32>) -> Result<(), ApiError> {
@@ -1735,6 +1742,7 @@ impl Backend {
             "set_analysis" => {
                 ok(self.set_analysis(sid()?, arg::<Option<String>>(args, "engineId")?.as_deref())?)
             }
+            "set_analysis_open" => ok(self.set_analysis_open(sid()?, arg(args, "open")?)?),
             "start_sweep" => ok(self.start_sweep(sid()?, arg::<Option<u32>>(args, "budget")?)?),
             "focus_sweep" => ok(self.focus_sweep(sid()?, arg(args, "node")?)?),
             "stop_sweep" => ok(self.stop_sweep(sid()?)?),
