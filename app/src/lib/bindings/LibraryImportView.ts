@@ -35,7 +35,7 @@ movesAdded: number, annotationsAdded: number,
  */
 annotationConflicts: number, evalsAdded: number, 
 /**
- * Evals replaced by deeper ones.
+ * Evals replaced by ones from more search.
  */
 evalsReplaced: number, 
 /**

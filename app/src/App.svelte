@@ -3,6 +3,7 @@
   import { analysisEngine, barEval, budgetSeconds, earlierEval, engineForSource, pvMoves } from './lib/analysis';
   import AnalysisPanel from './lib/AnalysisPanel.svelte';
   import { api, errorMessage, isDocked, session } from './lib/api';
+  import { ANALYSIS_FILTERS, analysisFileName, chooseSavePath, download, nativeFiles } from './lib/files';
   import type { AnalysisLine } from './lib/bindings/AnalysisLine';
   import type { AnalysisMode } from './lib/bindings/AnalysisMode';
   import type { AnalysisView } from './lib/bindings/AnalysisView';
@@ -872,6 +873,28 @@
     }
   }
 
+  /** The shown source has lines in this game, so they can be exported. */
+  const canExportAnalysis = $derived(
+    analysisOpen && view?.shownSource != null && view.analysisSources.some((s) => s.source === view!.shownSource),
+  );
+
+  /** Saves the shown source's analysis of the game as an analysis file. */
+  async function exportAnalysis() {
+    const source = view?.shownSource;
+    if (!source) return;
+    const name = analysisFileName(source);
+    if (!nativeFiles) {
+      try {
+        download(name, await api.exportAnalysis(null));
+      } catch (e) {
+        flash(errorMessage(e));
+      }
+      return;
+    }
+    const path = await chooseSavePath(name, ANALYSIS_FILTERS);
+    if (path && (await run(api.exportAnalysis(path)))) flash(`Saved ${source}'s analysis`);
+  }
+
   async function openRecord() {
     record = await api.exportGame();
   }
@@ -1213,6 +1236,14 @@
               {/if}
               {#if view?.canPass || (view?.canUndo && !view.turn)}<hr />{/if}
               <button role="menuitem" onclick={openRecord}>Record…</button>
+              {#if canExportAnalysis}
+                <button
+                  role="menuitem"
+                  onclick={exportAnalysis}
+                  title="Save the shown source's analysis of this game, with the game, as a file another Howdah can import (Games, Import)"
+                  >Export analysis…</button
+                >
+              {/if}
               <button
                 role="menuitem"
                 onclick={editPosition}

@@ -10,7 +10,7 @@ import {
   sourceName,
   toFilter,
 } from './library';
-import { exportName } from './files';
+import { analysisFileName, exportName } from './files';
 
 describe('library', () => {
   it('words results, old draws included', () => {
@@ -92,7 +92,7 @@ describe('library', () => {
     );
     expect(importWords({ ...none, gamesKept: 1, annotationConflicts: 1, evalsReplaced: 2 })).toBe(
       "games.txt: 1 game already here, 1 comment you'd both changed kept beside yours, under the file's name, " +
-        '2 evals replaced by deeper ones.',
+        '2 evals replaced by ones from more search.',
     );
   });
 
@@ -101,5 +101,8 @@ describe('library', () => {
       'games-99of9-vs-fritzlein-2026-11-19.db',
     );
     expect(exportName('', new Date('2026-11-19T12:00:00Z'))).toBe('games-export-2026-11-19.db');
+    expect(analysisFileName('Clew 1.0 r009', new Date('2026-12-04T12:00:00Z'))).toBe(
+      'analysis-clew-1-0-r009-2026-12-04.json',
+    );
   });
 });

@@ -239,6 +239,9 @@ function makeApi(sid: () => SessionId | null) {
     /** Runs an engine for analysis (opening it), or stops the one running,
      * leaving analysis open. Updates arrive as `analysis://update` events. */
     setAnalysis: (engineId: string | null) => invoke<void>('set_analysis', { session: sid(), engineId }),
+    /** The shown source's analysis of the game as an analysis file
+     * (`docs/ANALYSIS.md`), saved to `path`, or its text without one. */
+    exportAnalysis: (path: string | null) => invoke<string>('export_analysis', { session: sid(), path }),
     /** Sets what a running engine searches (switching one that runs) and
      * a run over the game's time in seconds (null: until stopped), which
      * applies from the next run. */

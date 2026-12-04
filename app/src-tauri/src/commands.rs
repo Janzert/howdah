@@ -259,6 +259,15 @@ pub fn set_continue_turns(state: State<Backend>, session: SessionId, on: bool) -
 }
 
 #[tauri::command]
+pub fn export_analysis(
+    state: State<Backend>,
+    session: SessionId,
+    path: Option<String>,
+) -> Result<String, ApiError> {
+    state.export_analysis(session, path.as_deref())
+}
+
+#[tauri::command]
 pub fn set_analysis_mode(
     state: State<Backend>,
     session: SessionId,

@@ -845,9 +845,13 @@ the Game database panel's Import…, Export… and Sources….
     yet, as other authors' evals aren't). Source kinds (times, chat,
     move list) are never replaced, and times only go with an identical
     main line;
-  - evals: added where missing, replacing this database's when deeper
-    (the number `depth` starts with), or as deep and newer; other kinds
-    of position data when newer.
+  - evals: added where missing, replacing this database's when from
+    more search, as the app keeps lines, by what compares across
+    machines: more `nodes` when both give them, else a deeper search
+    (the number `depth` starts with), else a longer one when both give
+    `timeMs` (comparable only on one machine), or as much and newer
+    (since 2026-12-04; depth alone before); other kinds of position
+    data when newer.
 - **Record files** (`Database::import_records`, which the user asked
   for with the file dialogs): the records are saved into a scratch
   database and merged as above, so a record of a game already here
@@ -862,6 +866,12 @@ the Game database panel's Import…, Export… and Sources….
   the engine alone (not its version or net), so a newer version's is
   still the same analysis to ask about. With `Ask` the groups
   are only looked at first, and imported only if none has earlier lines.
+- **Analysis files** (`Database::import_analysis`, from the import's
+  file dialog; the format is in `docs/ANALYSIS.md`): the game is saved
+  into a scratch database with the file's lines as `eval` position
+  data, and merged as above. The scratch database's uuid comes from the
+  source's author (`analysis_uuid`), so each source's files are one
+  origin ("<author> analysis" in Sources…), which removes them again.
   The archive's base and deltas are each a database with a uuid of its
   own, but one source: `merge_archive` keeps each pack's own data under
   one origin with a fixed uuid (`archive_uuid`, named `base`), and

@@ -4,6 +4,7 @@
 //! and events. Game logic lives in the core crates; this crate only adapts
 //! it for the UI.
 
+pub mod analysis_file;
 pub mod backend;
 pub mod base;
 mod chat_archive;
@@ -148,6 +149,7 @@ pub fn run() {
             commands::commit_turn,
             commands::set_continue_turns,
             commands::set_analysis_source,
+            commands::export_analysis,
             commands::set_analysis_mode,
             commands::set_analysis_open,
             commands::take_back,

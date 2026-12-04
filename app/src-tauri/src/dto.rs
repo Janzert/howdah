@@ -2275,7 +2275,7 @@ pub struct LibraryImportView {
     pub annotation_conflicts: i64,
     #[ts(type = "number")]
     pub evals_added: i64,
-    /// Evals replaced by deeper ones.
+    /// Evals replaced by ones from more search.
     #[ts(type = "number")]
     pub evals_replaced: i64,
     /// Nothing was imported: games here have earlier lines from the

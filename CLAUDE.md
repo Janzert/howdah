@@ -631,8 +631,8 @@ plans the engine test and tournament runner.
       searched again (`sweep::priorities`, up to `UNEVALUATED_QUICKS`).
       `sweep_entries` is the main line as the run sees it, and
       `MoveMark.provisional` says whether more search may change a mark.
-      A node keeps the line from the most search (`more_search`: time,
-      then depth). `judge_move` marks moves
+      A node keeps the line from the most search (`more_search`: nodes,
+      then depth, then time, as `howdah-db`'s merge does). `judge_move` marks moves
       from the evals around them; `annotate_game` adds the marks to the game.
       No analysis while the user plays an online game
       (`Session::plays_online`): `set_analysis` refuses an engine,
@@ -863,7 +863,9 @@ plans the engine test and tournament runner.
     npm package on the crate's minor, which `tauri dev` checks), from
     `lib/files.ts`, which in the
     browser preview has none (`nativeFiles`), so the panel asks for a
-    path.
+    path. The import also takes analysis files (`analysis_file.rs`,
+    `Database::import_analysis`; a board's ⋯ menu exports one with
+    `export_analysis`, a download in the preview).
     Evals by position: the saver also writes the session's new lines
     (`Session::take_unsaved_evals`, from `store_analysis`) as
     `position_data` of kind `eval` (`StoredEval`: compact JSON with its

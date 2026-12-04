@@ -606,6 +606,19 @@ impl Backend {
         })
     }
 
+    /// The shown source's analysis of the game as an analysis file, written
+    /// to `path`, or returned as its text without one.
+    pub fn export_analysis(&self, id: SessionId, path: Option<&str>) -> Result<String, ApiError> {
+        let text = self.read(id, |s| s.export_analysis())??.to_json();
+        match path {
+            Some(p) => {
+                std::fs::write(p, &text).map_err(|e| ApiError::state(format!("{p}: {e}")))?;
+                Ok(String::new())
+            }
+            None => Ok(text),
+        }
+    }
+
     /// Sets what a running engine searches (switching one that runs) and
     /// a run over the game's budget in seconds (`None`: until stopped).
     pub fn set_analysis_mode(
@@ -1755,6 +1768,9 @@ impl Backend {
             }
             "set_analysis" => {
                 ok(self.set_analysis(sid()?, arg::<Option<String>>(args, "engineId")?.as_deref())?)
+            }
+            "export_analysis" => {
+                ok(self.export_analysis(sid()?, arg::<Option<String>>(args, "path")?.as_deref())?)
             }
             "set_analysis_mode" => {
                 ok(self.set_analysis_mode(sid()?, arg(args, "mode")?, arg::<Option<u32>>(args, "budget")?)?)

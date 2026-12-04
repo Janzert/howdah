@@ -22,6 +22,7 @@ use howdah_db::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::analysis_file::{AnalysisFile, looks_like_json};
 use crate::dto::{
     AnalysisLine, ApiError, EarlierLinesView, Eval, ExplorerMoveView, ExplorerView, LibraryEngineView,
     LibraryExportSpec, LibraryExportView, LibraryFilter, LibraryGameView, LibraryImportView, LibraryPageView,
@@ -228,6 +229,17 @@ impl Library {
                 None,
                 self.try_with(|db| {
                     let report = db.import_file_with(path, &name, earlier)?;
+                    joined(db, report)
+                })?,
+            )
+        } else if looks_like_json(&head[..read]) {
+            let (record, author, data) = read_analysis_file(path, &name)?;
+            (
+                "analysis",
+                Some(1),
+                self.try_with(|db| {
+                    let report =
+                        db.import_analysis(&record, &author, &format!("{author} analysis"), EVAL, &data)?;
                     joined(db, report)
                 })?,
             )
@@ -628,6 +640,40 @@ fn to_filter(f: &LibraryFilter) -> Result<Filter, ApiError> {
 /// The largest record file imported (a text file of games).
 const MAX_RECORD_FILE: u64 = 256 << 20;
 
+/// An analysis file's game, its source's author, and its lines as
+/// position data on the game's main line (a line past its end is
+/// refused).
+fn read_analysis_file(path: &Path, name: &str) -> Result<(GameRecord, String, Vec<PositionDatum>), ApiError> {
+    let size = std::fs::metadata(path).map_err(|e| ApiError::state(format!("{name}: {e}")))?.len();
+    if size > MAX_RECORD_FILE {
+        return Err(ApiError::state(format!("{name} is too large for an analysis file")));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| ApiError::state(format!("{name}: {e}")))?;
+    let file = AnalysisFile::parse(&text).map_err(|e| ApiError::illegal(format!("{name}: {e}")))?;
+    let record =
+        GameRecord::parse(&file.game).map_err(|e| ApiError::illegal(format!("{name}: its game: {e}")))?;
+    let main = record.tree.main_line();
+    let mut data = Vec::new();
+    for line in &file.lines {
+        let Some(&node) = main.get(line.ply) else {
+            return Err(ApiError::illegal(format!(
+                "{name}: a line at ply {}, past the game's end ({})",
+                line.ply,
+                main.len() - 1
+            )));
+        };
+        data.push(PositionDatum {
+            hash: record.tree[node].position().hash(),
+            author: file.source.author.clone(),
+            payload: line.to_stored().encode(),
+        });
+    }
+    if data.is_empty() {
+        return Err(ApiError::illegal(format!("{name} holds no lines")));
+    }
+    Ok((record, file.source.author, data))
+}
+
 fn open_at(path: &Path) -> howdah_db::Result<Database> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -926,6 +972,75 @@ mod tests {
         assert_eq!(engine_author(Some("OpFor"), Some("2026.10.6"), "OpFor (mine)"), "OpFor 2026.10.6");
         assert_eq!(engine_author(Some("bot_Sharp 2026"), Some("2026"), "Sharp"), "bot_Sharp 2026");
         assert_eq!(engine_author(None, None, "My engine"), "My engine");
+    }
+
+    #[test]
+    fn an_analysis_file_carries_a_sources_lines_to_another_database() {
+        let record = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Da2 Hb2 Cc2 Ed2 Me2 Hf2 Cg2 Dh2\n\
+                      1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 da7 hb7 cc7 ed7 me7 hf7 cg7 dh7\n2g Ed2n\n";
+        let session_on = |library: &Library| {
+            let session = Mutex::new(Session::new());
+            session.lock().unwrap().load_record(GameRecord::parse(record).unwrap());
+            assert!(save_session(library, &session, &Mutex::new(None)));
+            session
+        };
+        let line = |cr, nodes| StoredEval {
+            v: 1,
+            depth: Some("10".into()),
+            eval: Some(StoredScore::CentiRabbits { cr, chance: Some(600) }),
+            nodes: Some(nodes),
+            pv: vec!["ed7s".into(), "Ed3n".into()],
+            time_ms: Some(1000),
+            runner_up_lead: None,
+        };
+        let author = "Clew 1.0 r009";
+        let hashes = {
+            let tree = GameRecord::parse(record).unwrap().tree;
+            tree.main_line().iter().map(|&n| tree[n].position().hash()).collect::<Vec<_>>()
+        };
+        let a = Library::in_memory();
+        a.put_evals(&[
+            PositionDatum { hash: hashes[2], author: author.into(), payload: line(30, 5000).encode() },
+            PositionDatum { hash: hashes[3], author: author.into(), payload: line(40, 5000).encode() },
+        ]);
+        let session = session_on(&a);
+        let file = {
+            let mut s = session.lock().unwrap();
+            s.set_preferred_source(Some(author.into()), None);
+            s.export_analysis().unwrap()
+        };
+        assert_eq!(file.source.author, author);
+        assert_eq!(file.lines.iter().map(|l| l.ply).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(file.lines[1].pv, ["ed7s", "Ed3n"]);
+        assert!(file.game.contains("2g Ed2n"));
+
+        let dir = std::env::temp_dir().join(format!("howdah-analysis-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("game.json");
+        std::fs::write(&path, file.to_json()).unwrap();
+        let b = Library::in_memory();
+        let (view, _) = b.import(&path, EarlierLines::Keep).unwrap();
+        assert_eq!((view.kind.as_str(), view.games_added, view.evals_added), ("analysis", 1, 2));
+        let session = session_on(&b);
+        {
+            let mut s = session.lock().unwrap();
+            s.set_preferred_source(Some(author.into()), None);
+            let shown = s.view().stored_analysis.unwrap();
+            assert_eq!(shown.eval, Some(crate::dto::Eval::CentiRabbits { value: 40, chance: Some(600) }));
+            assert_eq!(shown.pv.len(), 2);
+        }
+        // A line replaces one only when it's from more search: more nodes.
+        let mut again = file.clone();
+        again.lines[0] = crate::analysis_file::FileLine::from_stored(2, line(-5, 500));
+        again.lines[1] = crate::analysis_file::FileLine::from_stored(3, line(-9, 9000));
+        std::fs::write(&path, again.to_json()).unwrap();
+        let (view, _) = b.import(&path, EarlierLines::Keep).unwrap();
+        assert_eq!((view.games_added, view.games_kept, view.evals_replaced), (0, 1, 1));
+        // A line past the game's end is refused.
+        again.lines[0].ply = 9;
+        std::fs::write(&path, again.to_json()).unwrap();
+        assert!(b.import(&path, EarlierLines::Keep).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

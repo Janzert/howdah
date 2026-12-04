@@ -43,6 +43,7 @@ use howdah_arimaa::notation;
 
 use crate::sweep;
 
+use crate::analysis_file::{AnalysisFile, FileLine};
 use crate::dto::{
     AnalysisLine, AnalysisMode, AnalysisSourceView, AnimPiece, AnimStep, ApiError, CapturedView, ClockView,
     EVAL_BAR_SCALE, EngineOption, EngineOutput, Eval, GameInfoView, LastMoveView, LastStepView, MoveMark,
@@ -411,15 +412,24 @@ fn same_turn(a: &str, b: &str) -> bool {
     steps(a) == steps(b)
 }
 
-/// Whether `a` came from more search than `b`: a longer time when both
-/// give one (an MCTS engine's depth is an average that can fall, and an
-/// alpha-beta engine's revisit may reach the same depth with a new eval),
-/// otherwise a greater depth.
+/// Whether `a` came from more search than `b`, by what compares across
+/// machines (both are one source's: the same engine and version): more
+/// nodes when both give them (an MCTS engine's depth is an average that
+/// can fall, and an alpha-beta engine's revisit may reach the same depth
+/// with a new eval), else a greater depth, else a longer time when both
+/// give one (comparable only on one machine). `howdah-db`'s merge keeps
+/// lines by the same rule (`better`).
 pub fn more_search(a: &AnalysisLine, b: &AnalysisLine) -> bool {
-    match (a.time_ms, b.time_ms) {
-        (Some(x), Some(y)) if x != y => x > y,
-        _ => depth_key(a.depth.as_deref()) > depth_key(b.depth.as_deref()),
+    if let (Some(x), Some(y)) = (a.nodes, b.nodes)
+        && x != y
+    {
+        return x > y;
     }
+    let (da, db) = (depth_key(a.depth.as_deref()), depth_key(b.depth.as_deref()));
+    if da != db {
+        return da > db;
+    }
+    matches!((a.time_ms, b.time_ms), (Some(x), Some(y)) if x > y)
 }
 
 /// Orders analysis depths as engines write them (`12`, `12+`, `12.4+`):
@@ -2304,6 +2314,30 @@ impl Session {
         } else {
             "analysis is off while you play a game on arimaa.com"
         }))
+    }
+
+    /// The shown source's lines on the main line with the game, for an
+    /// analysis file. Refused while analysis isn't allowed, and with
+    /// nothing to export.
+    pub fn export_analysis(&self) -> Result<AnalysisFile, ApiError> {
+        self.check_analysis_allowed()?;
+        let source = self
+            .shown_source()
+            .filter(|s| !s.starts_with(UNNAMED))
+            .ok_or_else(|| ApiError::state("no analysis to export: pick a source first"))?
+            .into_owned();
+        let evals = self.evals.get(&source);
+        let lines: Vec<FileLine> = self
+            .tree
+            .main_line()
+            .iter()
+            .enumerate()
+            .filter_map(|(ply, n)| Some(FileLine::from_stored(ply, StoredEval::from_line(evals?.get(n)?))))
+            .collect();
+        if lines.is_empty() {
+            return Err(ApiError::state(format!("{source} has no lines on this game's main line")));
+        }
+        Ok(AnalysisFile::new(source, self.export_record(false, false, false), lines))
     }
 
     /// The sources with lines in this game, most lines first, each with
@@ -5984,24 +6018,34 @@ mod tests {
     fn the_line_from_more_search_is_kept() {
         let mut s = sample_to_sweep();
         let node = s.tree.main_line()[2];
-        let line = |depth: &str, ms| AnalysisLine {
+        let line = |depth: &str, nodes, ms| AnalysisLine {
             node,
             depth: Some(depth.into()),
             eval: Some(Eval::CentiRabbits { value: 0, chance: None }),
             pv: vec![],
-            nodes: None,
+            nodes,
             time_ms: ms,
             runner_up_lead: None,
         };
-        s.store_analysis(s.generation(), "e", &line("12", Some(4000)));
-        s.store_analysis(s.generation(), "e", &line("14", Some(1000)));
-        assert_eq!(s.stored_analysis(s.generation(), "e", node).unwrap().time_ms, Some(4000), "less time");
+        let kept = |s: &Session| {
+            let l = s.stored_analysis(s.generation(), "e", node).unwrap();
+            (l.depth.clone().unwrap(), l.nodes, l.time_ms)
+        };
+        s.store_analysis(s.generation(), "e", &line("12", Some(5000), Some(4000)));
+        // Fewer nodes, though deeper and longer (a slower machine's): kept out.
+        s.store_analysis(s.generation(), "e", &line("14", Some(1000), Some(9000)));
+        assert_eq!(kept(&s), ("12".into(), Some(5000), Some(4000)));
         // An MCTS engine's average depth can fall as its search goes on.
-        s.store_analysis(s.generation(), "e", &line("9.5", Some(8000)));
-        assert_eq!(s.stored_analysis(s.generation(), "e", node).unwrap().depth.as_deref(), Some("9.5"));
-        // Without times, depth decides.
-        s.store_analysis(s.generation(), "e", &line("20", None));
-        assert_eq!(s.stored_analysis(s.generation(), "e", node).unwrap().depth.as_deref(), Some("20"));
+        s.store_analysis(s.generation(), "e", &line("9.5", Some(8000), Some(2000)));
+        assert_eq!(kept(&s).0, "9.5");
+        // Without nodes on both, depth decides, then time.
+        s.store_analysis(s.generation(), "e", &line("20", None, None));
+        assert_eq!(kept(&s).0, "20");
+        s.store_analysis(s.generation(), "e", &line("20", None, Some(100)));
+        s.store_analysis(s.generation(), "e", &line("20", None, Some(300)));
+        assert_eq!(kept(&s), ("20".into(), None, Some(300)));
+        s.store_analysis(s.generation(), "e", &line("20", None, Some(200)));
+        assert_eq!(kept(&s).2, Some(300));
     }
 
     #[test]

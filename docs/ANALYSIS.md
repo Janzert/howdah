@@ -5,8 +5,9 @@ design was reviewed with Brian, and availability, setups and partial
 turns were settled (see "Decided"). Where the build differs from the
 sections below, "As built" says how. A rework (sources, viewing
 without an engine, game and position modes, analysis files) is
-drafted in "Rework"; its first three steps (sources; open apart from
-running; modes) are built (2026-12-03), the rest isn't.
+drafted in "Rework"; its first four steps (sources; open apart from
+running; modes; analysis files) are built (2026-12-03/04), the rest
+isn't.
 
 Analysis mode runs an engine on the position the board shows, without
 playing. It restarts as you move around the game, and its best line can
@@ -978,6 +979,33 @@ Proposed: **an analysis file**, JSON, one game and one source:
   required `value`. Either the producer writes the engine's score too
   (Clew sends both), or `Eval` gets a chance-only case. The first is
   simpler.
+
+**As built** (step 4, 2026-12-04):
+
+- `analysis_file.rs` reads and writes the file. `source` holds only
+  `author` (other keys, such as a `name` and `version`, are ignored),
+  and `run` is kept as written but neither read nor written by Howdah
+  yet: a run's details aren't kept once it ends. A line's fields other
+  than `ply` may be missing; `pv` is the turns in notation, checked when
+  shown as the database's are.
+- `ply` counts positions along the record's main line from its start
+  (0: the first, before `1g` in a whole game). A line past the main
+  line's end refuses the file.
+- **Export**: the board's ⋯ menu has Export analysis… while analysis is
+  open and the shown source has lines in the game
+  (`Session::export_analysis`, `export_analysis`). The record is the
+  whole game, variations and comments included, without evals. The
+  app saves it through the Save dialog; the browser preview downloads it.
+- **Import**: the game database's Import… takes `.json` files beside
+  databases and records (`Library::import` tells them by a leading `{`).
+  `Database::import_analysis` merges the game as a record import does
+  and the lines under one origin per source. A line replaces a stored
+  one only when it's from more search. Both the merge (`better`) and the
+  app (`more_search`) now compare `nodes` first, then depth, then
+  `timeMs` (decided with Brian, 2026-12-04): a source is one engine
+  version, so its node counts compare across machines, where times
+  don't. Runs over the game still count a position's search by its
+  time, as that only decides what to search next.
 
 ### Several engines (later)
 

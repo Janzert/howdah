@@ -368,6 +368,45 @@ impl Database {
         result
     }
 
+    /// Imports one game's analysis by one source (an analysis file): the
+    /// game, merged in as [`Database::import_records`] does, and `data`,
+    /// the source's position data of `kind` on its positions, which
+    /// replaces what's here only when it's better ([`better`]). Both come
+    /// from one origin per source (`author`), named `name`, the same in
+    /// every database, so Sources… can remove them and a later file from
+    /// the same source joins it.
+    pub fn import_analysis(
+        &mut self,
+        record: &howdah_arimaa::GameRecord,
+        author: &str,
+        name: &str,
+        kind: &str,
+        data: &[crate::PositionDatum],
+    ) -> Result<MergeReport> {
+        let copy = self.scratch_path();
+        let result = (|| {
+            {
+                let mut tmp = Database::open(&copy)?;
+                let tx = tmp.writable()?.transaction()?;
+                let uuid = analysis_uuid(author);
+                tx.execute("UPDATE meta SET value = ?1 WHERE key = 'uuid'", [hex(&uuid)])?;
+                tx.execute("UPDATE origins SET uuid = ?1 WHERE id = 1", [uuid.as_slice()])?;
+                let mut cache = crate::game::PlayerCache::default();
+                crate::game::save(
+                    &tx,
+                    &crate::GameData::from_record(record),
+                    &mut cache,
+                    crate::SaveMode::User,
+                )?;
+                tx.commit()?;
+                tmp.put_position_data(kind, data)?;
+            }
+            self.merge_inner(&copy, name, None, true, EarlierLines::Keep, false)
+        })();
+        remove_scratch(&copy);
+        result
+    }
+
     /// A new file beside this database (or in the temporary directory).
     fn scratch_path(&self) -> std::path::PathBuf {
         let dir = match self.conn.path().filter(|p| !p.is_empty()) {
@@ -400,6 +439,15 @@ fn annotator_uuid(annotator: &str) -> [u8; 16] {
     id
 }
 
+/// The origin of a source's analysis files, the same in every database.
+fn analysis_uuid(author: &str) -> [u8; 16] {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(format!("howdah analysis\0{author}").as_bytes());
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&digest[..16]);
+    id
+}
+
 impl MergeReport {
     /// Adds another merge's counts to this one's.
     fn add(&mut self, o: MergeReport) {
@@ -427,16 +475,33 @@ fn remove_scratch(path: &Path) {
 }
 
 /// Whether `new` (a payload and when it was written) is better data on a
-/// position than `old`: for an eval, from a deeper search, else as deep
-/// and newer; for other kinds, newer.
+/// position than `old`: for an eval, from more search by what compares
+/// across machines, as the app keeps lines (`more_search`): more `nodes`
+/// when both give them, else a deeper search, else a longer one when
+/// both give their time, else as much and newer; for other kinds, newer.
 fn better(kind: &str, new: (&[u8], i64), old: (&[u8], i64)) -> bool {
     if kind == "eval" {
+        if let (Some(a), Some(b)) = (eval_u64(new.0, "nodes"), eval_u64(old.0, "nodes"))
+            && a != b
+        {
+            return a > b;
+        }
         let (a, b) = (eval_depth(new.0), eval_depth(old.0));
         if a != b {
             return a > b;
         }
+        if let (Some(a), Some(b)) = (eval_u64(new.0, "timeMs"), eval_u64(old.0, "timeMs"))
+            && a != b
+        {
+            return a > b;
+        }
     }
     new.1 > old.1
+}
+
+/// An eval's number field `key` (`nodes`, `timeMs`), when it gives one.
+fn eval_u64(payload: &[u8], key: &str) -> Option<u64> {
+    serde_json::from_slice::<serde_json::Value>(payload).ok()?.get(key)?.as_u64()
 }
 
 /// An eval's depth, as the number its `depth` starts with (Sharp writes
@@ -1025,6 +1090,23 @@ mod tests {
     use super::*;
     use crate::{GameData, PlayerInfo, PositionDatum, SourceKey, gid_for};
     use howdah_arimaa::GameRecord;
+
+    #[test]
+    fn an_eval_from_more_search_is_better_by_nodes_then_depth_then_time() {
+        let e = |json: &str| json.as_bytes().to_vec();
+        let better_eval = |new: &str, old: &str| better("eval", (&e(new), 1), (&e(old), 2));
+        // More nodes, though shallower and quicker (a faster machine's).
+        assert!(better_eval(
+            r#"{"depth":"9","nodes":9000,"timeMs":100}"#,
+            r#"{"depth":"12","nodes":5000,"timeMs":900}"#
+        ));
+        assert!(!better_eval(r#"{"depth":"12","nodes":5000}"#, r#"{"depth":"9","nodes":9000}"#));
+        // Without nodes on both, depth, then time, then the newer.
+        assert!(better_eval(r#"{"depth":"12","nodes":10}"#, r#"{"depth":"11"}"#));
+        assert!(better_eval(r#"{"depth":"12","timeMs":900}"#, r#"{"depth":"12","timeMs":100}"#));
+        assert!(!better_eval(r#"{"depth":"12","timeMs":100}"#, r#"{"depth":"12","timeMs":900}"#));
+        assert!(!better_eval(r#"{"depth":"12"}"#, r#"{"depth":"12"}"#), "older");
+    }
 
     fn record(extra: &str) -> GameRecord {
         GameRecord::parse(&format!(
