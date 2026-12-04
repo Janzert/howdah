@@ -1103,6 +1103,43 @@ mod tests {
     }
 
     #[test]
+    fn an_open_board_takes_in_lines_imported_after_it_looked() {
+        let library = Library::in_memory();
+        let session = Mutex::new(Session::new());
+        session.lock().unwrap().load_record(
+            GameRecord::parse(
+                "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Da2 Hb2 Cc2 Ed2 Me2 Hf2 Cg2 Dh2\n\
+                 1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 da7 hb7 cc7 ed7 me7 hf7 cg7 dh7\n2g Ed2n\n",
+            )
+            .unwrap(),
+        );
+        let saved = Mutex::new(None);
+        save_session(&library, &session, &saved);
+        let hash = {
+            let s = session.lock().unwrap();
+            let tree = s.saveable().unwrap().tree;
+            tree[*tree.main_line().last().unwrap()].position().hash()
+        };
+        let stored = StoredEval {
+            v: 1,
+            depth: Some("10".into()),
+            eval: Some(StoredScore::CentiRabbits { cr: 40, chance: None }),
+            nodes: Some(5000),
+            pv: Vec::new(),
+            time_ms: Some(1000),
+            runner_up_lead: None,
+        };
+        // An import adds a line for a position the board looked up already.
+        library.put_evals(&[PositionDatum { hash, author: "Clew 1.0".into(), payload: stored.encode() }]);
+        save_session(&library, &session, &saved);
+        let sources = |s: &Mutex<Session>| s.lock().unwrap().view().analysis_sources.len();
+        assert_eq!(sources(&session), 0, "looked up once only");
+        session.lock().unwrap().look_up_evals_again();
+        assert!(save_session(&library, &session, &saved));
+        assert_eq!(sources(&session), 1, "the import's line shows");
+    }
+
+    #[test]
     fn evals_of_engines_not_installed_show() {
         let library = Library::in_memory();
         let session = Mutex::new(Session::new());

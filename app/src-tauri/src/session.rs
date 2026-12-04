@@ -2745,6 +2745,13 @@ impl Session {
         out
     }
 
+    /// Looks every position up in the database again, as an import may
+    /// have added lines for positions already looked up; the lines found
+    /// are merged in as before, keeping those from more search.
+    pub fn look_up_evals_again(&mut self) {
+        self.evals_looked_up.clear();
+    }
+
     /// A line for `node` from the database by `author`, whether or not
     /// its engine is installed: its PV checked from the node, and kept
     /// unless the session has one from more search. Returns whether it

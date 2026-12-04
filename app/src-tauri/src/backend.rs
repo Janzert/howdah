@@ -1534,6 +1534,7 @@ impl Backend {
             Default::default()
         };
         self.take_joined(&joined, &replaced);
+        self.look_up_imported_evals(&view);
         Ok(view)
     }
 
@@ -1560,7 +1561,21 @@ impl Backend {
         .await
         .map_err(|e| ApiError::state(format!("the import stopped: {e}")))??;
         self.take_joined(&joined, &Default::default());
+        self.look_up_imported_evals(&view);
         Ok(crate::dto::AnalysisLinkView { game, source, import: view })
+    }
+
+    /// After an import that added or replaced evals, every board looks its
+    /// positions up again (they're looked up once each otherwise), so the
+    /// new lines show within a save interval, on the imported game and on
+    /// any other that reaches the same positions.
+    fn look_up_imported_evals(&self, view: &crate::dto::LibraryImportView) {
+        if view.evals_added + view.evals_replaced == 0 {
+            return;
+        }
+        for h in self.sessions().values() {
+            h.lock().look_up_evals_again();
+        }
     }
 
     /// Boards showing a game an import joined into take the joined game in.
