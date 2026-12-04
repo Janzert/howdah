@@ -14,8 +14,9 @@ const QUICK_SHARE: u32 = 10;
 /// The quick pass's time a position, at least and at most.
 const MIN_QUICK: Duration = Duration::from_millis(250);
 const MAX_QUICK: Duration = Duration::from_secs(5);
-/// A new move in a game in progress adds this many quick passes' time.
-const ALLOWANCE_QUICKS: u32 = 4;
+/// The quick pass's time a position in a run that starts during a game
+/// in progress: its time limit only starts when the game ends.
+pub const LIVE_QUICK: Duration = Duration::from_secs(1);
 /// Positions refined between replans, taken in game order.
 const BATCH: usize = 4;
 /// Below this priority (a share of the eval bar) a move is settled.
@@ -85,9 +86,12 @@ pub enum Phase {
 /// A run over the main line.
 #[derive(Clone, Debug)]
 pub struct Run {
-    /// The time in all; `None` until stopped.
+    /// The time in all; `None` until stopped. While the game is in
+    /// progress it doesn't count: it starts when the game ends.
     budget: Option<Duration>,
     spent: Duration,
+    /// What was spent while the game was in progress, outside the budget.
+    spent_live: Duration,
     /// Every move is settled: an unlimited run goes on deepening them all.
     settled_all: bool,
     quick: Duration,
@@ -110,6 +114,13 @@ pub struct Run {
     pace: Option<Duration>,
     /// Whether the last refresh was for a game in progress.
     live: bool,
+    /// Capped searches under way or queued: a position whose next
+    /// doubling doesn't fit the pace, searched for the pace instead, with
+    /// how long it had been searched when it was planned.
+    capped: HashMap<NodeId, Duration>,
+    /// Positions a capped search of this pace or less added nothing to
+    /// (an engine that doesn't keep its tree, searching less than before).
+    stalled: HashMap<NodeId, Duration>,
 }
 
 impl Run {
@@ -133,7 +144,18 @@ impl Run {
             current: None,
             pace: None,
             live: false,
+            spent_live: Duration::ZERO,
+            capped: HashMap::new(),
+            stalled: HashMap::new(),
         }
+    }
+
+    /// The run for a game in progress: until it ends, the budget waits and
+    /// each position's quick look is [`LIVE_QUICK`].
+    pub fn for_live_game(mut self) -> Run {
+        self.quick = LIVE_QUICK;
+        self.live = true;
+        self
     }
 
     #[cfg(test)]
@@ -141,9 +163,34 @@ impl Run {
         self.quick
     }
 
-    /// The budget left; `None` in a run until stopped.
+    /// The budget left; `None` in a run until stopped, and while the game
+    /// is in progress.
     pub fn remaining(&self) -> Option<Duration> {
-        self.budget.map(|b| b.saturating_sub(self.spent))
+        if self.live {
+            return None;
+        }
+        self.budget.map(|b| b.saturating_sub(self.spent - self.spent_live))
+    }
+
+    /// The budget the run gets once the game in progress ends; `None`
+    /// once it has ended, or in a run until stopped.
+    pub fn after_game(&self) -> Option<Duration> {
+        self.budget.filter(|_| self.live)
+    }
+
+    /// Whether the run plans with no budget: a run until stopped, or while
+    /// the game is in progress.
+    fn unlimited(&self) -> bool {
+        self.budget.is_none() || self.live
+    }
+
+    /// Charges `elapsed` searched: to the budget, or while the game is in
+    /// progress, outside it.
+    fn charge(&mut self, elapsed: Duration) {
+        self.spent += elapsed;
+        if self.live {
+            self.spent_live += elapsed;
+        }
     }
 
     /// The time searched so far.
@@ -172,20 +219,22 @@ impl Run {
     }
 
     /// Brings the run up to date with the main line: in a game in progress
-    /// (`live`) new positions join it with their allowance, and when the
+    /// (`live`) new positions join it, and when the
     /// batch is used up the next one is planned. A new position cuts the
     /// search under way short, so it gets its quick look at once
     /// ([`Run::cut`] charges the time the cut search had). False when the
     /// run is over.
     pub fn refresh(&mut self, entries: &[Entry], live: bool) -> bool {
+        if self.live && !live {
+            // The game is over: the budget starts, and what was planned
+            // without one is planned again.
+            self.batch.clear();
+        }
         self.live = live;
         if live {
             for e in entries.iter().filter(|e| e.searchable) {
                 if self.covered.insert(e.node) {
                     self.current = None;
-                    if let Some(b) = &mut self.budget {
-                        *b += self.quick * ALLOWANCE_QUICKS;
-                    }
                 }
             }
         }
@@ -236,9 +285,15 @@ impl Run {
         if self.current.is_some_and(|(n, _)| n == node) {
             self.current = None;
         }
+        if let Some(before) = self.capped.remove(&node)
+            && total <= before
+            && let Some(pace) = self.pace
+        {
+            self.stalled.insert(node, pace);
+        }
         let given = self.given.entry(node).or_default();
         *given = (*given).max(total);
-        self.spent += elapsed;
+        self.charge(elapsed);
         if ended {
             self.settled.insert(node);
         }
@@ -257,7 +312,7 @@ impl Run {
         }
         let given = self.given.entry(node).or_default();
         *given = (*given).max(total);
-        self.spent += elapsed;
+        self.charge(elapsed);
     }
 
     /// In a game in progress, the time the last move took: until the game
@@ -328,7 +383,7 @@ impl Run {
         let mut picks: Vec<(usize, f64)> =
             wanted.iter().map(|(&i, &p)| (i, p)).filter(|&(i, p)| open(i) && p >= MIN_PRIORITY).collect();
         self.settled_all = picks.is_empty();
-        if self.settled_all && self.budget.is_none() {
+        if self.settled_all && self.unlimited() {
             // Until stopped: every move is settled, so deepen them all a
             // level at a time, the least searched first and among those the
             // ones nearest to mattering.
@@ -346,6 +401,7 @@ impl Run {
         }
         let mut left = self.remaining().unwrap_or(Duration::MAX);
         let mut batch: Vec<(usize, Duration, bool)> = Vec::new();
+        let mut too_long: Vec<usize> = Vec::new();
         for (i, p) in picks {
             if batch.len() == BATCH {
                 break;
@@ -353,6 +409,7 @@ impl Run {
             let searched = self.searched(&entries[i]);
             let time = (searched * 2).max(self.quick);
             if limit.is_some_and(|l| time.min(left) > l) && !p.is_infinite() {
+                too_long.push(i);
                 continue;
             }
             if time <= left {
@@ -363,6 +420,22 @@ impl Run {
                 // but it still buys a real step beyond what was searched.
                 batch.push((i, left, p.is_infinite()));
                 break;
+            }
+        }
+        // Nothing fits the pace: the positions most worth it are searched
+        // for the pace instead, rather than leaving the time to the live
+        // position, unless that added nothing to them before.
+        if let Some(pace) = limit.filter(|&l| batch.is_empty() && l >= self.quick) {
+            for i in too_long {
+                if batch.len() == BATCH {
+                    break;
+                }
+                let node = entries[i].node;
+                if self.stalled.get(&node).is_some_and(|&s| s >= pace) {
+                    continue;
+                }
+                self.capped.insert(node, self.searched(&entries[i]));
+                batch.push((i, pace, false));
             }
         }
         batch.sort_by_key(|&(i, _, focused)| (!focused, i));
@@ -632,16 +705,20 @@ mod tests {
         run.batch.clear();
         run.set_pace(Duration::from_secs(5));
         assert!(run.refresh(&es, true));
-        assert_eq!(run.next(&es, true), Next::Follow(es[3].node), "nothing fits: the live position");
+        let five = Duration::from_secs(5);
+        assert_eq!(run.next(&es, true), Next::Search(es[0].node, five), "nothing fits: capped at the pace");
         // A long think lets the next plan go deeper.
+        (run.batch, run.current) = (VecDeque::new(), None);
         run.set_pace(Duration::from_secs(10));
         run.refresh(&es, true);
         assert_eq!(run.next(&es, true), Next::Search(es[0].node, Duration::from_secs(8)));
         // A quicker game drops what was queued, and the game's end lifts the limit.
-        run.set_pace(Duration::from_secs(5));
+        run.set_pace(five);
         run.current = None;
         run.refresh(&es, true);
-        assert_eq!(run.next(&es, true), Next::Follow(es[3].node));
+        assert_eq!(run.next(&es, true), Next::Search(es[0].node, five));
+        // The game ends; once the search under way is done, the limit's gone.
+        run.current = None;
         run.refresh(&es, false);
         assert_eq!(run.next(&es, false), Next::Search(es[0].node, Duration::from_secs(8)));
     }
@@ -799,22 +876,56 @@ mod tests {
     fn a_game_in_progress_follows_the_live_position_and_takes_new_moves() {
         let all = entries(&[0.5, 0.5, 0.5, 0.5, 0.5]);
         let es = &all[..3];
-        let mut run = Run::new(es, Some(Duration::from_secs(30)));
+        let budget = Duration::from_secs(30);
+        let mut run = Run::new(es, Some(budget)).for_live_game();
+        assert_eq!(run.quick(), LIVE_QUICK);
         quick_pass(&mut run, es);
+        let pace = Duration::from_millis(1500);
+        run.set_pace(pace);
         assert!(run.refresh(es, true), "a live run waits");
+        assert_eq!((run.remaining(), run.after_game()), (None, Some(budget)), "the budget waits");
+        // A settled game deepens, but a doubling doesn't fit the pace: the
+        // searches are capped at it. An engine that doesn't keep its tree
+        // adds nothing searching that long again, so then it follows.
+        let mut capped = 0;
+        while let Next::Search(n, t) = run.next(es, true) {
+            assert_eq!(t, pace);
+            run.done(n, t, t, false);
+            run.refresh(es, true);
+            capped += 1;
+            assert!(capped < 20, "it stops capping");
+        }
+        assert_eq!(capped, 2 * es.len(), "a capped search each, then one that added nothing");
         assert_eq!(run.next(es, true), Next::Follow(es[2].node));
         assert_eq!(run.phase(es, true), Phase::Following);
-        let before = run.remaining().unwrap();
-        // A move arrives: its position gets the quick look, paid by its allowance.
+        // A move arrives: its position gets the quick look.
         let es = &all[..4];
         run.refresh(es, true);
-        assert_eq!(run.remaining(), Some(before + run.quick() * ALLOWANCE_QUICKS));
         assert_eq!(run.next(es, true), Next::Search(es[3].node, run.quick()));
         run.done(es[3].node, run.quick(), run.quick(), false);
-        run.refresh(es, true);
-        assert_eq!(run.next(es, true), Next::Follow(es[3].node));
-        // The game ends: with nothing to refine, the run is over.
+        // The game ends: the whole budget is left, and with nothing to
+        // refine the run is over.
         assert!(!run.refresh(es, false));
+        assert_eq!((run.remaining(), run.after_game()), (Some(budget), None));
+    }
+
+    #[test]
+    fn a_capped_search_comes_back_while_it_adds_to_a_kept_tree() {
+        let es = entries(&[0.5, 0.5, 0.5]);
+        let mut run = Run::new(&es, None).for_live_game();
+        quick_pass(&mut run, &es);
+        let pace = Duration::from_millis(1500);
+        run.set_pace(pace);
+        run.refresh(&es, true);
+        // Each capped search adds to what the engine's tree held.
+        for k in 1..=6u32 {
+            let Next::Search(n, t) = run.next(&es, true) else { panic!("a capped search") };
+            assert_eq!((n, t), (es[0].node, pace));
+            run.done(n, t, LIVE_QUICK + pace * k, false);
+            // Keep it to the first position.
+            run.batch.retain(|&(m, _)| m == es[0].node);
+            run.refresh(&es, true);
+        }
     }
 
     #[test]

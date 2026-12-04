@@ -344,14 +344,21 @@ test('arrow keys switch lines, the comment box annotates, and a variation folds'
   await expect(list.getByRole('button', { name: /2s\s+hh7s/ })).toHaveCount(0);
 });
 
-test('l turns analysis on; a click on its line adds it, and l turns it off', async ({ page }) => {
+test('l opens analysis into a game run; in position mode a click on its line adds it, and l closes it', async ({
+  page,
+}) => {
   await freshGame(page);
   await load(page, SAMPLE_TO_3S);
   await page.keyboard.press('l');
   const panel = page.getByRole('region', { name: 'Analysis' });
   await expect(panel).toBeVisible();
-  // The bundled random mover answers at once; its move is the line.
-  await panel.getByRole('combobox', { name: 'Analysis engine' }).selectOption({ label: 'Random mover (test engine)' });
+  // Game mode, the default, runs over the game with the bundled random
+  // mover, which answers at once, and stops it when done.
+  await expect(panel.getByText(/Game analysed/)).toBeVisible();
+  expect(await page.evaluate(() => window.__arimaa!.state()!.analysisEngine)).toBeNull();
+  // Position mode follows the board; its move is the line.
+  await panel.getByRole('combobox', { name: 'Analysis mode' }).selectOption({ label: 'Position' });
+  await panel.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByRole('meter', { name: 'Evaluation for gold' })).toBeVisible();
   const chip = panel.getByRole('button', { name: /^4g\s/ });
   await expect(chip).toBeVisible();

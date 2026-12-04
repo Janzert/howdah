@@ -5,8 +5,8 @@ design was reviewed with Brian, and availability, setups and partial
 turns were settled (see "Decided"). Where the build differs from the
 sections below, "As built" says how. A rework (sources, viewing
 without an engine, game and position modes, analysis files) is
-drafted in "Rework"; its first two steps (sources; open apart from
-running) are built (2026-12-03), the rest isn't.
+drafted in "Rework"; its first three steps (sources; open apart from
+running; modes) are built (2026-12-03), the rest isn't.
 
 Analysis mode runs an engine on the position the board shows, without
 playing. It restarts as you move around the game, and its best line can
@@ -602,6 +602,8 @@ is refused while the user plays) follows it:
 - The budget picked covers the positions there at the start; each new
   one adds an allowance of four quick passes' time, derived rather than
   a setting, which pays for its quick look and the refinement it sets off.
+  (Replaced 2026-12-04: the budget waits for the game's end; see the
+  rework's step 3.)
 - When nothing is queued it searches the live position until the next
   move (stored like any search), and it doesn't end while the game goes
   on. Once the game has a result it spends what's left and ends.
@@ -880,6 +882,44 @@ engine is **running** or not.
 - **When a game run ends** (budget spent or settled) the engine stops,
   and the mode stays game (decided, 2026-12-03). The first version went
   back to the shown position instead.
+
+**As built** (step 3, 2026-12-03):
+
+- `Session.analysis_mode` (`AnalysisMode`: `game` or `position`) and
+  `analysis_budget` are kept across games. The frontend keeps them as
+  settings (`analysisMode`, game by default; `analysisMinutes`, 5 by
+  default, 0 until stopped), and each board sends them once as it
+  starts (`set_analysis_mode`). After that the panel changes them, so a
+  choice in one window doesn't switch an engine running in another.
+- The switch is one menu, next to Start: "Game, 1 min" … "Game, no
+  limit", then "Position". It replaces Analyse game, its minutes menu
+  and Stop game. A new time applies from the next run.
+- In game mode, running an engine (`set_analysis`), switching to game
+  while one runs, and a new game while one runs each start a run
+  (`begin_game_run`). With nothing to do in the budget the engine
+  doesn't run: `SessionView.runEnd` is `settled`. A run that ends
+  (`refresh_sweep`) stops its engine, and `runEnd` is `done`. The
+  panel's status says which until an engine starts again.
+- The backend's `Session` starts in position mode, as the first
+  version did, so its tests and the bridge's calls keep working; the
+  frontend sets game mode on each board.
+- `start_sweep` and `stop_sweep` stay as commands, though the panel no
+  longer uses them.
+- **A game in progress** (decided with Brian, 2026-12-04): the time
+  limit starts when the game ends. Until then the run has no budget, as a
+  run until stopped: each new position gets a fixed quick look
+  (`LIVE_QUICK`, 1 s), refinement goes on between moves within the pace,
+  and settled moves are deepened. Time spent during the game is kept
+  apart (`spent_live`); at the end the whole limit is left, and the
+  progress line says "12:30 so far, 5:00 after the game" until then.
+  The per-move allowance is gone.
+- **Capped searches**: when no refinement fits the pace (the next
+  doubling is longer than the last move took), the positions most worth
+  it are searched for the pace instead, rather than the time going to
+  the live position. One that a capped search added nothing to (an
+  engine that doesn't keep its tree, searching no longer than before)
+  gets no more at that pace. A capped search under way when the game
+  ends finishes first.
 
 ### Import and export
 

@@ -7,6 +7,7 @@ import type { ChatArchiveEarlier } from './bindings/ChatArchiveEarlier';
 import type { ChatArchiveMonth } from './bindings/ChatArchiveMonth';
 import type { ChatMessageView } from './bindings/ChatMessageView';
 import type { ChatRoomView } from './bindings/ChatRoomView';
+import type { AnalysisMode } from './bindings/AnalysisMode';
 import type { ApiError } from './bindings/ApiError';
 import type { ArchivedTestView } from './bindings/ArchivedTestView';
 import type { BotInfoView } from './bindings/BotInfoView';
@@ -235,11 +236,14 @@ function makeApi(sid: () => SessionId | null) {
      * analysis engine with null. */
     pressEngineButton: (side: Color | null, name: string) =>
       invoke<void>('press_engine_button', { session: sid(), side, name }),
-    /** Turns analysis on with an engine, or off with null. Updates arrive as
-     * `analysis://update` events. */
     /** Runs an engine for analysis (opening it), or stops the one running,
-     * leaving analysis open. */
+     * leaving analysis open. Updates arrive as `analysis://update` events. */
     setAnalysis: (engineId: string | null) => invoke<void>('set_analysis', { session: sid(), engineId }),
+    /** Sets what a running engine searches (switching one that runs) and
+     * a run over the game's time in seconds (null: until stopped), which
+     * applies from the next run. */
+    setAnalysisMode: (mode: AnalysisMode, budget: number | null) =>
+      invoke<void>('set_analysis_mode', { session: sid(), mode, budget }),
     /** Opens analysis without running an engine, or closes it. */
     setAnalysisOpen: (open: boolean) => invoke<void>('set_analysis_open', { session: sid(), open }),
     /** Runs analysis over the main line, `budget` seconds in all (null:

@@ -18,9 +18,15 @@ total: number,
  */
 queued: number, 
 /**
- * Time left in the budget; `None` in a run until stopped.
+ * Time left in the budget; `None` in a run until stopped, and while
+ * the game it follows is in progress.
  */
 remainingMs: number | null, 
+/**
+ * The budget, while the game it follows is in progress: it starts
+ * when the game ends.
+ */
+afterGameMs: number | null, 
 /**
  * Time searched so far.
  */

@@ -611,9 +611,12 @@ plans the engine test and tournament runner.
       (`carry_eval`: the PV less its first turn, kept like any line;
       `annotate_game`'s variations too); `preview_line` is the hover
       preview.
-      Analyse game (`start_sweep`, a budget in all or `None` until
+      Game mode (`AnalysisMode`, `set_analysis_mode`, the panel's mode
+      menu; `begin_game_run` starts a run whenever an engine runs in it,
+      and a run that ends stops its engine, saying why in
+      `SessionView.runEnd`) runs `start_sweep` (a budget in all or `None` until
       stopped, which deepens everything once settled; `Session`'s `sweep`,
-      a `sweep::Run`) gives each main line position a quick look, then
+      a `sweep::Run`), which gives each main line position a quick look, then
       refines from priorities (self-consistency, spikes, marks near a
       threshold, closeness) in batches in game order, each visit at
       double the last; in a match it follows new moves (`sweep_live`):
@@ -1178,8 +1181,8 @@ plans the engine test and tournament runner.
     from each engine's header during a game (`set_engine_options`), and
     `AnalysisPanel.svelte` from its header (`set_analysis_options`).
   - `AnalysisPanel.svelte` (source picker: the game's sources, then
-    installed engines without lines; Stop/Start; Analyse game while
-    running;
+    installed engines without lines; Stop/Start; the mode menu, game
+    with a time or position;
     eval/depth/speed, the line from before the shown move
     (`priorAnalysis`), PV chips with a `MiniBoard` hover preview, engine
     log), `EvalBar.svelte` beside the board, `EvalGraph.svelte` under it, and the PV's first turn drawn by `LastMoveLayer` with `pv`.

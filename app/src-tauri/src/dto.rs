@@ -355,6 +355,11 @@ pub struct SessionView {
     /// The sources with lines in this game, for the analysis panel's
     /// picker.
     pub analysis_sources: Vec<AnalysisSourceView>,
+    /// What Start runs: a run over the game, or the shown position.
+    pub analysis_mode: AnalysisMode,
+    /// Why the last run over the game stopped its engine by itself, until
+    /// an engine starts again or the game changes.
+    pub run_end: Option<RunEnd>,
     /// The source (an engine's author, `id name` and `id version`) whose
     /// lines are shown: the running engine's, else the one chosen last.
     pub shown_source: Option<String>,
@@ -397,9 +402,14 @@ pub struct SweepView {
     pub total: usize,
     /// Positions queued for more search.
     pub queued: usize,
-    /// Time left in the budget; `None` in a run until stopped.
+    /// Time left in the budget; `None` in a run until stopped, and while
+    /// the game it follows is in progress.
     #[ts(type = "number | null")]
     pub remaining_ms: Option<u64>,
+    /// The budget, while the game it follows is in progress: it starts
+    /// when the game ends.
+    #[ts(type = "number | null")]
+    pub after_game_ms: Option<u64>,
     /// Time searched so far.
     #[ts(type = "number")]
     pub spent_ms: u64,
@@ -408,6 +418,30 @@ pub struct SweepView {
     pub settled: bool,
     /// Whether it follows a game in progress.
     pub live: bool,
+}
+
+/// What analysis searches while an engine runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AnalysisMode {
+    /// A run over the main line, within the budget.
+    Game,
+    /// The shown position, until the board moves on.
+    #[default]
+    Position,
+}
+
+/// Why a run over the game stopped its engine by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RunEnd {
+    /// It spent its budget, or settled every move.
+    Done,
+    /// It found nothing to do in its budget: the game was analysed
+    /// already, so the engine didn't start.
+    Settled,
 }
 
 /// Where a run over the game is.

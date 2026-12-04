@@ -4,6 +4,7 @@
 import { STEP_MS } from '@howdah/board/board/boardModel.svelte';
 import { findBoardTheme, findPieceSet, splitThemeId } from '@howdah/board/theme';
 import type { Coordinates, HoverInput } from '@howdah/board/types';
+import type { AnalysisMode } from './bindings/AnalysisMode';
 import type { ChatPresence } from './chatroom';
 
 export type { Coordinates, HoverInput };
@@ -59,6 +60,11 @@ export interface SettingsData {
   /** The analysis source last shown: an engine's author (`id name` and
    * `id version`), whose lines a game shows without a running engine. */
   analysisSource: string | null;
+  /** What analysis searches while an engine runs: a run over the game
+   * (the default) or the shown position. */
+  analysisMode: AnalysisMode;
+  /** A run over the game's time in all, in minutes; 0 runs until stopped. */
+  analysisMinutes: number;
   moveTimes: MoveTimes;
   /** Leave the gameroom's chat room when playing a rated game against a
    * person that isn't postal, or an event game. */
@@ -96,6 +102,8 @@ export const DEFAULTS: SettingsData = {
   boardsInWindows: false,
   analysisEngine: null,
   analysisSource: null,
+  analysisMode: 'game',
+  analysisMinutes: 5,
   moveTimes: 'off',
   leaveChatForGames: true,
   chatFontSize: 14,
@@ -157,6 +165,10 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
   if (typeof raw.boardsInWindows === 'boolean') s.boardsInWindows = raw.boardsInWindows;
   if (typeof raw.analysisEngine === 'string') s.analysisEngine = raw.analysisEngine;
   if (typeof raw.analysisSource === 'string') s.analysisSource = raw.analysisSource;
+  if (raw.analysisMode === 'game' || raw.analysisMode === 'position') s.analysisMode = raw.analysisMode;
+  if (typeof raw.analysisMinutes === 'number' && Number.isFinite(raw.analysisMinutes) && raw.analysisMinutes >= 0) {
+    s.analysisMinutes = Math.round(raw.analysisMinutes);
+  }
   if (raw.moveTimes === 'off' || raw.moveTimes === 'move' || raw.moveTimes === 'game') s.moveTimes = raw.moveTimes;
   if (typeof raw.leaveChatForGames === 'boolean') s.leaveChatForGames = raw.leaveChatForGames;
   if (typeof raw.chatFontSize === 'number' && Number.isFinite(raw.chatFontSize)) {
@@ -327,6 +339,20 @@ class Settings {
   }
   set analysisSource(v: string | null) {
     this.update({ analysisSource: v });
+  }
+
+  get analysisMode() {
+    return this.#data.analysisMode;
+  }
+  set analysisMode(v: AnalysisMode) {
+    this.update({ analysisMode: v });
+  }
+
+  get analysisMinutes() {
+    return this.#data.analysisMinutes;
+  }
+  set analysisMinutes(v: number) {
+    this.update({ analysisMinutes: v });
   }
 
   get moveTimes() {

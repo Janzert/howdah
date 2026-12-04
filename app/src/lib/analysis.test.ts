@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  budgetSeconds,
+  runEndText,
   analysisEngine,
   engineForSource,
   enginesWithoutLines,
@@ -152,7 +154,16 @@ describe('markTitle', () => {
 });
 
 describe('sweepText', () => {
-  const view = { done: 40, total: 88, queued: 0, remainingMs: 190_400, spentMs: 750_000, settled: false, live: false };
+  const view = {
+    done: 40,
+    total: 88,
+    queued: 0,
+    remainingMs: 190_400,
+    afterGameMs: null,
+    spentMs: 750_000,
+    settled: false,
+    live: false,
+  };
   it('words each phase', () => {
     expect(sweepText({ ...view, phase: 'quick' })).toBe('Quick pass 40/88');
     expect(sweepText({ ...view, phase: 'refining' })).toBe('Refining, 3:10 left');
@@ -163,6 +174,10 @@ describe('sweepText', () => {
     expect(sweepText({ ...open, phase: 'refining' })).toBe('Refining, 12:30 so far');
     expect(sweepText({ ...open, phase: 'refining', settled: true })).toBe('Settled, deepening, 12:30 so far');
     expect(sweepText({ ...open, phase: 'following', live: true })).toBe('Following the game, 12:30 so far');
+  });
+  it('says what a game in progress has spent, and what waits for its end', () => {
+    const live = { ...view, remainingMs: null, afterGameMs: 300_000, live: true };
+    expect(sweepText({ ...live, phase: 'following' })).toBe('Following the game, 12:30 so far, 5:00 after the game');
   });
 });
 
@@ -206,5 +221,17 @@ describe('earlierEval', () => {
     expect(earlierEval(tree, 4)).toMatchObject({ value: 50 });
     expect(earlierEval(tree, 1)).toBeNull();
     expect(earlierEval(tree, 0)).toBeNull();
+  });
+});
+
+describe('run over the game', () => {
+  it('turns minutes into a budget, 0 running until stopped', () => {
+    expect(budgetSeconds(5)).toBe(300);
+    expect(budgetSeconds(0)).toBeNull();
+  });
+
+  it('says why a run stopped its engine', () => {
+    expect(runEndText('done', 5)).toBe('Game analysed');
+    expect(runEndText('settled', 5)).toBe('Nothing to analyse in 5 min: the evals are settled');
   });
 });

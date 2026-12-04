@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { analysisEngine, barEval, earlierEval, engineForSource, pvMoves } from './lib/analysis';
+  import { analysisEngine, barEval, budgetSeconds, earlierEval, engineForSource, pvMoves } from './lib/analysis';
   import AnalysisPanel from './lib/AnalysisPanel.svelte';
   import { api, errorMessage, isDocked, session } from './lib/api';
   import type { AnalysisLine } from './lib/bindings/AnalysisLine';
+  import type { AnalysisMode } from './lib/bindings/AnalysisMode';
   import type { AnalysisView } from './lib/bindings/AnalysisView';
   import { setAppearance, setChatFontSize } from './lib/appearance';
   import { requestAttention, setTitle } from './lib/attention';
@@ -319,6 +320,13 @@
   $effect(() => {
     const engine = analysisEngine(engines, settings.analysisEngine)?.id ?? null;
     api.setAnalysisSource(settings.analysisSource, engine).catch(() => {});
+  });
+  // The board starts in the mode and with the time last chosen; after
+  // that the panel changes them (another window's choice doesn't move an
+  // engine running here).
+  $effect(() => {
+    const [mode, minutes] = untrack(() => [settings.analysisMode, settings.analysisMinutes] as const);
+    api.setAnalysisMode(mode, budgetSeconds(minutes)).catch(() => {});
   });
   // A running engine's source becomes the one shown by default, once as it
   // starts (a source picked while it runs stops it, and stays picked).
@@ -750,6 +758,14 @@
     run(api.setAnalysis(id));
   }
 
+  /** Switches analysis to a run over the game of `minutes` (0: until
+   * stopped) or to the shown position, remembering the choice. */
+  function useAnalysisMode(mode: AnalysisMode, minutes: number) {
+    settings.analysisMode = mode;
+    settings.analysisMinutes = minutes;
+    run(api.setAnalysisMode(mode, budgetSeconds(minutes)));
+  }
+
   /** Shows `source`'s lines, stopping an engine that writes as another. */
   function useAnalysisSource(source: string) {
     if (analysing && view?.shownSource !== source) run(api.setAnalysis(null));
@@ -1099,6 +1115,8 @@
             {startEngine}
             onEngine={useAnalysisEngine}
             onSource={useAnalysisSource}
+            minutes={settings.analysisMinutes}
+            onMode={useAnalysisMode}
             onAdd={addPv}
             preview={(line, i) => api.previewLine(line.node, pvMoves(line, i))}
             {run}

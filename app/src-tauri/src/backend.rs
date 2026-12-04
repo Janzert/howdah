@@ -32,14 +32,14 @@ use serde_json::Value;
 use crate::chatroom;
 use crate::controller::{self, Controller, SharedRegistry, SharedSession};
 use crate::dto::{
-    AnimStep, ApiError, ArchivedTestView, BotInfoView, ChatArchiveDay, ChatArchiveEarlier, ChatArchiveMonth,
-    ChatMessageView, ChatRoomView, EngineCatalogView, EngineIdentity, EngineOption, EngineOutput, EngineSpec,
-    ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter, LibraryPageView, MatchSpec,
-    MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView, PlayerProfileView,
-    PlayerRecordView, PlayerSpec, PositionCheck, PositionProblemView, PositionSpec, PositionView,
-    PostalGameView, PuzzleGroupView, RatingPointView, ServerBotsView, SessionId, SessionUpdate, SessionView,
-    SessionsChanged, SetupStatsView, ShowBoard, SpsaStepView, StartedBotView, StepTarget, SystemClock,
-    TestDetailView, TestView, TourneyStatusView, UpdateView, WatchView,
+    AnalysisMode, AnimStep, ApiError, ArchivedTestView, BotInfoView, ChatArchiveDay, ChatArchiveEarlier,
+    ChatArchiveMonth, ChatMessageView, ChatRoomView, EngineCatalogView, EngineIdentity, EngineOption,
+    EngineOutput, EngineSpec, ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter,
+    LibraryPageView, MatchSpec, MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView,
+    PlayerProfileView, PlayerRecordView, PlayerSpec, PositionCheck, PositionProblemView, PositionSpec,
+    PositionView, PostalGameView, PuzzleGroupView, RatingPointView, ServerBotsView, SessionId, SessionUpdate,
+    SessionView, SessionsChanged, SetupStatsView, ShowBoard, SpsaStepView, StartedBotView, StepTarget,
+    SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView, WatchView,
 };
 use crate::engine_install::{self, EngineCatalog};
 use crate::engines::{self, EngineRegistry};
@@ -602,6 +602,20 @@ impl Backend {
         };
         self.mutate(id, |s| {
             s.set_analysis(engine)?;
+            Ok(Vec::new())
+        })
+    }
+
+    /// Sets what a running engine searches (switching one that runs) and
+    /// a run over the game's budget in seconds (`None`: until stopped).
+    pub fn set_analysis_mode(
+        &self,
+        id: SessionId,
+        mode: AnalysisMode,
+        budget: Option<u32>,
+    ) -> Result<(), ApiError> {
+        self.mutate(id, |s| {
+            s.set_analysis_mode(mode, budget.map(|b| Duration::from_secs(b.into())));
             Ok(Vec::new())
         })
     }
@@ -1741,6 +1755,9 @@ impl Backend {
             }
             "set_analysis" => {
                 ok(self.set_analysis(sid()?, arg::<Option<String>>(args, "engineId")?.as_deref())?)
+            }
+            "set_analysis_mode" => {
+                ok(self.set_analysis_mode(sid()?, arg(args, "mode")?, arg::<Option<u32>>(args, "budget")?)?)
             }
             "set_analysis_open" => ok(self.set_analysis_open(sid()?, arg(args, "open")?)?),
             "start_sweep" => ok(self.start_sweep(sid()?, arg::<Option<u32>>(args, "budget")?)?),

@@ -44,11 +44,12 @@ use howdah_arimaa::notation;
 use crate::sweep;
 
 use crate::dto::{
-    AnalysisLine, AnalysisSourceView, AnimPiece, AnimStep, ApiError, CapturedView, ClockView, EVAL_BAR_SCALE,
-    EngineOption, EngineOutput, Eval, GameInfoView, LastMoveView, LastStepView, MoveMark, MoveNodeView,
-    MoveReplay, MoveView, Phase, PieceAt, PieceId, PieceView, PlayerKind, PlayerView, PlayersView,
-    PositionView, PriorAnalysis, PuzzleStatus, PuzzleView, PvTurn, SessionView, SideClockView,
-    StartSetupView, StepTarget, SweepPhase, SweepView, TakebackView, TestGameTag, TurnStepView, TurnView,
+    AnalysisLine, AnalysisMode, AnalysisSourceView, AnimPiece, AnimStep, ApiError, CapturedView, ClockView,
+    EVAL_BAR_SCALE, EngineOption, EngineOutput, Eval, GameInfoView, LastMoveView, LastStepView, MoveMark,
+    MoveNodeView, MoveReplay, MoveView, Phase, PieceAt, PieceId, PieceView, PlayerKind, PlayerView,
+    PlayersView, PositionView, PriorAnalysis, PuzzleStatus, PuzzleView, PvTurn, RunEnd, SessionView,
+    SideClockView, StartSetupView, StepTarget, SweepPhase, SweepView, TakebackView, TestGameTag,
+    TurnStepView, TurnView,
 };
 use crate::library::StoredEval;
 
@@ -536,6 +537,12 @@ pub struct Session {
     /// Whether analysis is open on this board (the panel, the eval bar,
     /// the graph), with an engine running or not; kept across games.
     analysis_open: bool,
+    /// What a running engine searches, and a run over the game's budget
+    /// (`None`: until stopped); both kept across games.
+    analysis_mode: AnalysisMode,
+    analysis_budget: Option<Duration>,
+    /// Why the last run over the game stopped its engine by itself.
+    run_end: Option<RunEnd>,
     /// The user left an online game they were playing (the match ended
     /// while the game went on at the server): analysis stays refused
     /// until another game is loaded, which resets the session.
@@ -648,6 +655,9 @@ impl Session {
             generation: 0,
             analysis: None,
             analysis_open: false,
+            analysis_mode: AnalysisMode::default(),
+            analysis_budget: None,
+            run_end: None,
             left_online: false,
             evals: HashMap::new(),
             preferred_source: None,
@@ -675,6 +685,7 @@ impl Session {
             (self.analysis.take(), self.analysis_open, self.continue_turns, self.output_seq);
         let engine_authors = std::mem::take(&mut self.engine_authors);
         let preferred = (self.preferred_source.take(), self.preferred_engine.take());
+        let (mode, budget) = (self.analysis_mode, self.analysis_budget);
         // In a server's game, the server's results are the game's.
         let mut tree = tree;
         tree.set_repetition_immobilization(!matchup.as_ref().is_some_and(Match::server_clock));
@@ -686,8 +697,15 @@ impl Session {
         self.output_seq = output_seq;
         self.engine_authors = engine_authors;
         (self.preferred_source, self.preferred_engine) = preferred;
+        (self.analysis_mode, self.analysis_budget) = (mode, budget);
         self.matchup = matchup;
         self.refresh();
+        // A run over the game ends with its game; the new game gets one
+        // of its own (not into an online game the user plays, where
+        // analysis stops).
+        if self.analysis.is_some() && self.analysis_allowed() {
+            self.begin_game_run();
+        }
     }
 
     pub fn generation(&self) -> u64 {
@@ -2228,9 +2246,40 @@ impl Session {
             if let Some(author) = self.engine_authors.get(&e.id) {
                 self.preferred_source = Some(author.clone());
             }
+            self.run_end = None;
         }
         self.analysis = engine.map(|e| AnalysisEngine { options, ..e });
+        self.begin_game_run();
         Ok(())
+    }
+
+    /// Sets what a running engine searches and a run over the game's
+    /// budget. Switching while an engine runs moves it at once: to the
+    /// shown position, or into a run over the game (which stops it if
+    /// there's nothing to do). A new budget applies from the next run.
+    pub fn set_analysis_mode(&mut self, mode: AnalysisMode, budget: Option<Duration>) {
+        self.analysis_budget = budget;
+        if mode == self.analysis_mode {
+            return;
+        }
+        self.analysis_mode = mode;
+        match mode {
+            AnalysisMode::Position => self.sweep = None,
+            AnalysisMode::Game => self.begin_game_run(),
+        }
+    }
+
+    /// In game mode with an engine running and no run yet, starts a run
+    /// over the game with the budget; with nothing to do in it, stops
+    /// the engine instead ([`RunEnd::Settled`]).
+    fn begin_game_run(&mut self) {
+        if self.analysis_mode != AnalysisMode::Game || self.analysis.is_none() || self.sweep.is_some() {
+            return;
+        }
+        if self.start_sweep(self.analysis_budget).is_err() {
+            self.analysis = None;
+            self.run_end = Some(RunEnd::Settled);
+        }
     }
 
     /// Opens analysis on this board, with no engine running, or closes
@@ -2288,7 +2337,8 @@ impl Session {
     /// to change the evals or the marks. Setups get their quick look but
     /// aren't refined (they get no marks), and time already spent on a position counts, so a run
     /// started again goes on refining. In a game in progress it follows
-    /// the new moves, each adding its own allowance.
+    /// the new moves with no budget, keeping up with the game's pace, and
+    /// the budget starts when the game ends.
     pub fn start_sweep(&mut self, budget: Option<Duration>) -> Result<(), ApiError> {
         if self.analysis.is_none() {
             return Err(ApiError::state("analysis is off"));
@@ -2298,6 +2348,9 @@ impl Session {
             return Err(ApiError::state("no positions to analyse"));
         }
         let mut run = sweep::Run::new(&entries, budget);
+        if self.sweep_live() {
+            run = run.for_live_game();
+        }
         self.pace_sweep(&mut run);
         if !run.refresh(&entries, self.sweep_live()) {
             return Err(ApiError::state("the evals are settled; nothing to analyse in that time"));
@@ -2356,8 +2409,8 @@ impl Session {
     }
 
     /// Brings the run up to date with the game (new moves in a game in
-    /// progress, the next batch), ending it when nothing is left. True if
-    /// it ended.
+    /// progress, the next batch), ending it when nothing is left, which
+    /// stops its engine ([`RunEnd::Done`]). True if it ended.
     pub fn refresh_sweep(&mut self) -> bool {
         let entries = self.sweep_entries();
         let live = self.sweep_live();
@@ -2367,6 +2420,8 @@ impl Session {
             self.sweep = Some(run);
             return false;
         }
+        self.analysis = None;
+        self.run_end = Some(RunEnd::Done);
         true
     }
 
@@ -2457,6 +2512,7 @@ impl Session {
             total,
             queued: run.queued(),
             remaining_ms: run.remaining().map(|d| d.as_millis() as u64),
+            after_game_ms: run.after_game().map(|d| d.as_millis() as u64),
             spent_ms: run.spent().as_millis() as u64,
             settled: run.settled_all(),
             live,
@@ -3528,6 +3584,8 @@ impl Session {
             analysis_engine: self.analysis.as_ref().map(|a| a.id.clone()),
             analysis_open: self.analysis_open && self.analysis_allowed(),
             analysis_sources: self.analysis_sources(),
+            analysis_mode: self.analysis_mode,
+            run_end: self.run_end,
             shown_source: self
                 .shown_source()
                 .filter(|s| self.analysis_allowed() && !s.starts_with(UNNAMED))
@@ -5838,7 +5896,11 @@ mod tests {
         while let Some(t) = s.analysis_target().filter(|t| t.time.is_some()) {
             s.sweep_done(s.generation(), t.node, t.time.unwrap(), t.time.unwrap(), false);
         }
-        assert!(s.view().sweep.is_none());
+        let v = s.view();
+        assert!(v.sweep.is_none() && v.analysis_engine.is_none(), "the engine stops");
+        assert_eq!(v.run_end, Some(RunEnd::Done));
+        analysing(&mut s);
+        assert_eq!(s.view().run_end, None);
         s.start_sweep(Some(minute)).unwrap();
         s.set_analysis(Some(AnalysisEngine { id: "e".into(), name: "E".into(), options: vec![] })).unwrap();
         assert!(s.view().sweep.is_some(), "the same engine carries on");
@@ -5881,26 +5943,25 @@ mod tests {
         s.sync_remote(g, &sample_moves(4), None).unwrap();
         analysing(&mut s);
         s.start_sweep(Some(Duration::from_secs(60))).unwrap();
-        assert!(s.view().sweep.unwrap().live);
-        while let Some(t) = s.analysis_target().filter(|t| t.time.is_some()) {
+        let v = s.view().sweep.unwrap();
+        assert!(v.live);
+        assert_eq!((v.remaining_ms, v.after_game_ms), (None, Some(60_000)), "the budget waits for the end");
+        while s.view().sweep.unwrap().phase == SweepPhase::Quick {
+            let t = s.analysis_target().unwrap();
             s.sweep_done(g, t.node, t.time.unwrap(), t.time.unwrap(), false);
         }
-        // Nothing queued: the live position, until the next move.
-        let live = s.tree.main_line()[4];
+        // With no budget during the game, it goes on refining (the moves
+        // here have no times, so no pace limits it).
         let t = s.analysis_target().unwrap();
-        assert_eq!((t.node, t.time), (live, None));
+        assert!(t.time.is_some());
         let v = s.view().sweep.unwrap();
-        assert_eq!((v.phase, v.done, v.total), (SweepPhase::Following, 5, 5));
-        let before = v.remaining_ms;
-        s.goto(1).unwrap();
-        assert_eq!(s.analysis_target().unwrap().node, live, "not the shown node");
-        // A move arrives: its position gets a quick look, with its allowance.
+        assert_eq!((v.phase, v.done, v.total), (SweepPhase::Refining, 5, 5));
+        // A move arrives: its position gets a quick look first.
         s.sync_remote(g, &sample_moves(5), None).unwrap();
         s.refresh_sweep();
         let t = s.analysis_target().unwrap();
-        assert_eq!(t.node, s.tree.main_line()[5]);
-        assert!(t.time.is_some());
-        assert!(s.view().sweep.unwrap().remaining_ms > before);
+        assert_eq!((t.node, t.time), (s.tree.main_line()[5], Some(sweep::LIVE_QUICK)));
+        assert_eq!(s.view().sweep.unwrap().remaining_ms, None);
     }
 
     #[test]
@@ -6217,6 +6278,47 @@ mod tests {
             OUTPUT_KEPT as u64 + 3,
             "numbers go on"
         );
+    }
+
+    #[test]
+    fn game_mode_runs_over_the_game_and_stops_when_there_is_nothing_to_do() {
+        let mut s = sample_to_sweep();
+        s.set_analysis(None).unwrap();
+        let minute = Some(Duration::from_secs(60));
+        s.set_analysis_mode(AnalysisMode::Game, minute);
+        assert!(s.view().sweep.is_none(), "nothing runs");
+        analysing(&mut s);
+        let v = s.view();
+        assert_eq!(v.analysis_mode, AnalysisMode::Game);
+        assert_eq!(v.sweep.unwrap().remaining_ms, Some(60_000), "starting runs over the game");
+        // Switching moves the engine to the shown position and back.
+        s.set_analysis_mode(AnalysisMode::Position, minute);
+        assert!(s.view().sweep.is_none() && s.analysis_target().unwrap().time.is_none());
+        s.set_analysis_mode(AnalysisMode::Game, minute);
+        assert!(s.view().sweep.is_some());
+        // A new game gets a run of its own.
+        s.load(SAMPLE).unwrap();
+        assert!(s.view().sweep.is_some() && s.view().analysis_engine.is_some());
+        // Every position searched long enough: nothing to do, so the
+        // engine stops at once.
+        let line = s.tree.main_line();
+        for &node in &line {
+            let l = AnalysisLine {
+                node,
+                depth: Some("9".into()),
+                eval: Some(Eval::CentiRabbits { value: 0, chance: None }),
+                pv: vec![],
+                nodes: None,
+                time_ms: Some(600_000),
+                runner_up_lead: None,
+            };
+            s.store_analysis(s.generation(), "e", &l);
+        }
+        s.set_analysis(None).unwrap();
+        analysing(&mut s);
+        let v = s.view();
+        assert!(v.analysis_engine.is_none() && v.analysis_open);
+        assert_eq!(v.run_end, Some(RunEnd::Settled));
     }
 
     #[test]

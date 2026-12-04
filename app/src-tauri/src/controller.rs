@@ -1463,7 +1463,7 @@ pub(crate) fn engine_output(side: Color, profile: Profile, msg: EngineMessage) -
 mod tests {
     use super::*;
     use crate::backend::EventSink;
-    use crate::dto::EngineOption;
+    use crate::dto::{EngineOption, RunEnd};
     use howdah_arimaa::{Piece, PieceKind};
     use serde_json::Value;
 
@@ -1896,7 +1896,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_sweep_visits_each_position_then_returns_to_the_shown_one() {
+    async fn a_sweep_visits_each_position_then_stops_its_engine() {
         let path = std::env::temp_dir().join(format!("arimaa-sweep-test-{}.json", std::process::id()));
         let mut registry = EngineRegistry::load(path.clone());
         let spec = registry.save(test_engine(&["--until-stop"])).unwrap();
@@ -1922,11 +1922,11 @@ mod tests {
         for &node in &line[1..3] {
             assert!(s.stored_analysis(s.generation(), &spec.id, node).is_some_and(|l| l.eval.is_some()));
         }
-        let target = s.analysis_target().unwrap();
-        assert_eq!((target.node, target.time), (line[0], None), "back on the shown node");
+        assert!(s.analysis_target().is_none() && s.view().analysis_open, "stopped, still open");
+        assert_eq!(s.view().run_end, Some(RunEnd::Done));
         let updates = lock(&recorder.0);
         let last = updates.iter().rev().find(|(e, _)| e == ANALYSIS_UPDATE).unwrap();
-        assert_eq!(last.1["state"], "searching", "{}", last.1);
+        assert_eq!(last.1["state"], "off", "{}", last.1);
     }
 
     /// An engine that keeps its tree reports only each search's own time

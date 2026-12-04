@@ -11,12 +11,16 @@
     formatRabbits,
     nodesPerSecond,
     pvMoves,
+    RUN_MINUTES,
+    runEndText,
+    runMinutesText,
     shortEval,
     sweepText,
   } from './analysis';
   import { api, errorMessage } from './api';
   import Icon from './Icon.svelte';
   import type { AnalysisLine } from './bindings/AnalysisLine';
+  import type { AnalysisMode } from './bindings/AnalysisMode';
   import type { AnalysisView } from './bindings/AnalysisView';
   import type { EngineOption } from './bindings/EngineOption';
   import type { EngineSpec } from './bindings/EngineSpec';
@@ -46,6 +50,10 @@
     onEngine: (id: string) => void;
     /** Shows a source's stored lines. */
     onSource: (source: string) => void;
+    /** A run over the game's time last chosen, in minutes (0: until stopped). */
+    minutes: number;
+    /** Switches to a run over the game of `minutes`, or to the shown position. */
+    onMode: (mode: AnalysisMode, minutes: number) => void;
     /** Adds the PV up to turn `index` as a line. */
     onAdd: (line: AnalysisLine, index: number) => void;
     preview: (line: AnalysisLine, index: number) => Promise<PositionView>;
@@ -64,6 +72,8 @@
     startEngine,
     onEngine,
     onSource,
+    minutes,
+    onMode,
     onAdd,
     preview,
     run,
@@ -87,10 +97,14 @@
     else if (value.startsWith('e:')) onEngine(value.slice(2));
   }
 
-  /** Times in all to choose from for a run over the game, in minutes; 0,
-   * the default, runs until stopped. */
-  const SWEEP_MINUTES = [0, 1, 2, 5, 10, 30];
-  let sweepMinutes = $state(0);
+  // The mode menu: a run over the game with each time, or the position.
+  const modeValue = $derived(view.analysisMode === 'position' ? 'p' : `g:${minutes}`);
+  const runChoices = $derived(RUN_MINUTES.includes(minutes) ? RUN_MINUTES : [...RUN_MINUTES, minutes]);
+
+  function pickMode(value: string) {
+    if (value === 'p') onMode('position', minutes);
+    else onMode('game', Number(value.slice(2)));
+  }
   const marked = $derived(view.tree.filter((m) => m.depth === 0 && m.mark));
   const marks = $derived(marked.length);
   const provisional = $derived(marked.filter((m) => m.mark?.provisional).length);
@@ -145,6 +159,7 @@
       case 'off':
       case 'stopped': {
         const parts = [
+          ...(view.runEnd ? [runEndText(view.runEnd, minutes)] : []),
           !line
             ? view.analysisSources.length
               ? 'Not searched here'
@@ -363,21 +378,20 @@
         {/each}
       </select>
     {/if}
-    {#if view.sweep}
-      <button class="small" onclick={() => run(api.stopSweep())} title="Stop analysing the game">Stop game</button>
-    {:else if running}
-      <button
-        class="small"
-        title="Analyse game: a quick look at every position of the main line, then more search where the evals or marks are unsettled, in the time chosen"
-        disabled={phase === 'failed'}
-        onclick={() => run(api.startSweep(sweepMinutes ? sweepMinutes * 60 : null))}>Analyse game</button
-      >
-      <select class="minutes" aria-label="Time for the game" bind:value={sweepMinutes}>
-        {#each SWEEP_MINUTES as m (m)}
-          <option value={m}>{m ? `${m} min` : 'no limit'}</option>
+    <select
+      class="mode"
+      aria-label="Analysis mode"
+      title="What the engine searches. Game: a quick look at every position of the main line, then more search where the evals or marks are unsettled, in the time chosen; the engine stops when it's done. Position: the position shown, until the board moves on."
+      value={modeValue}
+      onchange={(e) => pickMode((e.target as HTMLSelectElement).value)}
+    >
+      <optgroup label="Game">
+        {#each runChoices as m (m)}
+          <option value="g:{m}">Game, {runMinutesText(m)}</option>
         {/each}
-      </select>
-    {/if}
+      </optgroup>
+      <option value="p">Position</option>
+    </select>
     {#if engine}
       {@const n = view.analysisOptions.length}
       <button
@@ -434,7 +448,8 @@
     flex: 1;
     min-width: 6em;
   }
-  .start-with {
+  .start-with,
+  .mode {
     min-width: 0;
   }
   .small {

@@ -6,6 +6,7 @@ import type { EngineSpec } from './bindings/EngineSpec';
 import type { Eval } from './bindings/Eval';
 import type { GameResult } from './bindings/GameResult';
 import type { MoveMark } from './bindings/MoveMark';
+import type { RunEnd } from './bindings/RunEnd';
 import type { MoveNodeView } from './bindings/MoveNodeView';
 import type { NodeId } from './bindings/NodeId';
 import type { SweepView } from './bindings/SweepView';
@@ -106,9 +107,15 @@ function minutes(ms: number): string {
 }
 
 /** A run over the game's progress, in words: time left, or in a run
- * until stopped the time so far. */
+ * until stopped the time so far; during a game in progress, the time so
+ * far and the time the run gets once the game ends. */
 export function sweepText(v: SweepView): string {
-  const time = v.remainingMs === null ? `${minutes(v.spentMs)} so far` : `${minutes(v.remainingMs)} left`;
+  const time =
+    v.remainingMs !== null
+      ? `${minutes(v.remainingMs)} left`
+      : v.afterGameMs !== null
+        ? `${minutes(v.spentMs)} so far, ${minutes(v.afterGameMs)} after the game`
+        : `${minutes(v.spentMs)} so far`;
   switch (v.phase) {
     case 'quick':
       return `Quick pass ${v.done}/${v.total}`;
@@ -117,6 +124,26 @@ export function sweepText(v: SweepView): string {
     case 'following':
       return `Following the game, ${time}`;
   }
+}
+
+/** Times in all to choose from for a run over the game, in minutes; 0
+ * runs until stopped. */
+export const RUN_MINUTES = [1, 2, 5, 10, 30, 0];
+
+/** A run over the game's budget for the backend, in seconds (null: until
+ * stopped). */
+export function budgetSeconds(minutes: number): number | null {
+  return minutes > 0 ? minutes * 60 : null;
+}
+
+/** A run's time for the mode menu: "5 min", or "no limit". */
+export function runMinutesText(minutes: number): string {
+  return minutes > 0 ? `${minutes} min` : 'no limit';
+}
+
+/** Why a run over the game stopped its engine, for the panel's status. */
+export function runEndText(end: RunEnd, minutes: number): string {
+  return end === 'done' ? 'Game analysed' : `Nothing to analyse in ${runMinutesText(minutes)}: the evals are settled`;
 }
 
 /** One move on the eval graph. */

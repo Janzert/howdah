@@ -7,13 +7,14 @@ use tauri::State;
 use crate::backend::{self, Backend};
 use crate::base::BaseStatus;
 use crate::dto::{
-    ApiError, ArchivedTestView, BotInfoView, ChatArchiveDay, ChatArchiveEarlier, ChatArchiveMonth,
-    ChatMessageView, ChatRoomView, EngineCatalogView, EngineIdentity, EngineOption, EngineOutput, EngineSpec,
-    ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter, LibraryPageView, MatchSpec,
-    MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView, PlayerProfileView,
-    PlayerRecordView, PositionCheck, PositionSpec, PositionView, PostalGameView, PuzzleGroupView,
-    RatingPointView, ServerBotsView, SessionId, SessionView, SetupStatsView, SpsaStepView, StartedBotView,
-    StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView, WatchView,
+    AnalysisMode, ApiError, ArchivedTestView, BotInfoView, ChatArchiveDay, ChatArchiveEarlier,
+    ChatArchiveMonth, ChatMessageView, ChatRoomView, EngineCatalogView, EngineIdentity, EngineOption,
+    EngineOutput, EngineSpec, ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter,
+    LibraryPageView, MatchSpec, MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView,
+    PlayerProfileView, PlayerRecordView, PositionCheck, PositionSpec, PositionView, PostalGameView,
+    PuzzleGroupView, RatingPointView, ServerBotsView, SessionId, SessionView, SetupStatsView, SpsaStepView,
+    StartedBotView, StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView,
+    WatchView,
 };
 
 #[tauri::command]
@@ -255,6 +256,16 @@ pub fn answer_takeback(state: State<Backend>, session: SessionId, accept: bool) 
 #[tauri::command]
 pub fn set_continue_turns(state: State<Backend>, session: SessionId, on: bool) -> Result<(), ApiError> {
     state.set_continue_turns(session, on)
+}
+
+#[tauri::command]
+pub fn set_analysis_mode(
+    state: State<Backend>,
+    session: SessionId,
+    mode: AnalysisMode,
+    budget: Option<u32>,
+) -> Result<(), ApiError> {
+    state.set_analysis_mode(session, mode, budget)
 }
 
 #[tauri::command]
