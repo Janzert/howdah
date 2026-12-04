@@ -2834,8 +2834,14 @@ impl Session {
     /// glyph, and for a move that lost ground the engine's line as a
     /// folded variation.
     pub fn annotate_game(&mut self) -> Result<(), ApiError> {
-        let Some(engine) = self.analysis.as_ref().map(|a| a.name.clone()) else {
-            return Err(ApiError::state("analysis is off"));
+        // The running engine's name, else the stored lines' source.
+        let engine = match &self.analysis {
+            Some(a) => a.name.clone(),
+            None if self.analysis_open => match self.shown_source() {
+                Some(source) => source.into_owned(),
+                None => return Err(ApiError::state("no analysis to mark from")),
+            },
+            None => return Err(ApiError::state("analysis is off")),
         };
         let marks: Vec<(NodeId, Glyph, AnalysisLine)> = (self.tree.main_line().into_iter())
             .filter_map(|n| self.judge_move(n).map(|(g, l)| (n, g, l.clone())))
@@ -6095,6 +6101,21 @@ mod tests {
         let mark = mark_of(&judged(0, 400, "Md2n")).unwrap();
         assert_eq!(mark.best.as_deref(), Some("Md2n"), "the engine's choice");
         assert!(mark.line.is_empty(), "no preview of the worse line");
+    }
+
+    #[test]
+    fn annotating_works_from_stored_lines_without_an_engine() {
+        let mut s = judged(0, -400, "Md2n");
+        s.set_engine_author("e", "Eng 1.0".into());
+        s.set_analysis(None).unwrap();
+        assert!(mark_of(&s).is_some(), "the stored lines still mark it");
+        s.annotate_game().unwrap();
+        let tree = s.view().tree;
+        let line = s.tree.main_line();
+        let alt = tree.iter().find(|m| m.parent == line[2] && m.id != line[3]).unwrap();
+        assert_eq!(alt.intro.as_deref(), Some("Eng 1.0 +0.00"), "named by its source");
+        s.set_analysis_open(false).unwrap();
+        assert!(s.annotate_game().is_err(), "analysis is off");
     }
 
     #[test]
