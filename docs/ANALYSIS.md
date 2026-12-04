@@ -5,7 +5,8 @@ design was reviewed with Brian, and availability, setups and partial
 turns were settled (see "Decided"). Where the build differs from the
 sections below, "As built" says how. A rework (sources, viewing
 without an engine, game and position modes, analysis files) is
-drafted in "Rework", not built.
+drafted in "Rework"; its first step, sources, is built (2026-12-03),
+the rest isn't.
 
 Analysis mode runs an engine on the position the board shows, without
 playing. It restarts as you move around the game, and its best line can
@@ -780,6 +781,31 @@ by source; an engine in the list is one way to make lines for a source.
 - Turning a line into `%eval` for a record, judging moves (`judge_move`)
   and the run's priorities read the shown source, as they read the
   analysis engine's lines now.
+
+**As built** (step 1, 2026-12-03):
+
+- `Session.evals` and `evals_unsaved` are keyed by author. The
+  controller still passes the engine id (`store_analysis`,
+  `stored_analysis`), which `source_of` turns into its author. Until
+  that's known, lines go under `UNNAMED` and the id; `set_engine_author`
+  moves them to the author, and they're saved from then on. They never
+  reach the database or the view's `shownSource` under that name.
+- `Library::get_evals` reads every author (`position_data_by_all`).
+  The saver also gives the session the authors `local_engines`
+  remembers (`know_engine_authors`), so the engine used last shows its
+  lines before it runs in this session.
+- `shown_source` picks, in order: the running engine's source; the
+  chosen source (`preferred_source`) if the game has lines from it;
+  the last-used engine's source (`preferred_engine`) if it has; and
+  else the source with the most lines in the game. The last step is
+  there so stored lines still show with nothing chosen. It goes away
+  once the picker (step 2) lets the user choose.
+- The frontend keeps both choices as settings. `analysisSource`
+  follows the running engine's `shownSource`. Each board sends both
+  with `set_analysis_source`, the engine as `analysisEngine` resolves
+  it to an installed one. Both are kept across games in the session.
+- There's no picker yet. Until step 2, a source is chosen by running
+  its engine.
 
 ### Open, running, stopped
 

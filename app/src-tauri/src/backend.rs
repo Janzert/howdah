@@ -522,6 +522,20 @@ impl Backend {
         })
     }
 
+    /// The analysis source the user chose last and the engine they
+    /// analysed with last, for what a game shows without a running engine.
+    pub fn set_analysis_source(
+        &self,
+        id: SessionId,
+        source: Option<String>,
+        engine: Option<String>,
+    ) -> Result<(), ApiError> {
+        self.mutate(id, |s| {
+            s.set_preferred_source(source, engine);
+            Ok(Vec::new())
+        })
+    }
+
     pub fn setup_swap(&self, id: SessionId, a: Square, b: Square) -> Result<(), ApiError> {
         self.mutate(id, |s| s.setup_swap(a, b))
     }
@@ -1703,6 +1717,9 @@ impl Backend {
             "request_takeback" => ok(self.request_takeback(sid()?)?),
             "answer_takeback" => ok(self.answer_takeback(sid()?, arg(args, "accept")?)?),
             "set_continue_turns" => ok(self.set_continue_turns(sid()?, arg(args, "on")?)?),
+            "set_analysis_source" => {
+                ok(self.set_analysis_source(sid()?, arg(args, "source")?, arg(args, "engine")?)?)
+            }
             "setup_swap" => ok(self.setup_swap(sid()?, arg(args, "a")?, arg(args, "b")?)?),
             "commit_setup" => ok(self.commit_setup(sid()?)?),
             "start_match" => ok(self.start_match(sid()?, &arg(args, "spec")?)?),

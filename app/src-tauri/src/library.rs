@@ -111,24 +111,17 @@ impl Library {
         }
     }
 
-    /// The lines kept for positions `hashes`, by the app's engines: each
-    /// with the engine's id in the engine list.
+    /// The lines kept for positions `hashes` by every author, installed
+    /// here or not: each with its author.
     pub fn get_evals(&self, hashes: &[u64]) -> Vec<(String, u64, StoredEval)> {
-        let authors = self.authors().clone();
-        let names: Vec<String> = authors.values().cloned().collect();
-        if names.is_empty() {
-            return Vec::new();
-        }
         let found =
-            self.with("reading evals", |db| db.position_data(EVAL, hashes, &names)).unwrap_or_default();
-        let mut out = Vec::new();
-        for d in found {
-            let Some(stored) = StoredEval::decode(&d.payload) else { continue };
-            for (engine, _) in authors.iter().filter(|(_, a)| **a == d.author) {
-                out.push((engine.clone(), d.hash, stored.clone()));
-            }
-        }
-        out
+            self.with("reading evals", |db| db.position_data_by_all(EVAL, hashes)).unwrap_or_default();
+        found.into_iter().filter_map(|d| Some((d.author, d.hash, StoredEval::decode(&d.payload)?))).collect()
+    }
+
+    /// The app's engines (their ids in the engine list) and their authors.
+    pub fn engine_authors(&self) -> HashMap<String, String> {
+        self.authors().clone()
     }
 
     /// A library in memory, for tests.
@@ -699,35 +692,38 @@ fn sync_evals(library: &Library, session: &Mutex<Session>) -> bool {
     if !library.is_open() {
         return false;
     }
-    let (authors, unsaved, lookups, generation) = {
+    let known = library.engine_authors();
+    let (authors, unsaved, lookups, generation, learned) = {
         let mut s = lock(session);
-        (s.engine_authors().clone(), s.take_unsaved_evals(), s.take_eval_lookups(), s.generation())
+        let learned = s.know_engine_authors(&known);
+        (s.engine_authors().clone(), s.take_unsaved_evals(), s.take_eval_lookups(), s.generation(), learned)
     };
     library.learn_authors(&authors);
     let writes: Vec<PositionDatum> = unsaved
         .into_iter()
-        .filter_map(|(engine, hash, line)| {
-            let author = authors.get(&engine)?.clone();
-            Some(PositionDatum { hash, author, payload: StoredEval::from_line(&line).encode() })
+        .map(|(author, hash, line)| PositionDatum {
+            hash,
+            author,
+            payload: StoredEval::from_line(&line).encode(),
         })
         .collect();
     library.put_evals(&writes);
     if lookups.is_empty() {
-        return false;
+        return learned;
     }
     let hashes: Vec<u64> = lookups.iter().map(|&(_, h)| h).collect();
     let found = library.get_evals(&hashes);
     if found.is_empty() {
-        return false;
+        return learned;
     }
     let mut s = lock(session);
     if s.generation() != generation {
-        return false;
+        return learned;
     }
-    let mut changed = false;
-    for (engine, hash, stored) in found {
+    let mut changed = learned;
+    for (author, hash, stored) in found {
         for &(node, _) in lookups.iter().filter(|&&(_, h)| h == hash) {
-            changed |= s.merge_stored_eval(&engine, node, &stored);
+            changed |= s.merge_stored_eval(&author, node, &stored);
         }
     }
     changed
@@ -930,6 +926,54 @@ mod tests {
         assert_eq!(engine_author(Some("OpFor"), Some("2026.10.6"), "OpFor (mine)"), "OpFor 2026.10.6");
         assert_eq!(engine_author(Some("bot_Sharp 2026"), Some("2026"), "Sharp"), "bot_Sharp 2026");
         assert_eq!(engine_author(None, None, "My engine"), "My engine");
+    }
+
+    #[test]
+    fn evals_of_engines_not_installed_show() {
+        let library = Library::in_memory();
+        let session = Mutex::new(Session::new());
+        session.lock().unwrap().load_record(
+            GameRecord::parse(
+                "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Da2 Hb2 Cc2 Ed2 Me2 Hf2 Cg2 Dh2\n\
+                 1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 da7 hb7 cc7 ed7 me7 hf7 cg7 dh7\n2g Ed2n\n",
+            )
+            .unwrap(),
+        );
+        let (node, hash) = {
+            let s = session.lock().unwrap();
+            let tree = s.saveable().unwrap().tree;
+            let n = *tree.main_line().last().unwrap();
+            (n, tree[n].position().hash())
+        };
+        let stored = |cr| StoredEval {
+            v: 1,
+            depth: Some("10".into()),
+            eval: Some(StoredScore::CentiRabbits { cr, chance: None }),
+            nodes: None,
+            pv: Vec::new(),
+            time_ms: Some(1000),
+            runner_up_lead: None,
+        };
+        // Lines from another computer: no engine here has either author.
+        library.put_evals(&[
+            PositionDatum { hash, author: "Clew 1.0 r009".into(), payload: stored(40).encode() },
+            PositionDatum { hash, author: "bot_Sharp 2026".into(), payload: stored(-20).encode() },
+        ]);
+        assert!(save_session(&library, &session, &Mutex::new(None)));
+        let mut s = session.lock().unwrap();
+        assert!(s.view().shown_source.is_some(), "one of them shows");
+        s.set_preferred_source(Some("bot_Sharp 2026".into()), None);
+        assert_eq!(s.view().shown_source.as_deref(), Some("bot_Sharp 2026"));
+        let shown = s.view().stored_analysis;
+        assert_eq!(
+            shown.map(|l| (l.node, l.eval)),
+            Some((node, Some(crate::dto::Eval::CentiRabbits { value: -20, chance: None })))
+        );
+        s.set_preferred_source(Some("Clew 1.0 r009".into()), None);
+        assert_eq!(
+            s.view().stored_analysis.and_then(|l| l.eval),
+            Some(crate::dto::Eval::CentiRabbits { value: 40, chance: None })
+        );
     }
 
     #[test]

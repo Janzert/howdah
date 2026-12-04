@@ -545,11 +545,11 @@ checked again when read.
 - The engine's author is only known once it has started, so the app's
   engine ids and their authors are kept in a local table
   (`local_engines`, the third migration; this computer's alone, not for
-  sharing). Until an engine has run once, its stored evals can't be
-  found.
-- Evals by other authors (another engine version, or later someone
-  else's) are kept but not shown yet; choosing among them is for the
-  sharing step.
+  sharing). It lets an engine's stored evals show before it runs in
+  a session.
+- Evals by every author are looked up, whether or not their engine is
+  installed (another version, another computer's). A board shows one
+  source at a time (see ANALYSIS.md, "Sources").
 - **Nothing stored shows in a game the user is playing online** (Brian,
   2026-11-17): stored evals follow the rule for analysis
   (`Session::analysis_allowed`), so while the user plays an arimaa.com

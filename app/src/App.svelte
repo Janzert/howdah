@@ -316,6 +316,15 @@
   $effect(() => {
     api.setContinueTurns(settings.continueTurns).catch(() => {});
   });
+  $effect(() => {
+    const engine = analysisEngine(engines, settings.analysisEngine)?.id ?? null;
+    api.setAnalysisSource(settings.analysisSource, engine).catch(() => {});
+  });
+  // A running engine's source becomes the one shown by default.
+  $effect(() => {
+    const source = view?.analysisEngine != null ? view.shownSource : null;
+    if (source != null && source !== settings.analysisSource) settings.analysisSource = source;
+  });
 
   function flash(text: string) {
     message = text;

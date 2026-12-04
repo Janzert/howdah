@@ -216,6 +216,10 @@ function makeApi(sid: () => SessionId | null) {
     /** Accepts or declines the opponent's takeback request. */
     answerTakeback: (accept: boolean) => invoke<void>('answer_takeback', { session: sid(), accept }),
     setContinueTurns: (on: boolean) => invoke<void>('set_continue_turns', { session: sid(), on }),
+    /** The source shown without a running engine: the one chosen last, else
+     * the lines of the engine used last (`engine`, an id). */
+    setAnalysisSource: (source: string | null, engine: string | null) =>
+      invoke<void>('set_analysis_source', { session: sid(), source, engine }),
     setupSwap: (a: Square, b: Square) => invoke<void>('setup_swap', { session: sid(), a, b }),
     commitSetup: () => invoke<void>('commit_setup', { session: sid() }),
     startMatch: (spec: MatchSpec) => invoke<void>('start_match', { session: sid(), spec }),

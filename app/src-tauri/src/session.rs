@@ -28,6 +28,7 @@
 //! [`Session::answer_takeback`]). No engine is asked to move in such a
 //! game yet.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -536,12 +537,16 @@ pub struct Session {
     /// while the game went on at the server): analysis stays refused
     /// until another game is loaded, which resets the session.
     left_online: bool,
-    /// The deepest line each engine found at each node, by engine id:
-    /// depths and evals don't compare across engines.
+    /// The line from the most search at each node, by source: the author
+    /// the database keeps them under (`id name` and `id version`), or
+    /// [`UNNAMED`] and the engine id until a running engine's author is
+    /// known. Depths and evals don't compare across sources.
     evals: HashMap<String, HashMap<NodeId, AnalysisLine>>,
-    /// The engine whose evals are shown: the analysis engine, or the last
-    /// one after analysis is turned off.
-    evals_engine: Option<String>,
+    /// The source the user last chose (`analysisSource`) and the engine
+    /// they last analysed with (`analysisEngine`), for
+    /// [`Session::shown_source`]; kept across games.
+    preferred_source: Option<String>,
+    preferred_engine: Option<String>,
     /// The run of analysis over the whole game, while there is one.
     /// A run of analysis over the whole game (`sweep.rs`); what it finds
     /// goes in `evals` like any other analysis.
@@ -561,7 +566,7 @@ pub struct Session {
     /// The game in the database this one is saved as, once it is.
     db_id: Option<i64>,
     /// Lines in `evals` found since they were last written to the
-    /// database, by engine and node.
+    /// database, by source and node.
     evals_unsaved: HashSet<(String, NodeId)>,
     /// Nodes whose positions the database has been asked about.
     evals_looked_up: HashSet<NodeId>,
@@ -570,6 +575,10 @@ pub struct Session {
     /// games.
     engine_authors: HashMap<String, String>,
 }
+
+/// Starts the source of a running engine's lines until its author is
+/// known (then the engine id follows); never written to the database.
+const UNNAMED: &str = "\u{0}engine:";
 
 /// How many of each side's engine output lines a session keeps.
 const OUTPUT_KEPT: usize = 150;
@@ -637,7 +646,8 @@ impl Session {
             analysis: None,
             left_online: false,
             evals: HashMap::new(),
-            evals_engine: None,
+            preferred_source: None,
+            preferred_engine: None,
             sweep: None,
             continue_turns: true,
             puzzle: None,
@@ -660,6 +670,7 @@ impl Session {
         let (analysis, continue_turns, output_seq) =
             (self.analysis.take(), self.continue_turns, self.output_seq);
         let engine_authors = std::mem::take(&mut self.engine_authors);
+        let preferred = (self.preferred_source.take(), self.preferred_engine.take());
         // In a server's game, the server's results are the game's.
         let mut tree = tree;
         tree.set_repetition_immobilization(!matchup.as_ref().is_some_and(Match::server_clock));
@@ -669,6 +680,7 @@ impl Session {
         self.continue_turns = continue_turns;
         self.output_seq = output_seq;
         self.engine_authors = engine_authors;
+        (self.preferred_source, self.preferred_engine) = preferred;
         self.matchup = matchup;
         self.refresh();
     }
@@ -2029,12 +2041,49 @@ impl Session {
         GameRecord { tags: self.tags.clone(), tree }.to_record()
     }
 
-    /// The shown engine's lines by node; none while analysis isn't allowed.
+    /// The shown source's lines by node; none while analysis isn't allowed.
     fn shown_evals(&self) -> Option<&HashMap<NodeId, AnalysisLine>> {
         if !self.analysis_allowed() {
             return None;
         }
-        self.evals.get(self.evals_engine.as_ref()?)
+        self.evals.get(self.shown_source()?.as_ref())
+    }
+
+    /// The source whose lines are shown (the eval bar, the graph, the move
+    /// list's evals and marks, the record's `%eval`, a run's priorities):
+    /// the running engine's; else the one the user chose last, when the
+    /// game has lines from it; else the engine they analysed with last,
+    /// when it has; else the source with the most lines.
+    fn shown_source(&self) -> Option<Cow<'_, str>> {
+        if let Some(a) = &self.analysis {
+            return Some(self.source_of(&a.id));
+        }
+        let has = |s: &str| self.evals.get(s).is_some_and(|l| !l.is_empty());
+        if let Some(s) = self.preferred_source.as_deref().filter(|s| has(s)) {
+            return Some(Cow::Borrowed(s));
+        }
+        if let Some(s) = self.preferred_engine.as_deref().map(|e| self.source_of(e)).filter(|s| has(s)) {
+            return Some(s);
+        }
+        let most = self.evals.iter().filter(|(_, l)| !l.is_empty());
+        most.max_by_key(|(s, l)| (l.len(), std::cmp::Reverse(*s))).map(|(s, _)| Cow::Borrowed(s.as_str()))
+    }
+
+    /// The source `engine` (its id in the engine list) keeps its lines
+    /// under: its author once known.
+    fn source_of(&self, engine: &str) -> Cow<'_, str> {
+        match self.engine_authors.get(engine) {
+            Some(a) => Cow::Borrowed(a),
+            None => Cow::Owned(format!("{UNNAMED}{engine}")),
+        }
+    }
+
+    /// The source the user chose (`analysisSource`) and the engine they
+    /// analysed with last (`analysisEngine`, if it's still installed), so
+    /// a game without a running engine shows what they last looked at.
+    pub fn set_preferred_source(&mut self, source: Option<String>, engine: Option<String>) {
+        self.preferred_source = source;
+        self.preferred_engine = engine;
     }
 
     /// What the record could carry, for the Record dialog's options: evals
@@ -2174,7 +2223,10 @@ impl Session {
             self.sweep = None;
         }
         if let Some(e) = &engine {
-            self.evals_engine = Some(e.id.clone());
+            self.preferred_engine = Some(e.id.clone());
+            if let Some(author) = self.engine_authors.get(&e.id) {
+                self.preferred_source = Some(author.clone());
+            }
         }
         self.analysis = engine.map(|e| AnalysisEngine { options, ..e });
         Ok(())
@@ -2291,12 +2343,13 @@ impl Session {
         {
             line.truncate(i + 1);
         }
+        let shown = self.shown_evals();
         (0..line.len())
             .map(|i| {
                 let n = line[i];
                 let node = &self.tree[n];
                 let setup = self.tree.setup_due(n);
-                let stored = self.shown_eval(n);
+                let stored = shown.and_then(|l| l.get(&n));
                 let share = match node.result() {
                     Some(r) if node.is_terminal() => Some(f64::from(u8::from(r.winner == Color::Gold))),
                     _ => stored.and_then(|l| l.eval).map(gold_share),
@@ -2438,24 +2491,55 @@ impl Session {
         })
     }
 
-    /// Keeps `line` as what `engine` found at its node, unless a deeper
-    /// line is kept already. Lines for an old game are ignored.
+    /// Keeps `line` as what `engine` (its id in the engine list) found at
+    /// its node, under the engine's source, unless a line from more search
+    /// is kept already. Lines for an old game are ignored.
     pub fn store_analysis(&mut self, generation: u64, engine: &str, line: &AnalysisLine) {
         if generation != self.generation || !self.tree.contains(line.node) {
             return;
         }
-        self.evals_engine.get_or_insert_with(|| engine.to_string());
-        let evals = self.evals.entry(engine.to_string()).or_default();
+        let source = self.source_of(engine).into_owned();
+        let evals = self.evals.entry(source.clone()).or_default();
         if !evals.get(&line.node).is_some_and(|old| more_search(old, line)) {
             evals.insert(line.node, line.clone());
-            self.evals_unsaved.insert((engine.to_string(), line.node));
+            self.evals_unsaved.insert((source, line.node));
         }
     }
 
     /// Records the author engine `engine` (its id in the engine list)
-    /// keeps its evals under in the database.
+    /// keeps its evals under in the database, as it starts. Lines it found
+    /// before then move to the author's, and the running engine's author
+    /// becomes the source chosen.
     pub fn set_engine_author(&mut self, engine: &str, author: String) {
+        let unnamed = format!("{UNNAMED}{engine}");
+        if let Some(lines) = self.evals.remove(&unnamed) {
+            let evals = self.evals.entry(author.clone()).or_default();
+            for (node, line) in lines {
+                if !evals.get(&node).is_some_and(|old| more_search(old, &line)) {
+                    evals.insert(node, line);
+                    self.evals_unsaved.insert((author.clone(), node));
+                }
+            }
+            self.evals_unsaved.retain(|(s, _)| *s != unnamed);
+        }
+        if self.analysis.as_ref().is_some_and(|a| a.id == engine) {
+            self.preferred_source = Some(author.clone());
+        }
         self.engine_authors.insert(engine.to_string(), author);
+    }
+
+    /// Learns the authors of engines that haven't started in this session
+    /// (from the database's `local_engines`), so the engine used last can
+    /// show its lines before it runs. Returns whether any was new.
+    pub fn know_engine_authors(&mut self, known: &HashMap<String, String>) -> bool {
+        let mut new = false;
+        for (engine, author) in known {
+            if !self.engine_authors.contains_key(engine) {
+                self.set_engine_author(engine, author.clone());
+                new = true;
+            }
+        }
+        new
     }
 
     pub fn engine_authors(&self) -> &HashMap<String, String> {
@@ -2463,18 +2547,18 @@ impl Session {
     }
 
     /// The lines found since the last call, to write to the database: each
-    /// with its engine and its position's hash. Lines from engines whose
+    /// with its author and its position's hash. Lines from engines whose
     /// author isn't known yet wait.
     pub fn take_unsaved_evals(&mut self) -> Vec<(String, u64, AnalysisLine)> {
         let mut out = Vec::new();
         let unsaved = std::mem::take(&mut self.evals_unsaved);
-        for (engine, node) in unsaved {
-            let Some(line) = self.evals.get(&engine).and_then(|e| e.get(&node)) else { continue };
-            if !self.engine_authors.contains_key(&engine) || !self.tree.contains(node) {
-                self.evals_unsaved.insert((engine, node));
+        for (source, node) in unsaved {
+            let Some(line) = self.evals.get(&source).and_then(|e| e.get(&node)) else { continue };
+            if source.starts_with(UNNAMED) || !self.tree.contains(node) {
+                self.evals_unsaved.insert((source, node));
                 continue;
             }
-            out.push((engine, self.tree[node].position().hash(), line.clone()));
+            out.push((source, self.tree[node].position().hash(), line.clone()));
         }
         out
     }
@@ -2501,29 +2585,31 @@ impl Session {
         out
     }
 
-    /// A line for `node` from the database: its PV checked from the node,
-    /// and kept unless the session has one from more search. Returns
-    /// whether it was kept.
-    pub fn merge_stored_eval(&mut self, engine: &str, node: NodeId, stored: &StoredEval) -> bool {
+    /// A line for `node` from the database by `author`, whether or not
+    /// its engine is installed: its PV checked from the node, and kept
+    /// unless the session has one from more search. Returns whether it
+    /// was kept.
+    pub fn merge_stored_eval(&mut self, author: &str, node: NodeId, stored: &StoredEval) -> bool {
         if !self.analysis_allowed() {
             return false;
         }
         let Ok(game) = self.tree.to_game(node) else { return false };
         let (pv, _) = crate::controller::validate_pv(&game, &stored.pv);
         let line = stored.line(node, pv);
-        let evals = self.evals.entry(engine.to_string()).or_default();
+        let evals = self.evals.entry(author.to_string()).or_default();
         if evals.get(&node).is_some_and(|old| !more_search(&line, old)) {
             return false;
         }
         evals.insert(node, line);
-        // Stored evals show without turning analysis on.
-        self.evals_engine.get_or_insert_with(|| engine.to_string());
         true
     }
 
-    /// The line kept for `node` by [`Session::store_analysis`].
+    /// The line kept for `node` under `engine`'s source (see
+    /// [`Session::store_analysis`]).
     pub fn stored_analysis(&self, generation: u64, engine: &str, node: NodeId) -> Option<&AnalysisLine> {
-        (generation == self.generation).then(|| self.evals.get(engine)?.get(&node)).flatten()
+        (generation == self.generation)
+            .then(|| self.evals.get(self.source_of(engine).as_ref())?.get(&node))
+            .flatten()
     }
 
     /// The line the shown engine has for `node`; none while analysis isn't
@@ -2636,7 +2722,7 @@ impl Session {
             return;
         }
         let mover = self.tree[parent].position().side_to_move();
-        for (engine, evals) in &mut self.evals {
+        for (source, evals) in &mut self.evals {
             let Some(line) = evals.get(&parent) else { continue };
             if !line.pv.first().is_some_and(|t| same_move(&self.tree, parent, &t.notation, node)) {
                 continue;
@@ -2653,7 +2739,7 @@ impl Session {
                 continue;
             }
             evals.insert(node, carried);
-            self.evals_unsaved.insert((engine.clone(), node));
+            self.evals_unsaved.insert((source.clone(), node));
         }
     }
 
@@ -3389,6 +3475,10 @@ impl Session {
             }),
             live_ply: self.matchup.as_ref().and_then(|m| self.line.iter().position(|&n| n == m.live)),
             analysis_engine: self.analysis.as_ref().map(|a| a.id.clone()),
+            shown_source: self
+                .shown_source()
+                .filter(|s| self.analysis_allowed() && !s.starts_with(UNNAMED))
+                .map(Cow::into_owned),
             puzzle: self.puzzle_view(),
             analysis_options: self.analysis.as_ref().map(|a| a.options.clone()).unwrap_or_default(),
             analysis_allowed: self.analysis_allowed(),
@@ -5889,33 +5979,33 @@ mod tests {
         let searched = AnalysisLine {
             eval: Some(Eval::CentiRabbits { value: 25, chance: Some(530) }),
             pv: pv(&["Md2n", "ee7s", "Ee2n"]),
-            ..s.evals["e"][&line[2]].clone()
+            ..s.evals[s.source_of("e").as_ref()][&line[2]].clone()
         };
         s.set_engine_author("e", "E 1".into());
         s.store_analysis(s.generation(), "e", &searched);
         s.take_unsaved_evals();
         s.add_line(line[2], &strings(&["Md2n", "ee7s"])).unwrap();
         let first = s.tree[line[2]].children()[1];
-        let carried = s.evals["e"][&first].clone();
+        let carried = s.evals[s.source_of("e").as_ref()][&first].clone();
         assert_eq!(carried.eval, searched.eval);
         assert_eq!(carried.pv, pv(&["ee7s", "Ee2n"]));
         assert_eq!(carried.time_ms, searched.time_ms);
         let shown = s.view().tree.into_iter().find(|m| m.id == first).unwrap();
         assert_eq!(shown.eval, searched.eval, "shown in the move list");
         let second = s.tree[first].children()[0];
-        assert!(!s.evals["e"].contains_key(&second), "only the first move");
+        assert!(!s.evals[s.source_of("e").as_ref()].contains_key(&second), "only the first move");
         assert_eq!(s.take_unsaved_evals().len(), 1, "saved with the game's evals");
 
         // A search of the move itself with more time stays.
         let longer = AnalysisLine { node: first, time_ms: Some(5000), ..carried.clone() };
         s.store_analysis(s.generation(), "e", &longer);
         s.add_line(line[2], &strings(&["Md2n"])).unwrap();
-        assert_eq!(s.evals["e"][&first].time_ms, Some(5000));
+        assert_eq!(s.evals[s.source_of("e").as_ref()][&first].time_ms, Some(5000));
 
         // A move other than the engine's gets nothing.
         s.add_line(line[2], &strings(&["Cc2n"])).unwrap();
         let other = s.tree[line[2]].children()[2];
-        assert!(!s.evals["e"].contains_key(&other));
+        assert!(!s.evals[s.source_of("e").as_ref()].contains_key(&other));
     }
 
     #[test]
@@ -5924,12 +6014,15 @@ mod tests {
         let line = s.tree.main_line();
         let win = AnalysisLine {
             eval: Some(Eval::Decided { winner: Color::Gold, turns: Some(3) }),
-            ..s.evals["e"][&line[2]].clone()
+            ..s.evals[s.source_of("e").as_ref()][&line[2]].clone()
         };
         s.store_analysis(s.generation(), "e", &win);
         s.add_line(line[2], &strings(&["Md2n"])).unwrap();
         let first = s.tree[line[2]].children()[1];
-        assert_eq!(s.evals["e"][&first].eval, Some(Eval::Decided { winner: Color::Gold, turns: Some(2) }));
+        assert_eq!(
+            s.evals[s.source_of("e").as_ref()][&first].eval,
+            Some(Eval::Decided { winner: Color::Gold, turns: Some(2) })
+        );
     }
 
     #[test]
@@ -5938,14 +6031,21 @@ mod tests {
         s.annotate_game().unwrap();
         let line = s.tree.main_line();
         let alt = s.tree[line[2]].children()[1];
-        assert_eq!(s.evals["e"][&alt].eval, Some(Eval::CentiRabbits { value: 0, chance: None }));
+        assert_eq!(
+            s.evals[s.source_of("e").as_ref()][&alt].eval,
+            Some(Eval::CentiRabbits { value: 0, chance: None })
+        );
     }
 
     #[test]
     fn evals_and_win_chances_go_in_the_record_only_when_asked() {
         let mut s = judged(35, -120, "Md2n");
         let line = s.tree.main_line();
-        let with = |node, eval| AnalysisLine { node, eval: Some(eval), ..s.evals["e"][&line[3]].clone() };
+        let with = |node, eval| AnalysisLine {
+            node,
+            eval: Some(eval),
+            ..s.evals[s.source_of("e").as_ref()][&line[3]].clone()
+        };
         let chance = with(line[3], Eval::CentiRabbits { value: -120, chance: Some(377) });
         let proven = with(line[4], Eval::Decided { winner: Color::Silver, turns: Some(3) });
         s.store_analysis(s.generation(), "e", &chance);
@@ -6063,6 +6163,53 @@ mod tests {
             OUTPUT_KEPT as u64 + 3,
             "numbers go on"
         );
+    }
+
+    #[test]
+    fn the_shown_source_falls_back_from_the_chosen_one_to_the_last_engine() {
+        let mut s = Session::new();
+        s.load(SAMPLE).unwrap();
+        let g = s.generation();
+        let at = |s: &Session, depth: &str| AnalysisLine {
+            node: s.cursor_node(),
+            depth: Some(depth.into()),
+            eval: None,
+            pv: Vec::new(),
+            nodes: None,
+            time_ms: None,
+            runner_up_lead: None,
+        };
+        // A running engine's lines wait under its id until its author is
+        // known, then move there and can be saved.
+        analysing(&mut s);
+        s.store_analysis(g, "e", &at(&s, "4"));
+        assert!(s.take_unsaved_evals().is_empty());
+        assert_eq!(s.view().shown_source, None, "no author yet");
+        s.set_engine_author("e", "E 1".into());
+        assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
+        assert_eq!(s.take_unsaved_evals().iter().map(|(a, _, _)| a.as_str()).collect::<Vec<_>>(), ["E 1"]);
+        s.set_analysis(None).unwrap();
+        assert_eq!(s.view().shown_source.as_deref(), Some("E 1"), "chosen by running it");
+        // Another source with more lines; the chosen one still shows.
+        s.set_engine_author("f", "F 2".into());
+        s.store_analysis(g, "f", &at(&s, "6"));
+        s.goto(2).unwrap();
+        s.store_analysis(g, "f", &at(&s, "6"));
+        assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
+        // A chosen source without lines here falls back to the engine used
+        // last, then to the source with the most lines.
+        s.set_preferred_source(Some("Gone 3".into()), Some("e".into()));
+        assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
+        s.set_preferred_source(Some("Gone 3".into()), Some("g".into()));
+        assert_eq!(s.view().shown_source.as_deref(), Some("F 2"));
+        // Kept across games, falling back while the new one has no lines.
+        s.set_preferred_source(Some("E 1".into()), None);
+        s.load(SAMPLE).unwrap();
+        assert_eq!(s.view().shown_source, None);
+        s.store_analysis(s.generation(), "f", &at(&s, "6"));
+        assert_eq!(s.view().shown_source.as_deref(), Some("F 2"));
+        s.store_analysis(s.generation(), "e", &at(&s, "2"));
+        assert_eq!(s.view().shown_source.as_deref(), Some("E 1"));
     }
 
     #[test]

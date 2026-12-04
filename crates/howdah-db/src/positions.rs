@@ -52,6 +52,13 @@ impl Database {
         hashes: &[u64],
         authors: &[String],
     ) -> Result<Vec<PositionDatum>> {
+        let mut data = self.position_data_by_all(kind, hashes)?;
+        data.retain(|d| authors.contains(&d.author));
+        Ok(data)
+    }
+
+    /// The data of `kind` on the positions `hashes`, by every author.
+    pub fn position_data_by_all(&self, kind: &str, hashes: &[u64]) -> Result<Vec<PositionDatum>> {
         let mut q = self
             .connection()
             .prepare_cached("SELECT author, payload FROM position_data WHERE hash = ?1 AND kind = ?2")?;
@@ -60,9 +67,7 @@ impl Database {
             let rows = q.query_map(params![key(hash), kind], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;
             for row in rows {
                 let (author, payload) = row?;
-                if authors.contains(&author) {
-                    out.push(PositionDatum { hash, author, payload });
-                }
+                out.push(PositionDatum { hash, author, payload });
             }
         }
         Ok(out)

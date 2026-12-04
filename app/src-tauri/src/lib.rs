@@ -147,6 +147,7 @@ pub fn run() {
             commands::cancel_turn,
             commands::commit_turn,
             commands::set_continue_turns,
+            commands::set_analysis_source,
             commands::take_back,
             commands::request_takeback,
             commands::answer_takeback,

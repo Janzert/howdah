@@ -873,8 +873,13 @@ plans the engine test and tournament runner.
     release's version when it gives none), which the analysis actor
     reports in `ActorEvent::Started` and the session keeps by engine id
     (`engine_authors`); the database's `local_engines` table remembers
-    it, so stored evals show before the engine runs. Lines of an engine
-    whose author isn't known yet wait. Nothing stored is looked up,
+    it, so stored evals show before the engine runs. `Session.evals` is
+    keyed by author (a source), and lookups bring every author's lines,
+    installed here or not. Lines of an engine whose author isn't known
+    yet wait under `UNNAMED`. `Session::shown_source` picks the source
+    shown: the running engine's, else the chosen one
+    (`set_analysis_source`, the `analysisSource` setting), else the
+    last-used engine's, else the one with the most lines. Nothing stored is looked up,
     merged or shown while `analysis_allowed` is false (a game the user
     plays online), so earlier analysis never shows in a game being
     played; the lookups happen once it's over.

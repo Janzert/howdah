@@ -169,6 +169,11 @@ livePly: number | null,
  */
 analysisEngine: string | null, 
 /**
+ * The source (an engine's author, `id name` and `id version`) whose
+ * lines are shown: the running engine's, else the one chosen last.
+ */
+shownSource: string | null, 
+/**
  * The analysis engine's options for this session (over its saved ones).
  */
 analysisOptions: Array<EngineOption>, 

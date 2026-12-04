@@ -258,6 +258,16 @@ pub fn set_continue_turns(state: State<Backend>, session: SessionId, on: bool) -
 }
 
 #[tauri::command]
+pub fn set_analysis_source(
+    state: State<Backend>,
+    session: SessionId,
+    source: Option<String>,
+    engine: Option<String>,
+) -> Result<(), ApiError> {
+    state.set_analysis_source(session, source, engine)
+}
+
+#[tauri::command]
 pub fn setup_swap(state: State<Backend>, session: SessionId, a: Square, b: Square) -> Result<(), ApiError> {
     state.setup_swap(session, a, b)
 }

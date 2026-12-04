@@ -56,6 +56,9 @@ export interface SettingsData {
   boardsInWindows: boolean;
   /** The engine analysis last used (an engine id). */
   analysisEngine: string | null;
+  /** The analysis source last shown: an engine's author (`id name` and
+   * `id version`), whose lines a game shows without a running engine. */
+  analysisSource: string | null;
   moveTimes: MoveTimes;
   /** Leave the gameroom's chat room when playing a rated game against a
    * person that isn't postal, or an event game. */
@@ -92,6 +95,7 @@ export const DEFAULTS: SettingsData = {
   humanAtBottom: true,
   boardsInWindows: false,
   analysisEngine: null,
+  analysisSource: null,
   moveTimes: 'off',
   leaveChatForGames: true,
   chatFontSize: 14,
@@ -152,6 +156,7 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
   if (typeof raw.humanAtBottom === 'boolean') s.humanAtBottom = raw.humanAtBottom;
   if (typeof raw.boardsInWindows === 'boolean') s.boardsInWindows = raw.boardsInWindows;
   if (typeof raw.analysisEngine === 'string') s.analysisEngine = raw.analysisEngine;
+  if (typeof raw.analysisSource === 'string') s.analysisSource = raw.analysisSource;
   if (raw.moveTimes === 'off' || raw.moveTimes === 'move' || raw.moveTimes === 'game') s.moveTimes = raw.moveTimes;
   if (typeof raw.leaveChatForGames === 'boolean') s.leaveChatForGames = raw.leaveChatForGames;
   if (typeof raw.chatFontSize === 'number' && Number.isFinite(raw.chatFontSize)) {
@@ -315,6 +320,13 @@ class Settings {
   }
   set analysisEngine(v: string | null) {
     this.update({ analysisEngine: v });
+  }
+
+  get analysisSource() {
+    return this.#data.analysisSource;
+  }
+  set analysisSource(v: string | null) {
+    this.update({ analysisSource: v });
   }
 
   get moveTimes() {
