@@ -26,8 +26,15 @@ pub const MIN_PRIORITY: f64 = 0.02;
 const UNEVALUATED_QUICKS: u32 = 8;
 /// How near a mark's threshold a drop must be to count, in share.
 const NEAR_THRESHOLD: f64 = 0.05;
-/// The marks' thresholds (`MARK_DROPS` in the session).
-const THRESHOLDS: [f64; 3] = [0.10, 0.15, 0.25];
+/// How much of the eval bar's share a move must lose to be marked `?!`,
+/// `?` and `??` (`MARK_DROPS` in the session). Above the noise between
+/// searches of a second or so: Sharp's and OpFor's evals change by 0.08
+/// and 0.12 or more across a tenth of their own choices (`docs/ANALYSIS.md`,
+/// "Marks").
+pub const DROP_THRESHOLDS: [f64; 3] = [0.10, 0.15, 0.25];
+/// How much better than the engine's own choice a move must turn out to be
+/// marked `!?`, `!` and `!!` (`MARK_GAINS` in the session).
+pub const GAIN_THRESHOLDS: [f64; 3] = [0.10, 0.15, 0.25];
 /// The quick pass's time for priorities when no run has set one.
 pub const DEFAULT_QUICK: Duration = Duration::from_secs(1);
 /// The quick pass's time a position in a run without a budget.
@@ -515,7 +522,7 @@ pub fn unsettled(
 
 /// How much more search could change the move from `entries[i]`: the
 /// self-consistency gap when it was the engine's choice, otherwise how near
-/// its drop is to a mark's threshold, or how far it beat the engine's
+/// its drop or gain is to a mark's threshold, or how far it beat the engine's
 /// choice, by how open that choice still was (a search far from changing
 /// its mind won't find the move played by doubling); weighted by how close
 /// the game is.
@@ -529,8 +536,10 @@ fn move_signal(entries: &[Entry], i: usize) -> Option<f64> {
     let signal = if a.next_is_choice {
         drop.abs()
     } else {
-        let near =
-            THRESHOLDS.iter().map(|t| (NEAR_THRESHOLD - (drop - t).abs()).max(0.0)).fold(0.0, f64::max);
+        let near = (DROP_THRESHOLDS.iter().map(|t| drop - t))
+            .chain(GAIN_THRESHOLDS.iter().map(|t| -drop - t))
+            .map(|d| (NEAR_THRESHOLD - d.abs()).max(0.0))
+            .fold(0.0, f64::max);
         near.max(-drop * a.open.unwrap_or(1.0))
     };
     Some(signal * closeness(sa).max(closeness(sb)))
@@ -780,6 +789,19 @@ mod tests {
         // Silver's move loses 0.11, near the 0.10 threshold.
         let mut es = entries(&[0.5, 0.5, 0.61, 0.61]);
         es[1].next_is_choice = false;
+        let mut run = Run::new(&es, Some(Duration::from_secs(60)));
+        quick_pass(&mut run, &es);
+        run.refresh(&es, false);
+        let batch: Vec<NodeId> = run.batch.iter().map(|&(n, _)| n).collect();
+        assert_eq!(batch, vec![es[1].node, es[2].node]);
+    }
+
+    #[test]
+    fn a_gain_near_a_threshold_is_refined_on_both_sides() {
+        // Silver's move gains 0.11 on the engine's choice, near `!?`'s 0.10.
+        let mut es = entries(&[0.5, 0.5, 0.39, 0.39]);
+        es[1].next_is_choice = false;
+        es[1].open = Some(0.0);
         let mut run = Run::new(&es, Some(Duration::from_secs(60)));
         quick_pass(&mut run, &es);
         run.refresh(&es, false);

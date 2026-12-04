@@ -151,6 +151,14 @@ describe('markTitle', () => {
       'Dubious, by the engine (provisional: more search may change it)',
     );
   });
+  it('praises a move better than the engine’s choice', () => {
+    expect(markTitle({ glyph: '!!', best: 'Ee2n', provisional: false, eval: null, line: [] })).toBe(
+      'Brilliant, by the engine. Better than its choice, Ee2n',
+    );
+    expect(markTitle({ glyph: '!?', best: null, provisional: false, eval: null, line: [] })).toBe(
+      'Interesting, by the engine',
+    );
+  });
 });
 
 describe('sweepText', () => {

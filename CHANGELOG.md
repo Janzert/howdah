@@ -9,6 +9,10 @@ young).
 
 ### Added
 
+- Analysis marks good moves too: a move that turns out better than the
+  engine's own choice gets `!?`, `!` or `!!` in the move list, beside
+  the `?!`, `?` and `??` for moves that lose ground, and **Add marks**
+  adds them to the game.
 - A link in the chat room (or its archive) to a game's analysis, such
   as a bot posts, gets an "Open analysis on a board" button under it.
   It brings the analysis into the game database and opens the game

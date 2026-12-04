@@ -168,6 +168,8 @@
               class="mark"
               class:blunder={m.mark.glyph === '??'}
               class:mistake={m.mark.glyph === '?'}
+              class:good={m.mark.glyph === '!'}
+              class:brilliant={m.mark.glyph === '!!'}
               class:provisional={m.mark.provisional}
               title={markTitle(m.mark)}>{m.mark.glyph}</span
             >{/if}{#if m.folded}<span class="folded">+{m.folded}</span>{/if}</span
@@ -360,6 +362,12 @@
   }
   .mark.blunder {
     color: #d9534f;
+  }
+  .mark.good {
+    color: var(--accent);
+  }
+  .mark.brilliant {
+    color: var(--clock-ok);
   }
   .current .mark {
     color: inherit;

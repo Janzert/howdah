@@ -93,10 +93,29 @@ export function formatChance(tenths: number): string {
   return `${(tenths / 10).toFixed(1)}%`;
 }
 
+const MARK_NAMES: Record<string, string> = {
+  '??': 'Blunder',
+  '?': 'Mistake',
+  '?!': 'Dubious',
+  '!!': 'Brilliant',
+  '!': 'Good move',
+  '!?': 'Interesting',
+};
+
+/** Whether a mark praises the move (better than the engine's own choice). */
+export function isGainMark(mark: MoveMark): boolean {
+  return mark.glyph.startsWith('!');
+}
+
 /** What a mark's glyph says, with the engine's choice if there is one. */
 export function markTitle(mark: MoveMark): string {
-  const name = mark.glyph === '??' ? 'Blunder' : mark.glyph === '?' ? 'Mistake' : 'Dubious';
-  const text = mark.best ? `${name}, by the engine. Best was ${mark.best}` : `${name}, by the engine`;
+  const name = MARK_NAMES[mark.glyph] ?? mark.glyph;
+  const best = !mark.best
+    ? ''
+    : isGainMark(mark)
+      ? `. Better than its choice, ${mark.best}`
+      : `. Best was ${mark.best}`;
+  const text = `${name}, by the engine${best}`;
   return mark.provisional ? `${text} (provisional: more search may change it)` : text;
 }
 

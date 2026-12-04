@@ -319,10 +319,29 @@ impl AnalysisTarget {
 }
 
 /// How much of the eval bar's share a move must lose to be marked, worst
-/// first. A rabbit from an even position is about 0.08. Share rather than
-/// rabbits, since the same drop matters less the further ahead a side is.
-const MARK_DROPS: [(f64, Glyph); 3] =
-    [(0.25, Glyph::BLUNDER), (0.15, Glyph::MISTAKE), (0.10, Glyph::DUBIOUS)];
+/// first (`sweep::DROP_THRESHOLDS`). A rabbit from an even position is
+/// about 0.08. Share rather than rabbits, since the same drop matters less
+/// the further ahead a side is.
+const MARK_DROPS: [(f64, Glyph); 3] = [
+    (sweep::DROP_THRESHOLDS[2], Glyph::BLUNDER),
+    (sweep::DROP_THRESHOLDS[1], Glyph::MISTAKE),
+    (sweep::DROP_THRESHOLDS[0], Glyph::DUBIOUS),
+];
+
+/// How much better than the engine's own choice a move must turn out (the
+/// eval after it against the eval before) to be marked, best first
+/// (`sweep::GAIN_THRESHOLDS`).
+const MARK_GAINS: [(f64, Glyph); 3] = [
+    (sweep::GAIN_THRESHOLDS[2], Glyph::BRILLIANT),
+    (sweep::GAIN_THRESHOLDS[1], Glyph::GOOD),
+    (sweep::GAIN_THRESHOLDS[0], Glyph::INTERESTING),
+];
+
+/// Whether a mark's glyph praises the move (`!!`, `!`, `!?`) rather than
+/// faulting it.
+fn is_gain(glyph: Glyph) -> bool {
+    MARK_GAINS.iter().any(|&(_, g)| g == glyph)
+}
 
 /// How many turns of an engine's line `annotate_game` adds.
 const ANNOTATED_TURNS: usize = 8;
@@ -2785,9 +2804,11 @@ impl Session {
     }
 
     /// How analysis judges `id`'s move, from the shown engine's evals
-    /// before and after it: the glyph, and the line it preferred. Nothing
-    /// if the move already has a glyph, or is the engine's own choice (its
-    /// eval just changed its mind). Setups aren't judged.
+    /// before and after it: the glyph, and the line it preferred. A move
+    /// that loses ground is faulted (`MARK_DROPS`); one that turns out
+    /// better than the engine's own choice is praised (`MARK_GAINS`).
+    /// Nothing if the move already has a glyph, or is the engine's own
+    /// choice (its eval just changed its mind). Setups aren't judged.
     fn judge_move(&self, id: NodeId) -> Option<(Glyph, &AnalysisLine)> {
         let node = &self.tree[id];
         let parent = node.parent()?;
@@ -2804,12 +2825,14 @@ impl Session {
         if line.pv.first().is_some_and(|t| same_move(&self.tree, parent, &t.notation, id)) {
             return None;
         }
-        let &(_, glyph) = MARK_DROPS.iter().find(|(d, _)| drop >= *d)?;
+        let &(_, glyph) = (MARK_DROPS.iter().find(|(d, _)| drop >= *d))
+            .or_else(|| MARK_GAINS.iter().find(|(g, _)| -drop >= *g))?;
         Some((glyph, line))
     }
 
     /// Adds analysis's marks on the main line to the game: each move's
-    /// glyph, and the engine's line as a folded variation.
+    /// glyph, and for a move that lost ground the engine's line as a
+    /// folded variation.
     pub fn annotate_game(&mut self) -> Result<(), ApiError> {
         let Some(engine) = self.analysis.as_ref().map(|a| a.name.clone()) else {
             return Err(ApiError::state("analysis is off"));
@@ -2824,6 +2847,10 @@ impl Session {
         let mut firsts = Vec::new();
         for (node, glyph, line) in marks {
             tree.annotation_mut(node).map_err(ApiError::illegal)?.set_glyph(glyph);
+            if is_gain(glyph) {
+                // The engine's line is the worse one here: nothing to add.
+                continue;
+            }
             let parent = line.node;
             let known = tree[parent].children().len();
             let mut at = parent;
@@ -3715,7 +3742,7 @@ impl Session {
                 best: line.pv.first().map(|t| t.notation.clone()),
                 provisional: self.mark_provisional(id),
                 eval: line.eval,
-                line: if self.has_child_move(line.node, line.pv.first()) {
+                line: if is_gain(glyph) || self.has_child_move(line.node, line.pv.first()) {
                     Vec::new()
                 } else {
                     line.pv.iter().take(ANNOTATED_TURNS).cloned().collect()
@@ -6055,8 +6082,29 @@ mod tests {
         assert_eq!(glyph(-150), Some("?!".into()));
         assert_eq!(glyph(-250), Some("?".into()));
         assert_eq!(glyph(-400), Some("??".into()));
-        assert_eq!(glyph(400), None, "a gain");
         assert_eq!(mark_of(&judged(0, -400, "Md2n")).unwrap().best.as_deref(), Some("Md2n"));
+    }
+
+    #[test]
+    fn moves_better_than_the_engines_choice_are_praised() {
+        let glyph = |after| mark_of(&judged(0, after, "Md2n")).map(|m| m.glyph);
+        assert_eq!(glyph(60), None, "a small gain");
+        assert_eq!(glyph(150), Some("!?".into()));
+        assert_eq!(glyph(250), Some("!".into()));
+        assert_eq!(glyph(400), Some("!!".into()));
+        let mark = mark_of(&judged(0, 400, "Md2n")).unwrap();
+        assert_eq!(mark.best.as_deref(), Some("Md2n"), "the engine's choice");
+        assert!(mark.line.is_empty(), "no preview of the worse line");
+    }
+
+    #[test]
+    fn annotating_a_praised_move_adds_only_its_glyph() {
+        let mut s = judged(0, 400, "Md2n");
+        s.annotate_game().unwrap();
+        let tree = s.view().tree;
+        assert_eq!(tree[2].glyphs, ["!!"]);
+        let line = s.tree.main_line();
+        assert_eq!(s.tree[line[2]].children().len(), 1, "no variation");
     }
 
     #[test]

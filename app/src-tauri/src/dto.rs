@@ -148,13 +148,15 @@ pub struct PriorAnalysis {
     pub agrees: bool,
 }
 
-/// A move analysis found lost ground, from the evals before and after it.
-/// It isn't part of the game until it's added (`annotate_game`).
+/// A move analysis found lost ground, or turned out better than the
+/// engine's own choice, from the evals before and after it. It isn't part
+/// of the game until it's added (`annotate_game`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MoveMark {
-    /// `?!`, `?` or `??`.
+    /// `?!`, `?` or `??` for a move that lost ground; `!?`, `!` or `!!`
+    /// for one better than the engine's choice.
     pub glyph: String,
     /// The engine's choice instead, in notation.
     pub best: Option<String>,
@@ -164,7 +166,7 @@ pub struct MoveMark {
     pub eval: Option<Eval>,
     /// The start of the engine's line from the position before the move,
     /// to show as a preview under it. Empty when the game already has its
-    /// first move there.
+    /// first move there, and for a move better than the engine's choice.
     pub line: Vec<PvTurn>,
 }
 

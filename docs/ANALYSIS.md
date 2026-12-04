@@ -401,7 +401,9 @@ set time; since 2026-11-14 it takes a time for the whole game
 ### Marks
 
 Moves that lose ground get `?!`, `?` or `??` in the move list
-(`MoveNodeView.mark`). Other clients were checked first (2026-10-31):
+(`MoveNodeView.mark`), and moves that turn out better than the engine's
+own choice `!?`, `!` or `!!` (2026-12-04, after botdesk's analysis page,
+which marks both as lichess does). Other clients were checked first (2026-10-31):
 lichess grades by the drop in winning chance and exports a glyph, a
 comment and the engine's line as a variation; En Croissant's report adds
 annotations and variations; Scid adds variations, optionally only on
@@ -429,10 +431,47 @@ blunders; KaTrain marks moves and adds a line only when asked. Here:
   the move played (Sharp in a 3-minute run over game 671901 between two
   strong humans: 10 of 74 moves), so this is wanted for most moves, not
   only marked ones.
-- **Thresholds** are drops in the eval bar's share (`MARK_DROPS`): 0.10,
-  0.15 and 0.25, against the mover. The bar's curve means the same drop in
-  rabbits counts for less when far ahead. They're first guesses, to tune
-  by use.
+- **Thresholds** are changes in the eval bar's share, from the mover's
+  side (`sweep::DROP_THRESHOLDS`, `GAIN_THRESHOLDS`): 0.10, 0.15 and 0.25
+  each way. The bar's curve means the same drop in rabbits counts for less
+  when far ahead.
+- **Praise** compares the eval after the move with the engine's eval of
+  its own choice: a move that beat it found something the search missed.
+  Such a mark gets no preview line and `annotate_game` adds only its
+  glyph, since the engine's line is the worse one there.
+- **Measured noise** (2026-12-04). The engine's own choices show how far
+  an eval moves between two searches with no mistake in between. Clew
+  over 11 games at 30 minutes a game (botdesk's runs): its own choices
+  moved by 0.031 at the 90th percentile and 0.042 at the 95th, and 7 of
+  257 by 0.05 or more. Sharp at 1 s a position over four of those games:
+  0.081 and 0.092, 5 of 40 by 0.05 or more. OpFor at 1 s: 0.12 and 0.16,
+  14 of 42, partly from proven wins and losses it reports at 1 s and
+  drops a move later. So lichess's thresholds, which botdesk uses (0.05,
+  0.10, 0.15 of the chance), suit Clew's long runs, but would mark noise
+  as `?!` for Sharp and OpFor at a second a position, where these sit
+  above it. Real gains are rare: other moves beat the engine's choice by
+  0.10 or more 2 times in 509 for Clew, 1 in 207 for Sharp and 2 in 209
+  for OpFor.
+- **Where the marks land** (2026-12-04): games 672433 and 672348, each
+  with three Clew analyses (15, 30 and 45 minutes a game) and Sharp and
+  OpFor at 1 s and 10 s a position, all marked by these thresholds.
+  Clew's runs agree: 6 moves are marked by two of the three, and its
+  45- and 15-minute runs share 6 of their 7 and 8 marks. Sharp agrees
+  with itself (8 of its 9 marks at 1 s come back at 10 s, which marks 12)
+  but not with Clew (2 of those 6). OpFor agrees with neither (10 of its
+  19 marks at 1 s come back at 10 s, which marks 14; 3 of Clew's 6).
+  Longer searches don't make Sharp's marks fewer. Most of Sharp's extra
+  marks come from the side to move: around 672433's move 38 its gold
+  share at 10 s is 0.82, 0.69, 0.83, 0.71 from one position to the next,
+  so each move from either side drops by about 0.13 and gets `?!`.
+  Clew's evals there don't swing (0.64, 0.61, 0.64, 0.65). On average
+  the engine's own choices lose 0.012 (Sharp) and 0.021 (OpFor) of the
+  share, against 0.00 for Clew, but in such stretches it's ten times
+  that. Comparing a move with the engine's choice after both (same side
+  to move) would cancel the swing, at a search more for each move that
+  isn't the engine's choice. Praise is fragile too: 672433's 41g gets
+  `!!` from Clew's 30-minute run and OpFor at 1 s, while Clew's other
+  two runs, Sharp and OpFor at 10 s all pick 41g themselves.
 - **The engine's own choice is never marked**, since then the eval only
   changed its mind between searches. Turns are compared by their steps in
   any order.
@@ -481,8 +520,8 @@ order of value; the weights are first guesses, to tune as below.
   `evals`.
 - **Spikes.** A position whose eval is far from both neighbours', on the
   same side, usually hides a tactic one search missed.
-- **A mark that could change.** A move whose drop is near one of
-  `MARK_DROPS`' thresholds could gain or lose a mark with more search. A
+- **A mark that could change.** A move whose drop or gain is near one
+  of the marks' thresholds could gain or lose a mark with more search. A
   move far from every threshold, or one matching the PV's first turn
   (which is never marked), is settled as far as marks go.
 - **Unsettled search.** The best turn changed in the last iteration or
