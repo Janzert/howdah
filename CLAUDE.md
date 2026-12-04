@@ -1249,7 +1249,15 @@ plans the engine test and tournament runner.
     link, `ChatPlanView`, shows a `MiniBoard` of its end, and it and the
     link open a board with `load_game`; game and puzzle links open theirs,
     and `browserCanOpen` leaves Open in browser out of a link's menu for
-    pages behind the gameroom's Referer gate), and
+    pages behind the gameroom's Referer gate; a link to an analysis
+    file gets "Open analysis on a board" under it, while the link still
+    opens in the browser: `analysis_link.rs` says which links could be
+    one (https, a `.json`, or a directory or its `index.html` with
+    `analysis.json` beside it) and asks for the file's first KB
+    (`analysis_link`, once a link per window, `gameroom/analysisLinks.ts`),
+    and `import_analysis_link` fetches it and imports it as Import…
+    would, keeping earlier lines, then the board opens the game
+    (`MergeReport::first_game`) showing the file's source), and
     `darkMode.svelte.ts` follows the appearance for colors worked out in
     code.
     `ChatRoomTab` is the chat room, with `LiveGames` above its log

@@ -204,19 +204,6 @@ impl Library {
         path: &Path,
         earlier: EarlierLines,
     ) -> Result<(LibraryImportView, Vec<(i64, GameRecord)>), ApiError> {
-        // Read under the same lock as the import, before any board's save
-        // can write its older copy over a joined game.
-        fn joined(
-            db: &mut Database,
-            report: howdah_db::MergeReport,
-        ) -> howdah_db::Result<(howdah_db::MergeReport, Vec<(i64, GameRecord)>)> {
-            let games = report
-                .games_joined
-                .iter()
-                .map(|&id| Ok((id, db.load(id)?.to_record())))
-                .collect::<howdah_db::Result<_>>()?;
-            Ok((report, games))
-        }
         let name =
             path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
         let mut head = [0u8; 16];
@@ -238,8 +225,7 @@ impl Library {
                 "analysis",
                 Some(1),
                 self.try_with(|db| {
-                    let report =
-                        db.import_analysis(&record, &author, &format!("{author} analysis"), EVAL, &data)?;
+                    let report = put_analysis(db, &record, &author, &data)?;
                     joined(db, report)
                 })?,
             )
@@ -265,6 +251,36 @@ impl Library {
                 })?,
             )
         };
+        Ok((self.import_view(kind, name, records, &report)?, joined))
+    }
+
+    /// Imports an analysis file's text (one fetched from a link, `name`),
+    /// keeping lines the game here has from the file's source. Also
+    /// returns the games joined, as [`Library::import`] does, and the
+    /// game here the file's game is, with the file's source.
+    pub fn import_analysis_text(
+        &self,
+        text: &str,
+        name: &str,
+    ) -> Result<(LibraryImportView, JoinedGames, i64, String), ApiError> {
+        let (record, author, data) = read_analysis_text(text, name)?;
+        let (report, joined) = self.try_with(|db| {
+            let report = put_analysis(db, &record, &author, &data)?;
+            joined(db, report)
+        })?;
+        let game =
+            report.first_game.ok_or_else(|| ApiError::state(format!("{name}: its game wasn't kept")))?;
+        Ok((self.import_view("analysis", name.into(), Some(1), &report)?, joined, game, author))
+    }
+
+    /// What an import did, for the app.
+    fn import_view(
+        &self,
+        kind: &str,
+        name: String,
+        records: Option<u32>,
+        report: &howdah_db::MergeReport,
+    ) -> Result<LibraryImportView, ApiError> {
         let earlier_view = self.try_with(|db| {
             report
                 .earlier
@@ -281,7 +297,7 @@ impl Library {
                 })
                 .collect::<howdah_db::Result<Vec<_>>>()
         })?;
-        let view = LibraryImportView {
+        Ok(LibraryImportView {
             kind: kind.into(),
             name,
             records,
@@ -296,8 +312,7 @@ impl Library {
             undecided: report.undecided,
             earlier: earlier_view,
             lines_removed: report.lines_removed,
-        };
-        Ok((view, joined))
+        })
     }
 
     /// Where the database's contents came from: this computer first, then
@@ -643,13 +658,46 @@ const MAX_RECORD_FILE: u64 = 256 << 20;
 /// An analysis file's game, its source's author, and its lines as
 /// position data on the game's main line (a line past its end is
 /// refused).
+/// The games here an import joined into, by id, as they are after it.
+pub type JoinedGames = Vec<(i64, GameRecord)>;
+
+/// A merge's report with the games here it joined into, as they are
+/// right after it: read under the same lock as the import, before any
+/// board's save can write its older copy over a joined game.
+fn joined(
+    db: &mut Database,
+    report: howdah_db::MergeReport,
+) -> howdah_db::Result<(howdah_db::MergeReport, Vec<(i64, GameRecord)>)> {
+    let games = report
+        .games_joined
+        .iter()
+        .map(|&id| Ok((id, db.load(id)?.to_record())))
+        .collect::<howdah_db::Result<_>>()?;
+    Ok((report, games))
+}
+
+/// Puts an analysis file's game and lines in the database, under one
+/// origin for its source.
+fn put_analysis(
+    db: &mut Database,
+    record: &GameRecord,
+    author: &str,
+    data: &[PositionDatum],
+) -> howdah_db::Result<howdah_db::MergeReport> {
+    db.import_analysis(record, author, &format!("{author} analysis"), EVAL, data)
+}
+
 fn read_analysis_file(path: &Path, name: &str) -> Result<(GameRecord, String, Vec<PositionDatum>), ApiError> {
     let size = std::fs::metadata(path).map_err(|e| ApiError::state(format!("{name}: {e}")))?.len();
     if size > MAX_RECORD_FILE {
         return Err(ApiError::state(format!("{name} is too large for an analysis file")));
     }
     let text = std::fs::read_to_string(path).map_err(|e| ApiError::state(format!("{name}: {e}")))?;
-    let file = AnalysisFile::parse(&text).map_err(|e| ApiError::illegal(format!("{name}: {e}")))?;
+    read_analysis_text(&text, name)
+}
+
+fn read_analysis_text(text: &str, name: &str) -> Result<(GameRecord, String, Vec<PositionDatum>), ApiError> {
+    let file = AnalysisFile::parse(text).map_err(|e| ApiError::illegal(format!("{name}: {e}")))?;
     let record =
         GameRecord::parse(&file.game).map_err(|e| ApiError::illegal(format!("{name}: its game: {e}")))?;
     let main = record.tree.main_line();
@@ -1021,6 +1069,17 @@ mod tests {
         let b = Library::in_memory();
         let (view, _) = b.import(&path, EarlierLines::Keep).unwrap();
         assert_eq!((view.kind.as_str(), view.games_added, view.evals_added), ("analysis", 1, 2));
+        // The same file's text (from a chat link) says which game it became,
+        // the one already here, and its source.
+        let (view, _, game, source) = b.import_analysis_text(&file.to_json(), "link").unwrap();
+        assert_eq!((view.games_added, view.games_kept), (0, 1));
+        assert_eq!(source, author);
+        assert!(b.try_with(|db| db.load(game)).unwrap().to_record().to_record().contains("2g Ed2n"));
+        let c = Library::in_memory();
+        c.try_with(|db| db.save(&GameData::from_record(&GameRecord::parse(record).unwrap()))).unwrap();
+        let (view, _, game_c, _) = c.import_analysis_text(&file.to_json(), "link").unwrap();
+        assert_eq!(view.evals_added, 2);
+        assert!(c.try_with(|db| db.load(game_c)).unwrap().to_record().to_record().contains("2g Ed2n"));
         let session = session_on(&b);
         {
             let mut s = session.lock().unwrap();

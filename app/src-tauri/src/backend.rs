@@ -1533,8 +1533,44 @@ impl Backend {
         } else {
             Default::default()
         };
+        self.take_joined(&joined, &replaced);
+        Ok(view)
+    }
+
+    /// The analysis file a chat link leads to, if it leads to one
+    /// (`analysis_link::probe`): its address, else `None`.
+    pub async fn analysis_link(&self, url: String) -> Option<String> {
+        crate::analysis_link::probe(&url).await
+    }
+
+    /// Fetches the analysis file at `file` (from [`Backend::analysis_link`])
+    /// and imports it into the game database, keeping lines already there
+    /// from its source, as an Import… of the file would. Says which game
+    /// to open and the source to show.
+    pub async fn import_analysis_link(&self, file: String) -> Result<crate::dto::AnalysisLinkView, ApiError> {
+        let text = crate::analysis_link::fetch_file(&file).await?;
+        let library = self.library.clone();
         let handles: Vec<Arc<SessionHandle>> = self.sessions().values().cloned().collect();
-        for (id, record) in &joined {
+        let (view, joined, game, source) = tauri::async_runtime::spawn_blocking(move || {
+            for h in &handles {
+                library::save_session(&library, &h.session, &h.saved);
+            }
+            library.import_analysis_text(&text, &file)
+        })
+        .await
+        .map_err(|e| ApiError::state(format!("the import stopped: {e}")))??;
+        self.take_joined(&joined, &Default::default());
+        Ok(crate::dto::AnalysisLinkView { game, source, import: view })
+    }
+
+    /// Boards showing a game an import joined into take the joined game in.
+    fn take_joined(
+        &self,
+        joined: &[(i64, howdah_arimaa::GameRecord)],
+        replaced: &std::collections::HashSet<i64>,
+    ) {
+        let handles: Vec<Arc<SessionHandle>> = self.sessions().values().cloned().collect();
+        for (id, record) in joined {
             for h in &handles {
                 // A board unchanged since its save takes the stored game as
                 // it is (newer comments, removed lines); one edited since
@@ -1548,7 +1584,6 @@ impl Backend {
                 }
             }
         }
-        Ok(view)
     }
 
     /// The sources of the game database's contents.
@@ -1994,6 +2029,8 @@ impl Backend {
             "delete_library_game" => ok(self.delete_library_game(arg(args, "game")?)?),
             "library_export" => ok(self.library_export(arg(args, "spec")?, arg(args, "path")?).await?),
             "library_import" => ok(self.library_import(arg(args, "path")?, arg(args, "earlier")?).await?),
+            "analysis_link" => ok(self.analysis_link(arg(args, "url")?).await),
+            "import_analysis_link" => ok(self.import_analysis_link(arg(args, "file")?).await?),
             "library_sources" => ok(self.library_sources().await?),
             "library_remove_source" => ok(self.library_remove_source(arg(args, "source")?).await?),
             "library_eval_engines" => ok(self.library_eval_engines()?),

@@ -2245,6 +2245,18 @@ pub struct LibraryExportView {
     pub evals: i64,
 }
 
+/// An analysis file from a chat link, imported: the game to open (in
+/// the game database) and the source to show.
+#[derive(Clone, Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AnalysisLinkView {
+    #[ts(type = "number")]
+    pub game: i64,
+    pub source: String,
+    pub import: LibraryImportView,
+}
+
 /// What an import (a shared database or a record file) did.
 #[derive(Clone, Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

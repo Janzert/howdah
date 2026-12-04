@@ -1007,6 +1007,17 @@ Proposed: **an analysis file**, JSON, one game and one source:
   don't. Runs over the game still count a position's search by its
   time, as that only decides what to search next.
 
+- **From a chat link** (2026-12-04): a link in the chat room or its
+  archive to a page with `analysis.json` beside it (botdesk's analyses)
+  or to the file itself gets "Open analysis on a board" under it. The
+  link still opens in the browser. Whether it's one is found by asking
+  for the file's first KB (a range request; https only, and only for
+  links ending in `/`, `/index.html` or `.json`), once a link per
+  window. The button fetches the file, imports it into the game
+  database as Import… would (keeping lines already there from the
+  source), and opens the game on a board with analysis open on the
+  file's source, which becomes the chosen one.
+
 ### Several engines (later)
 
 What the above keeps open:

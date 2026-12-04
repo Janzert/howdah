@@ -71,6 +71,9 @@ pub struct MergeReport {
     /// The games here whose trees or annotations a join changed (by id),
     /// so a board showing one can take the joined game in.
     pub games_joined: Vec<i64>,
+    /// The game here (by id) that the import's first game became or
+    /// joined: for a one-game import, the game to open.
+    pub first_game: Option<i64>,
     /// Games here with lines from the import's source that the import's
     /// own lines don't include ([`EarlierLines`]).
     pub earlier: Vec<Earlier>,
@@ -462,6 +465,7 @@ impl MergeReport {
         self.position_data_added += o.position_data_added;
         self.position_data_replaced += o.position_data_replaced;
         self.games_joined.extend(o.games_joined);
+        self.first_game = self.first_game.or(o.first_game);
         self.earlier.extend(o.earlier);
         self.undecided |= o.undecided;
         self.lines_removed += o.lines_removed;
@@ -757,6 +761,8 @@ fn merge_attached(
         ),
         [],
     )? as i64;
+    report.first_game =
+        tx.query_row("SELECT dst FROM temp.gmap ORDER BY src LIMIT 1", [], |r| r.get(0)).optional()?;
     tx.execute_batch("DROP TABLE temp.pmap; DROP TABLE temp.gmap; DROP TABLE temp.omap;")?;
     tx.commit()?;
     Ok(report)
@@ -1198,10 +1204,17 @@ mod tests {
         let report = main.merge_from(&base_path, "base").unwrap();
         assert_eq!(
             report,
-            MergeReport { games_added: 1, games_filled: 1, games_kept: 1, ..Default::default() }
+            MergeReport {
+                games_added: 1,
+                games_filled: 1,
+                games_kept: 1,
+                first_game: report.first_game,
+                ..Default::default()
+            }
         );
         assert_eq!(main.game_count().unwrap(), 4);
         let added = main.find_source("arimaa.com", "1").unwrap().unwrap();
+        assert_eq!(report.first_game, Some(added), "the other's first game is the one added");
         let g = main.load(added).unwrap();
         assert_eq!(g.players[0].site_id.as_deref(), Some("10"));
         assert_eq!(g.tags, [("Mode".to_string(), "IGS".to_string())]);

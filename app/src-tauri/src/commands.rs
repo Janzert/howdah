@@ -1108,6 +1108,19 @@ pub async fn library_import(
 }
 
 #[tauri::command]
+pub async fn analysis_link(state: State<'_, Backend>, url: String) -> Result<Option<String>, ApiError> {
+    Ok(state.analysis_link(url).await)
+}
+
+#[tauri::command]
+pub async fn import_analysis_link(
+    state: State<'_, Backend>,
+    file: String,
+) -> Result<crate::dto::AnalysisLinkView, ApiError> {
+    state.import_analysis_link(file).await
+}
+
+#[tauri::command]
 pub async fn library_sources(
     state: State<'_, Backend>,
 ) -> Result<Vec<crate::dto::LibrarySourceView>, ApiError> {

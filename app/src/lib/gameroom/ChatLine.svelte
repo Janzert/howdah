@@ -5,8 +5,11 @@
   // someone coming or going. The chat room and its archive both use it,
   // and the chat room's preview of a message being written (no time, a
   // spoiler shown). A position link shows its final position and opens on a
-  // board.
+  // board. A link to an analysis file (a bot's analysis of a game) gets a
+  // button under it that opens the analysis on a board, while the link
+  // itself still opens in the browser.
   import { api } from '../api';
+  import { analysisFileFor } from './analysisLinks';
   import type { ChatEventView } from '../bindings/ChatEventView';
   import type { ChatPartView } from '../bindings/ChatPartView';
   import MiniBoard from '@howdah/board/board/MiniBoard.svelte';
@@ -59,6 +62,39 @@
     else api.openUrl(p.url).catch(() => {});
   }
 
+  /** Each link's analysis file, once found to have one. A preview's
+   * links are being typed, so they aren't asked about. */
+  let analysisFiles = $state<Record<string, string>>({});
+  $effect(() => {
+    if (preview) return;
+    for (const p of e.parts) {
+      if (p.type !== 'link' || p.plan || p.game || p.puzzle) continue;
+      const url = p.url;
+      void analysisFileFor(url).then((file) => {
+        if (file) analysisFiles[url] = file;
+      });
+    }
+  });
+
+  /** Imports the analysis into the game database and opens its game on a
+   * board, showing the analysis's source. */
+  function openAnalysis(ev: MouseEvent, file: string) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    gameroom.enter(
+      async (a) => {
+        const found = await api.importAnalysisLink(file);
+        // The source chosen last is what a new board shows.
+        settings.analysisSource = found.source;
+        await a.openLibraryGame(found.game);
+        await a.setAnalysisSource(found.source, null);
+        await a.setAnalysisOpen(true);
+      },
+      undefined,
+      'Loading the analysis…',
+    );
+  }
+
   // Listening only while the menu is open: a log can have thousands of lines.
   $effect(() => {
     if (!menu) return;
@@ -91,6 +127,11 @@
           >{#if plan.knowsSide}<span class="side"
               >{plan.position.sideToMove === 'gold' ? 'Gold' : 'Silver'} to move</span
             >{/if}</button
+        >{/if}{#if analysisFiles[p.url]}{@const file = analysisFiles[p.url]}<button
+          class="analysis"
+          title="Open this analysis on a board (the link opens it in the browser)"
+          onclick={(ev) => openAnalysis(ev, file)}
+          onkeydown={(k) => k.stopPropagation()}>Open analysis on a board</button
         >{/if}{:else if p.type === 'face'}<span class="face" title={p.symbol} role="img" aria-label={p.symbol}
         >{FACE_EMOJI[p.name] ?? p.symbol}</span
       >{:else}<svg class="piece" viewBox="0 0 {SQ} {SQ}" role="img" aria-label="{p.color} {p.piece}"
@@ -188,6 +229,15 @@
     border: none;
     background: none;
     color: var(--muted);
+    font-size: 12px;
+    font-style: normal;
+    cursor: pointer;
+  }
+  .analysis {
+    display: block;
+    width: fit-content;
+    margin: 3px 0;
+    padding: 2px 8px;
     font-size: 12px;
     font-style: normal;
     cursor: pointer;

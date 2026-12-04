@@ -5,6 +5,7 @@
 //! it for the UI.
 
 pub mod analysis_file;
+mod analysis_link;
 pub mod backend;
 pub mod base;
 mod chat_archive;
@@ -222,6 +223,8 @@ pub fn run() {
             commands::delete_library_game,
             commands::library_export,
             commands::library_import,
+            commands::analysis_link,
+            commands::import_analysis_link,
             commands::library_sources,
             commands::library_remove_source,
             commands::library_eval_engines,

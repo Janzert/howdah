@@ -2,6 +2,7 @@
 // Mutating commands resolve with nothing; the new state arrives as a
 // `game://changed` event (see events.ts).
 import { invoke } from './ipc';
+import type { AnalysisLinkView } from './bindings/AnalysisLinkView';
 import type { ChatArchiveDay } from './bindings/ChatArchiveDay';
 import type { ChatArchiveEarlier } from './bindings/ChatArchiveEarlier';
 import type { ChatArchiveMonth } from './bindings/ChatArchiveMonth';
@@ -154,6 +155,12 @@ function makeApi(sid: () => SessionId | null) {
      * the import stops and lists them (`undecided`) if there are any. */
     libraryImport: (path: string, earlier?: 'replace' | 'keep') =>
       invoke<LibraryImportView>('library_import', { path, earlier: earlier ?? null }),
+    /** The analysis file a chat link leads to (its address), or null:
+     * asks for the file's first bytes, for links that could be one. */
+    analysisLink: (url: string) => invoke<string | null>('analysis_link', { url }),
+    /** Fetches the analysis file at `file` (from `analysisLink`) into the
+     * game database; says the game to open and the source to show. */
+    importAnalysisLink: (file: string) => invoke<AnalysisLinkView>('import_analysis_link', { file }),
     /** Where the game database's contents came from. */
     librarySources: () => invoke<LibrarySourceView[]>('library_sources'),
     /** Takes out what came from a source. */

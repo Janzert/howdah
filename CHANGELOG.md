@@ -9,6 +9,11 @@ young).
 
 ### Added
 
+- A link in the chat room (or its archive) to a game's analysis, such
+  as a bot posts, gets an "Open analysis on a board" button under it.
+  It brings the analysis into the game database and opens the game
+  with the analysis showing; the link itself still opens in the
+  browser.
 - The chat room and its archive sum up people coming and going. A
   timeout or leaving followed by the same person coming back within
   five minutes is left out (arimaa.com times out slow clients and lets
