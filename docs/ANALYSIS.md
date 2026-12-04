@@ -945,6 +945,11 @@ engine is **running** or not.
   frontend sets game mode on each board.
 - `start_sweep` and `stop_sweep` stay as commands, though the panel no
   longer uses them.
+- **A game with no moves** (an analysis board, a set position) has
+  nothing to run over: an engine starting in game mode there turns the
+  board to position mode instead (2026-12-04), unless the user just
+  picked game mode in the menu. A game in progress is run over from its
+  start, and the remembered setting doesn't change.
 - **A game in progress** (decided with Brian, 2026-12-04): the time
   limit starts when the game ends. Until then the run has no budget, as a
   run until stopped: each new position gets a fixed quick look

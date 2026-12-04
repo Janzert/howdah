@@ -620,15 +620,18 @@ impl Backend {
     }
 
     /// Sets what a running engine searches (switching one that runs) and
-    /// a run over the game's budget in seconds (`None`: until stopped).
+    /// a run over the game's budget in seconds (`None`: until stopped);
+    /// `chosen`: the user picked it, rather than a board starting with
+    /// the remembered setting.
     pub fn set_analysis_mode(
         &self,
         id: SessionId,
         mode: AnalysisMode,
         budget: Option<u32>,
+        chosen: bool,
     ) -> Result<(), ApiError> {
         self.mutate(id, |s| {
-            s.set_analysis_mode(mode, budget.map(|b| Duration::from_secs(b.into())));
+            s.set_analysis_mode(mode, budget.map(|b| Duration::from_secs(b.into())), chosen);
             Ok(Vec::new())
         })
     }
@@ -1822,9 +1825,12 @@ impl Backend {
             "export_analysis" => {
                 ok(self.export_analysis(sid()?, arg::<Option<String>>(args, "path")?.as_deref())?)
             }
-            "set_analysis_mode" => {
-                ok(self.set_analysis_mode(sid()?, arg(args, "mode")?, arg::<Option<u32>>(args, "budget")?)?)
-            }
+            "set_analysis_mode" => ok(self.set_analysis_mode(
+                sid()?,
+                arg(args, "mode")?,
+                arg::<Option<u32>>(args, "budget")?,
+                arg::<Option<bool>>(args, "chosen")?.unwrap_or(true),
+            )?),
             "set_analysis_open" => ok(self.set_analysis_open(sid()?, arg(args, "open")?)?),
             "start_sweep" => ok(self.start_sweep(sid()?, arg::<Option<u32>>(args, "budget")?)?),
             "focus_sweep" => ok(self.focus_sweep(sid()?, arg(args, "node")?)?),

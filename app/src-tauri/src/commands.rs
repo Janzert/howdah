@@ -273,8 +273,9 @@ pub fn set_analysis_mode(
     session: SessionId,
     mode: AnalysisMode,
     budget: Option<u32>,
+    chosen: Option<bool>,
 ) -> Result<(), ApiError> {
-    state.set_analysis_mode(session, mode, budget)
+    state.set_analysis_mode(session, mode, budget, chosen.unwrap_or(true))
 }
 
 #[tauri::command]

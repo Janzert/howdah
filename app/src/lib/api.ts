@@ -251,9 +251,10 @@ function makeApi(sid: () => SessionId | null) {
     exportAnalysis: (path: string | null) => invoke<string>('export_analysis', { session: sid(), path }),
     /** Sets what a running engine searches (switching one that runs) and
      * a run over the game's time in seconds (null: until stopped), which
-     * applies from the next run. */
-    setAnalysisMode: (mode: AnalysisMode, budget: number | null) =>
-      invoke<void>('set_analysis_mode', { session: sid(), mode, budget }),
+     * applies from the next run. `chosen`: the user picked it, rather
+     * than the board starting with the remembered setting. */
+    setAnalysisMode: (mode: AnalysisMode, budget: number | null, chosen = true) =>
+      invoke<void>('set_analysis_mode', { session: sid(), mode, budget, chosen }),
     /** Opens analysis without running an engine, or closes it. */
     setAnalysisOpen: (open: boolean) => invoke<void>('set_analysis_open', { session: sid(), open }),
     /** Runs analysis over the main line, `budget` seconds in all (null:

@@ -733,7 +733,7 @@ impl Session {
         // of its own (not into an online game the user plays, where
         // analysis stops).
         if self.analysis.is_some() && self.analysis_allowed() {
-            self.begin_game_run();
+            self.begin_game_run(false);
         }
     }
 
@@ -2278,7 +2278,7 @@ impl Session {
             self.run_end = None;
         }
         self.analysis = engine.map(|e| AnalysisEngine { options, ..e });
-        self.begin_game_run();
+        self.begin_game_run(false);
         Ok(())
     }
 
@@ -2286,7 +2286,10 @@ impl Session {
     /// budget. Switching while an engine runs moves it at once: to the
     /// shown position, or into a run over the game (which stops it if
     /// there's nothing to do). A new budget applies from the next run.
-    pub fn set_analysis_mode(&mut self, mode: AnalysisMode, budget: Option<Duration>) {
+    /// `chosen`: the user picked the mode, rather than the board starting
+    /// with the remembered one (which a game with no moves turns to
+    /// position mode, see [`Session::begin_game_run`]).
+    pub fn set_analysis_mode(&mut self, mode: AnalysisMode, budget: Option<Duration>, chosen: bool) {
         self.analysis_budget = budget;
         if mode == self.analysis_mode {
             return;
@@ -2294,15 +2297,23 @@ impl Session {
         self.analysis_mode = mode;
         match mode {
             AnalysisMode::Position => self.sweep = None,
-            AnalysisMode::Game => self.begin_game_run(),
+            AnalysisMode::Game => self.begin_game_run(chosen),
         }
     }
 
     /// In game mode with an engine running and no run yet, starts a run
     /// over the game with the budget; with nothing to do in it, stops
-    /// the engine instead ([`RunEnd::Settled`]).
-    fn begin_game_run(&mut self) {
+    /// the engine instead ([`RunEnd::Settled`]). A game with no moves (an
+    /// analysis board, a set position) has nothing to run over, so unless
+    /// the user `chose` game mode just now, the board turns to position
+    /// mode and the engine stays on the shown position; a game in
+    /// progress is run over as its moves come.
+    fn begin_game_run(&mut self, chose: bool) {
         if self.analysis_mode != AnalysisMode::Game || self.analysis.is_none() || self.sweep.is_some() {
+            return;
+        }
+        if !chose && !self.sweep_live() && self.tree.main_line().len() <= 1 {
+            self.analysis_mode = AnalysisMode::Position;
             return;
         }
         if self.start_sweep(self.analysis_budget).is_err() {
@@ -6401,20 +6412,46 @@ mod tests {
     }
 
     #[test]
+    fn a_game_with_no_moves_is_analysed_in_position_mode() {
+        let mut s = Session::new();
+        let minute = Some(Duration::from_secs(60));
+        s.set_analysis_mode(AnalysisMode::Game, minute, true);
+        analysing(&mut s);
+        let v = s.view();
+        assert_eq!(v.analysis_mode, AnalysisMode::Position, "nothing to run over");
+        assert!(v.sweep.is_none() && v.analysis_engine.is_some(), "the engine stays on the position");
+        // A board starting with the remembered mode after its engine did
+        // (an analysis board) stays on the position too.
+        s.set_analysis_mode(AnalysisMode::Game, minute, false);
+        s.set_analysis_mode(AnalysisMode::Game, minute, false);
+        assert_eq!(s.view().analysis_mode, AnalysisMode::Position);
+        assert!(s.view().analysis_engine.is_some());
+        // Asked for, a run goes over the one position.
+        s.set_analysis_mode(AnalysisMode::Game, minute, true);
+        assert!(s.view().sweep.is_some());
+        // A game in progress is run over from its start.
+        let mut s = Session::new();
+        s.set_analysis_mode(AnalysisMode::Game, minute, true);
+        s.start_match([remote("a"), remote("b")], [None, None], false);
+        analysing(&mut s);
+        assert!(s.view().sweep.is_some_and(|v| v.live));
+    }
+
+    #[test]
     fn game_mode_runs_over_the_game_and_stops_when_there_is_nothing_to_do() {
         let mut s = sample_to_sweep();
         s.set_analysis(None).unwrap();
         let minute = Some(Duration::from_secs(60));
-        s.set_analysis_mode(AnalysisMode::Game, minute);
+        s.set_analysis_mode(AnalysisMode::Game, minute, true);
         assert!(s.view().sweep.is_none(), "nothing runs");
         analysing(&mut s);
         let v = s.view();
         assert_eq!(v.analysis_mode, AnalysisMode::Game);
         assert_eq!(v.sweep.unwrap().remaining_ms, Some(60_000), "starting runs over the game");
         // Switching moves the engine to the shown position and back.
-        s.set_analysis_mode(AnalysisMode::Position, minute);
+        s.set_analysis_mode(AnalysisMode::Position, minute, true);
         assert!(s.view().sweep.is_none() && s.analysis_target().unwrap().time.is_none());
-        s.set_analysis_mode(AnalysisMode::Game, minute);
+        s.set_analysis_mode(AnalysisMode::Game, minute, true);
         assert!(s.view().sweep.is_some());
         // A new game gets a run of its own.
         s.load(SAMPLE).unwrap();

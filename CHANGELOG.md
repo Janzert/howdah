@@ -9,6 +9,20 @@ young).
 
 ### Added
 
+- Analysis keeps the lines of every engine that has analysed a game,
+  each under its own name and version (a source), and shows them
+  whether or not that engine is installed here, so lines from another
+  computer or from an import show too. The analysis panel's menu
+  switches between the game's sources, and lists the installed engines
+  without lines after them. The source shown is the one used last; a
+  game without lines from it shows the last engine's instead.
+- Analysis files: a board's ⋯ menu has Export analysis…, which saves
+  the shown source's analysis of the game, with the game, as a file
+  (JSON, a line and its principal variation for each position), and
+  the Game database panel's Import… takes such files from another
+  Howdah or from other programs. Their lines come under one source each
+  in Sources…, which can remove them again.
+
 - Analysis marks good moves too: a move that turns out better than the
   engine's own choice gets `!?`, `!` or `!!` in the move list, beside
   the `?!`, `?` and `??` for moves that lose ground, and **Add marks**
@@ -53,6 +67,26 @@ young).
 
 ### Changed
 
+- Analysis opens apart from running an engine. The Analysis button
+  (and `l`) opens and closes it; Stop stops the engine and leaves what
+  it found on the board, the eval bar and the graph, and Start runs it
+  again. A game already analysed opens on its stored lines, also when
+  the source's engine isn't installed; Start then offers the installed
+  engines.
+- Analysis has two modes, chosen in the panel's menu beside Start: a
+  run over the game in a time (1 to 30 minutes, or no limit), the
+  default, which replaces Analyse game and stops the engine when it's
+  done, or the shown position, as before. The choice and the time are
+  remembered. In a game in progress the run follows the game with no
+  limit, searching only what fits between moves (a shorter search of a
+  position when no full one fits), and the time starts when the game
+  ends. A board with no moves yet (an analysis board, a set position)
+  analyses the shown position.
+- Of two lines for the same position from the same source, analysis
+  and the game database keep the one with more nodes searched, then
+  the deeper one, then the longer one, so lines from computers of
+  different speeds compare fairly. Before, the app went by search time
+  and an import by depth.
 - Analysing a game with Clew no longer keeps deepening a move that beat
   Clew's own choice when Clew's search had all but settled on its
   choice: such a move counts for less, by how near the search came to
@@ -77,13 +111,15 @@ young).
   each going to the other's square, or another path to the same
   square). The same goes for analysis runs, the "agrees" note, and a
   line carried to the move played.
-- Analyse game keeps up with a game in progress: a new move gets its
+- A run over a game in progress keeps up with it: a new move gets its
   quick look at once, and until the game ends the run only starts
-  searches that fit in the time moves are taking, searching the
-  position being played while nothing does. Before, a new move waited
-  for a long search to run out, which in an "Until stopped" run could
-  take minutes, and a run started during the setups seemed stuck on
-  them.
+  searches that fit in the time moves are taking. Before, a new move
+  waited for a long search to run out, which in an "Until stopped" run
+  could take minutes, and a run started during the setups seemed stuck
+  on them.
+- A board open on a game takes in the lines an import (Import… or a
+  chat link's analysis) adds for its positions, without opening the
+  game again.
 - The board no longer shrinks during a game when captured pieces fill
   up a player bar. In a short window the bar used to wrap to a second
   row; now the name shortens and the captured pieces' icons get smaller

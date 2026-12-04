@@ -327,7 +327,7 @@
   // engine running here).
   $effect(() => {
     const [mode, minutes] = untrack(() => [settings.analysisMode, settings.analysisMinutes] as const);
-    api.setAnalysisMode(mode, budgetSeconds(minutes)).catch(() => {});
+    api.setAnalysisMode(mode, budgetSeconds(minutes), false).catch(() => {});
   });
   // A running engine's source becomes the one shown by default, once as it
   // starts (a source picked while it runs stops it, and stays picked).
