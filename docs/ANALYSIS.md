@@ -432,9 +432,10 @@ blunders; KaTrain marks moves and adds a line only when asked. Here:
   strong humans: 10 of 74 moves), so this is wanted for most moves, not
   only marked ones.
 - **Thresholds** are changes in the eval bar's share, from the mover's
-  side (`sweep::DROP_THRESHOLDS`, `GAIN_THRESHOLDS`): 0.10, 0.15 and 0.25
-  each way. The bar's curve means the same drop in rabbits counts for less
-  when far ahead.
+  side (`sweep::DROP_THRESHOLDS`, `GAIN_THRESHOLDS`): 0.05, 0.10 and 0.15
+  each way, lichess's and botdesk's (2026-12-04, from the survey below;
+  0.10, 0.15 and 0.25 before). The bar's curve means the same drop in
+  rabbits counts for less when far ahead.
 - **Praise** compares the eval after the move with the engine's eval of
   its own choice: a move that beat it found something the search missed.
   Such a mark gets no preview line and `annotate_game` adds only its
@@ -446,15 +447,15 @@ blunders; KaTrain marks moves and adds a line only when asked. Here:
   257 by 0.05 or more. Sharp at 1 s a position over four of those games:
   0.081 and 0.092, 5 of 40 by 0.05 or more. OpFor at 1 s: 0.12 and 0.16,
   14 of 42, partly from proven wins and losses it reports at 1 s and
-  drops a move later. So lichess's thresholds, which botdesk uses (0.05,
-  0.10, 0.15 of the chance), suit Clew's long runs, but would mark noise
-  as `?!` for Sharp and OpFor at a second a position, where these sit
-  above it. Real gains are rare: other moves beat the engine's choice by
+  drops a move later. So lichess's thresholds suit Clew, but mark noise
+  as `?!` for Sharp and OpFor at a second a position; since both are
+  weaker than strong humans, with blind spots of their own, the
+  thresholds are set for Clew. Real gains are rare: other moves beat the engine's choice by
   0.10 or more 2 times in 509 for Clew, 1 in 207 for Sharp and 2 in 209
   for OpFor.
 - **Where the marks land** (2026-12-04): games 672433 and 672348, each
   with three Clew analyses (15, 30 and 45 minutes a game) and Sharp and
-  OpFor at 1 s and 10 s a position, all marked by these thresholds.
+  OpFor at 1 s and 10 s a position, all marked at 0.10, 0.15 and 0.25.
   Clew's runs agree: 6 moves are marked by two of the three, and its
   45- and 15-minute runs share 6 of their 7 and 8 marks. Sharp agrees
   with itself (8 of its 9 marks at 1 s come back at 10 s, which marks 12)
@@ -472,6 +473,20 @@ blunders; KaTrain marks moves and adds a line only when asked. Here:
   isn't the engine's choice. Praise is fragile too: 672433's 41g gets
   `!!` from Clew's 30-minute run and OpFor at 1 s, while Clew's other
   two runs, Sharp and OpFor at 10 s all pick 41g themselves.
+- **Survey of Clew's marks by search size** (2026-12-04): Clew with
+  net r025 over 13 games (1380 positions), each
+  position searched to 16k, 64k, 256k and 1M playouts, judged against
+  the 1M search. The noise (the engine's own choices) stays about the
+  same from 16k on: 0.035 at the 95th percentile, and 5 to 11 of about
+  250 by 0.05 or more. Lichess's thresholds mark 27% of the 1340 moves
+  (`?!` 170, `?` 76, `??` 108, praise 9); 0.10, 0.15 and 0.25 mark 14%.
+  Both are as stable: at 256k about a tenth of the marks are extra and
+  a twelfth missed against 1M, at 16k about a quarter either way. So the
+  search's size matters far more than the thresholds, which only choose
+  how many marks there are. botdesk's rule against marks in a decided
+  game (both sides of the move at 0.97 or beyond) can't fire at these
+  thresholds, so Howdah has none. Big gaps to Clew's runner-up (0.10 or
+  more, a move reaching another position) are mostly recaptures.
 - **The engine's own choice is never marked**, since then the eval only
   changed its mind between searches. Turns are compared by their steps in
   any order.

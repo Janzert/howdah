@@ -67,6 +67,10 @@ young).
 
 ### Changed
 
+- Analysis marks use the same thresholds as lichess and botdesk: a
+  move that loses 0.05, 0.10 or 0.15 of the eval bar gets `?!`, `?` or
+  `??` (before, 0.10, 0.15 and 0.25), and one that beats the engine's
+  choice by as much gets `!?`, `!` or `!!`.
 - Analysis opens apart from running an engine. The Analysis button
   (and `l`) opens and closes it; Stop stops the engine and leaves what
   it found on the board, the eval bar and the graph, and Start runs it

@@ -27,14 +27,14 @@ const UNEVALUATED_QUICKS: u32 = 8;
 /// How near a mark's threshold a drop must be to count, in share.
 const NEAR_THRESHOLD: f64 = 0.05;
 /// How much of the eval bar's share a move must lose to be marked `?!`,
-/// `?` and `??` (`MARK_DROPS` in the session). Above the noise between
-/// searches of a second or so: Sharp's and OpFor's evals change by 0.08
-/// and 0.12 or more across a tenth of their own choices (`docs/ANALYSIS.md`,
-/// "Marks").
-pub const DROP_THRESHOLDS: [f64; 3] = [0.10, 0.15, 0.25];
+/// `?` and `??` (`MARK_DROPS` in the session): lichess's thresholds, which
+/// botdesk uses too. Above the noise of Clew's searches from 16k playouts
+/// on (`docs/ANALYSIS.md`, "Marks"), though not of Sharp's and OpFor's at
+/// a second a position.
+pub const DROP_THRESHOLDS: [f64; 3] = [0.05, 0.10, 0.15];
 /// How much better than the engine's own choice a move must turn out to be
 /// marked `!?`, `!` and `!!` (`MARK_GAINS` in the session).
-pub const GAIN_THRESHOLDS: [f64; 3] = [0.10, 0.15, 0.25];
+pub const GAIN_THRESHOLDS: [f64; 3] = [0.05, 0.10, 0.15];
 /// The quick pass's time for priorities when no run has set one.
 pub const DEFAULT_QUICK: Duration = Duration::from_secs(1);
 /// The quick pass's time a position in a run without a budget.
@@ -786,7 +786,7 @@ mod tests {
 
     #[test]
     fn a_drop_near_a_threshold_is_refined_on_both_sides() {
-        // Silver's move loses 0.11, near the 0.10 threshold.
+        // Silver's move loses 0.11, near `?`'s 0.10.
         let mut es = entries(&[0.5, 0.5, 0.61, 0.61]);
         es[1].next_is_choice = false;
         let mut run = Run::new(&es, Some(Duration::from_secs(60)));

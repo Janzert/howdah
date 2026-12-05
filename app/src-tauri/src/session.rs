@@ -6051,7 +6051,7 @@ mod tests {
 
     #[test]
     fn a_mark_near_its_threshold_is_provisional_until_searched_longer() {
-        // A drop of about 0.15 of the bar: right at `?`'s threshold.
+        // A drop of about 0.15 of the bar: right at `??`'s threshold.
         let mut s = judged(0, -186, "Md2n");
         let mark = mark_of(&s).unwrap();
         assert!(mark.provisional, "{mark:?}");
@@ -6102,20 +6102,20 @@ mod tests {
     #[test]
     fn moves_are_marked_by_how_much_they_lose() {
         let glyph = |after| mark_of(&judged(0, after, "Md2n")).map(|m| m.glyph);
-        assert_eq!(glyph(-60), None, "a small drop");
-        assert_eq!(glyph(-150), Some("?!".into()));
-        assert_eq!(glyph(-250), Some("?".into()));
-        assert_eq!(glyph(-400), Some("??".into()));
+        assert_eq!(glyph(-30), None, "a small drop");
+        assert_eq!(glyph(-75), Some("?!".into()));
+        assert_eq!(glyph(-150), Some("?".into()));
+        assert_eq!(glyph(-250), Some("??".into()));
         assert_eq!(mark_of(&judged(0, -400, "Md2n")).unwrap().best.as_deref(), Some("Md2n"));
     }
 
     #[test]
     fn moves_better_than_the_engines_choice_are_praised() {
         let glyph = |after| mark_of(&judged(0, after, "Md2n")).map(|m| m.glyph);
-        assert_eq!(glyph(60), None, "a small gain");
-        assert_eq!(glyph(150), Some("!?".into()));
-        assert_eq!(glyph(250), Some("!".into()));
-        assert_eq!(glyph(400), Some("!!".into()));
+        assert_eq!(glyph(30), None, "a small gain");
+        assert_eq!(glyph(75), Some("!?".into()));
+        assert_eq!(glyph(150), Some("!".into()));
+        assert_eq!(glyph(250), Some("!!".into()));
         let mark = mark_of(&judged(0, 400, "Md2n")).unwrap();
         assert_eq!(mark.best.as_deref(), Some("Md2n"), "the engine's choice");
         assert!(mark.line.is_empty(), "no preview of the worse line");
