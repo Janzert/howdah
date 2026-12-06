@@ -2127,6 +2127,14 @@ impl Session {
         self.engine_authors.get(engine).map(|a| Cow::Borrowed(a.as_str()))
     }
 
+    /// The shown source as the view gives it (`shown_source`): none while
+    /// analysis isn't allowed or for an engine whose author isn't known.
+    pub fn view_source(&self) -> Option<String> {
+        self.shown_source()
+            .filter(|s| self.analysis_allowed() && !s.starts_with(UNNAMED))
+            .map(Cow::into_owned)
+    }
+
     /// The source `engine` (its id in the engine list) keeps its lines
     /// under: its author once known.
     fn source_of(&self, engine: &str) -> Cow<'_, str> {
@@ -3714,10 +3722,8 @@ impl Session {
             analysis_sources: self.analysis_sources(),
             analysis_mode: self.analysis_mode,
             run_end: self.run_end,
-            shown_source: self
-                .shown_source()
-                .filter(|s| self.analysis_allowed() && !s.starts_with(UNNAMED))
-                .map(Cow::into_owned),
+            shown_source: self.view_source(),
+            db_id: self.db_id,
             puzzle: self.puzzle_view(),
             analysis_options: self.analysis.as_ref().map(|a| a.options.clone()).unwrap_or_default(),
             analysis_allowed: self.analysis_allowed(),

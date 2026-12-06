@@ -1,6 +1,7 @@
 // Reading analysis results for display: evals as text and as an eval-bar
 // share, and the moves a PV click or hover sends.
 import type { AnalysisLine } from './bindings/AnalysisLine';
+import type { AnalysisLinkStatus } from './bindings/AnalysisLinkStatus';
 import type { AnalysisSourceView } from './bindings/AnalysisSourceView';
 import type { EngineSpec } from './bindings/EngineSpec';
 import type { Eval } from './bindings/Eval';
@@ -238,4 +239,18 @@ export function engineForSource(
  * panel's picker lists after the sources. */
 export function enginesWithoutLines(engines: EngineSpec[], sources: AnalysisSourceView[]): EngineSpec[] {
   return engines.filter((e) => !sources.some((s) => s.engines.includes(e.id)));
+}
+
+/** The note under analysis from a chat link whose run went on (botdesk's
+ * first stage, before its final results): that it's preliminary, and
+ * when newer results are expected. `time` writes a unix time as a clock
+ * time. */
+export function linkNoteText(s: AnalysisLinkStatus, now: number, time: (unix: number) => string): string {
+  if (s.givenUp) return 'Preliminary results: the analysis never finished.';
+  const next = s.nextAt;
+  if (next == null) return `Preliminary results, from ${time(s.fetchedAt)}: the analysis was still running.`;
+  if (next > now) return `Preliminary results: newer ones are expected around ${time(next)}.`;
+  if (s.fetchedAt >= next)
+    return `Preliminary results: newer ones were expected around ${time(next)}, but aren’t out yet.`;
+  return `Preliminary results: newer ones should be out (expected around ${time(next)}).`;
 }

@@ -177,6 +177,8 @@ pub struct Backend {
     following: tokio::sync::Mutex<()>,
     /// The game database.
     library: Arc<Library>,
+    /// Analysis files imported from chat links whose runs go on.
+    links: Arc<crate::analysis_link::LinkStore>,
     /// Installing the base game database.
     base: crate::base::Base,
     /// The system clipboard, opened at the first copy and kept: on Linux
@@ -205,6 +207,7 @@ impl Backend {
             tourney: Arc::new(Tourney::new(howdah_tourney::default_data_dir(), events.clone())),
             following: tokio::sync::Mutex::new(()),
             library: Arc::new(Library::open(None)),
+            links: Arc::new(crate::analysis_link::LinkStore::load(None)),
             base: crate::base::Base::default(),
             clipboard: Mutex::new(None),
             events,
@@ -212,7 +215,10 @@ impl Backend {
     }
 
     /// Keeps the game database at `path` (None: none).
+    /// Analysis links' store goes beside it.
     pub fn with_library(mut self, path: Option<PathBuf>) -> Backend {
+        let links = path.as_ref().map(|p| p.with_file_name(crate::analysis_link::STORE_NAME));
+        self.links = Arc::new(crate::analysis_link::LinkStore::load(links));
         self.library = Arc::new(Library::open(path));
         self
     }
@@ -1550,22 +1556,70 @@ impl Backend {
     /// Fetches the analysis file at `file` (from [`Backend::analysis_link`])
     /// and imports it into the game database, keeping lines already there
     /// from its source, as an Import… of the file would. Says which game
-    /// to open and the source to show.
+    /// to open and the source to show. A file whose run goes on is
+    /// remembered, to be fetched again later ([`Backend::refresh_analysis_link`]).
     pub async fn import_analysis_link(&self, file: String) -> Result<crate::dto::AnalysisLinkView, ApiError> {
-        let text = crate::analysis_link::fetch_file(&file).await?;
+        let text = match crate::analysis_link::fetch_file(&file).await {
+            Ok(text) => text,
+            Err(e) => {
+                self.links.failed(&file, unix_now());
+                return Err(e);
+            }
+        };
         let library = self.library.clone();
         let handles: Vec<Arc<SessionHandle>> = self.sessions().values().cloned().collect();
-        let (view, joined, game, source) = tauri::async_runtime::spawn_blocking(move || {
+        let name = file.clone();
+        let imported = tauri::async_runtime::spawn_blocking(move || {
             for h in &handles {
                 library::save_session(&library, &h.session, &h.saved);
             }
-            library.import_analysis_text(&text, &file)
+            library.import_analysis_text(&text, &name)
         })
         .await
         .map_err(|e| ApiError::state(format!("the import stopped: {e}")))??;
-        self.take_joined(&joined, &Default::default());
-        self.look_up_imported_evals(&view);
-        Ok(crate::dto::AnalysisLinkView { game, source, import: view })
+        self.links.fetched(&file, imported.game, &imported.source, imported.progress, unix_now());
+        self.take_joined(&imported.joined, &Default::default());
+        self.look_up_imported_evals(&imported.view);
+        Ok(crate::dto::AnalysisLinkView {
+            game: imported.game,
+            source: imported.source,
+            import: imported.view,
+        })
+    }
+
+    /// The unfinished analysis file the shown lines of session `id` came
+    /// from (its game in the game database, the shown source), if any.
+    pub fn analysis_link_status(
+        &self,
+        id: SessionId,
+    ) -> Result<Option<crate::dto::AnalysisLinkStatus>, ApiError> {
+        Ok(self.shown_link(id)?.map(|l| link_status(&l, unix_now())))
+    }
+
+    /// Fetches the unfinished analysis file behind session `id`'s shown
+    /// lines again, if it's due (`asked`: the user asked, so only not
+    /// within seconds of the last fetch), and says where it stands then.
+    pub async fn refresh_analysis_link(
+        &self,
+        id: SessionId,
+        asked: bool,
+    ) -> Result<Option<crate::dto::AnalysisLinkStatus>, ApiError> {
+        let Some(link) = self.shown_link(id)? else { return Ok(None) };
+        if link.due(unix_now(), asked) {
+            // A failure by itself is noted (not tried again at once) and
+            // otherwise quiet; one asked for is the user's to see.
+            if let Err(e) = self.import_analysis_link(link.file.clone()).await
+                && asked
+            {
+                return Err(e);
+            }
+        }
+        self.analysis_link_status(id)
+    }
+
+    /// The unfinished link record for session `id`'s game and shown source.
+    fn shown_link(&self, id: SessionId) -> Result<Option<crate::analysis_link::LinkRecord>, ApiError> {
+        self.read(id, |s| self.links.find(s.db_id()?, &s.view_source()?))
     }
 
     /// After an import that added or replaced evals, every board looks its
@@ -2052,6 +2106,8 @@ impl Backend {
             "library_import" => ok(self.library_import(arg(args, "path")?, arg(args, "earlier")?).await?),
             "analysis_link" => ok(self.analysis_link(arg(args, "url")?).await),
             "import_analysis_link" => ok(self.import_analysis_link(arg(args, "file")?).await?),
+            "analysis_link_status" => ok(self.analysis_link_status(sid()?)?),
+            "refresh_analysis_link" => ok(self.refresh_analysis_link(sid()?, arg(args, "asked")?).await?),
             "library_sources" => ok(self.library_sources().await?),
             "library_remove_source" => ok(self.library_remove_source(arg(args, "source")?).await?),
             "library_eval_engines" => ok(self.library_eval_engines()?),
@@ -2158,6 +2214,21 @@ pub fn default_position() -> PositionSpec {
 fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, ApiError> {
     let v = args.get(name).cloned().unwrap_or(Value::Null);
     serde_json::from_value(v).map_err(|e| ApiError::state(format!("argument {name:?}: {e}")))
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// What the board says of an unfinished analysis file.
+fn link_status(l: &crate::analysis_link::LinkRecord, now: i64) -> crate::dto::AnalysisLinkStatus {
+    crate::dto::AnalysisLinkStatus {
+        file: l.file.clone(),
+        next_at: l.next_at,
+        fetched_at: l.fetched_at,
+        due_at: l.due_at(now),
+        given_up: l.given_up(now),
+    }
 }
 
 #[cfg(test)]
@@ -2369,6 +2440,48 @@ pub(crate) mod tests {
         // The board's save leaves the new line Sharp's, for the next analysis.
         let third = import(analysis("Sharp 55%", "2s cc7s"), None);
         assert_eq!(third.earlier.iter().map(|e| e.moves).sum::<i64>(), 1, "{:?}", third.earlier);
+    }
+
+    #[test]
+    fn a_board_says_its_analysis_from_a_link_is_preliminary() {
+        let tmp = tempfile::tempdir().unwrap();
+        let b = backend(Arc::new(NullSink)).with_library(Some(tmp.path().join("games.db")));
+        let game = "[Gold \"a\"]\n[Silver \"b\"]\n\
+             1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Da2 Hb2 Cc2 Ed2 Me2 Hf2 Cg2 Dh2\n\
+             1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 da7 hb7 cc7 ed7 me7 hf7 cg7 dh7\n2g Ed2n\n2s ed7s\n";
+        let author = "Clew 1.0";
+        let line = crate::analysis_file::FileLine {
+            ply: 2,
+            depth: None,
+            eval: Some(crate::library::StoredScore::CentiRabbits { cr: 30, chance: Some(550) }),
+            nodes: Some(100),
+            pv: vec![],
+            time_ms: None,
+            runner_up_lead: None,
+        };
+        let mut file = crate::analysis_file::AnalysisFile::new(author.into(), game.into(), vec![line]);
+        let now = unix_now();
+        file.run = Some(serde_json::json!({ "status": "preliminary", "nextAt": now + 600 }));
+        let url = "https://example.org/a/1/analysis.json";
+        let imported = b.library.import_analysis_text(&file.to_json(), url).unwrap();
+        assert!(imported.progress.more);
+        b.links.fetched(url, imported.game, &imported.source, imported.progress, now);
+
+        let id = b.open_session();
+        assert!(b.analysis_link_status(id).unwrap().is_none());
+        runtime().block_on(b.open_library_game(id, imported.game, None)).unwrap();
+        let h = b.handle(id).unwrap();
+        library::save_session(&b.library, &h.session, &h.saved); // looks its lines up
+        h.lock().set_preferred_source(Some(author.into()), None);
+        let status = b.analysis_link_status(id).unwrap().expect("preliminary");
+        assert_eq!((status.file.as_str(), status.next_at, status.given_up), (url, Some(now + 600), false));
+        assert_eq!(status.due_at, Some(now + 600 + crate::analysis_link::PUBLISH_SLACK_S));
+        // Shown again before its next copy is due: nothing is fetched.
+        let again = runtime().block_on(b.refresh_analysis_link(id, false)).unwrap().unwrap();
+        assert_eq!(again.fetched_at, now);
+        // Another source's lines aren't the link's.
+        b.links.fetched(url, imported.game, author, crate::analysis_file::RunProgress::default(), now);
+        assert!(b.analysis_link_status(id).unwrap().is_none(), "a finished run leaves");
     }
 
     #[test]

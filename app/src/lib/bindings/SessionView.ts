@@ -196,6 +196,11 @@ runEnd: RunEnd | null,
  */
 shownSource: string | null, 
 /**
+ * The game's id in the game database, when it was opened from there
+ * or saved there.
+ */
+dbId: number | null, 
+/**
  * The analysis engine's options for this session (over its saved ones).
  */
 analysisOptions: Array<EngineOption>, 

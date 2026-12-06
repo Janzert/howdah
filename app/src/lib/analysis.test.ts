@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   budgetSeconds,
+  linkNoteText,
   runEndText,
   analysisEngine,
   engineForSource,
@@ -241,5 +242,29 @@ describe('run over the game', () => {
   it('says why a run stopped its engine', () => {
     expect(runEndText('done', 5)).toBe('Game analysed');
     expect(runEndText('settled', 5)).toBe('Nothing to analyse in 5 min: the evals are settled');
+  });
+});
+
+describe('linkNoteText', () => {
+  const time = (t: number) => `t${t}`;
+  const status = { file: 'https://example.org/a/1/analysis.json', fetchedAt: 100, dueAt: 260, givenUp: false };
+  it('says when newer results are expected', () => {
+    expect(linkNoteText({ ...status, nextAt: 200 }, 150, time)).toBe(
+      'Preliminary results: newer ones are expected around t200.',
+    );
+    expect(linkNoteText({ ...status, nextAt: 200 }, 210, time)).toBe(
+      'Preliminary results: newer ones should be out (expected around t200).',
+    );
+    expect(linkNoteText({ ...status, fetchedAt: 270, nextAt: 200 }, 280, time)).toBe(
+      'Preliminary results: newer ones were expected around t200, but aren’t out yet.',
+    );
+  });
+  it('without a time, or once given up', () => {
+    expect(linkNoteText({ ...status, nextAt: null }, 150, time)).toBe(
+      'Preliminary results, from t100: the analysis was still running.',
+    );
+    expect(linkNoteText({ ...status, nextAt: 200, givenUp: true }, 150, time)).toBe(
+      'Preliminary results: the analysis never finished.',
+    );
   });
 });

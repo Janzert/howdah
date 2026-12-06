@@ -225,6 +225,8 @@ pub fn run() {
             commands::library_import,
             commands::analysis_link,
             commands::import_analysis_link,
+            commands::analysis_link_status,
+            commands::refresh_analysis_link,
             commands::library_sources,
             commands::library_remove_source,
             commands::library_eval_engines,

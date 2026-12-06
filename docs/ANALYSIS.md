@@ -1061,8 +1061,9 @@ Proposed: **an analysis file**, JSON, one game and one source:
 
 - `analysis_file.rs` reads and writes the file. `source` holds only
   `author` (other keys, such as a `name` and `version`, are ignored),
-  and `run` is kept as written but neither read nor written by Howdah
-  yet: a run's details aren't kept once it ends. A line's fields other
+  and `run` is kept as written; Howdah reads only its `status` and
+  `nextAt` (below, "Preliminary results") and writes none: a run's
+  details aren't kept once it ends. A line's fields other
   than `ply` may be missing; `pv` is the turns in notation, checked when
   shown as the database's are.
 - `ply` counts positions along the record's main line from its start
@@ -1094,6 +1095,23 @@ Proposed: **an analysis file**, JSON, one game and one source:
   database as Import… would (keeping lines already there from the
   source), and opens the game on a board with analysis open on the
   file's source, which becomes the chosen one.
+- **Preliminary results** (2026-12-06): a file from a link whose
+  `run.status` is `running`, `quick` or `preliminary` comes from a run
+  that goes on (botdesk publishes its first stage, then updates it), and
+  `run.nextAt`, if given, says when the next copy is expected (unix
+  seconds; botdesk writes it). Any other status, or none, is a finished
+  run. Such a file is remembered (`analysis_link::LinkStore`,
+  `analysis-links.json` beside the game database) with its game and
+  source until a fetch finds its run finished. While a board shows that
+  game's lines from that source, the analysis panel says they're
+  preliminary and when newer ones are expected, with Check now
+  (`AnalysisLinkNote`). The file is fetched again each time the game or
+  source is shown and, while it's shown, when the next copy is due: a
+  minute after `nextAt` for its publishing, and never within a minute of
+  the last fetch. A fetch that finds the same copy back, or fails,
+  doubles that minute, and after four it's fetched only when asked; nor
+  by itself two days after the first import, when the run has stopped
+  without saying.
 
 ### Several engines (later)
 

@@ -365,6 +365,10 @@ pub struct SessionView {
     /// The source (an engine's author, `id name` and `id version`) whose
     /// lines are shown: the running engine's, else the one chosen last.
     pub shown_source: Option<String>,
+    /// The game's id in the game database, when it was opened from there
+    /// or saved there.
+    #[ts(type = "number | null")]
+    pub db_id: Option<i64>,
     /// The analysis engine's options for this session (over its saved ones).
     pub analysis_options: Vec<EngineOption>,
     /// Whether analysis may be turned on (not while the user plays an
@@ -2257,6 +2261,28 @@ pub struct AnalysisLinkView {
     pub game: i64,
     pub source: String,
     pub import: LibraryImportView,
+}
+
+/// An analysis file from a chat link whose run went on when it was last
+/// fetched: the board's lines from it are preliminary.
+#[derive(Clone, Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AnalysisLinkStatus {
+    pub file: String,
+    /// When its next copy is expected (unix seconds), if it said.
+    #[ts(type = "number | null")]
+    pub next_at: Option<i64>,
+    /// The last fetch (unix seconds).
+    #[ts(type = "number")]
+    pub fetched_at: i64,
+    /// When it's next due to be fetched by itself (unix seconds); `None`
+    /// once it's fetched only when asked.
+    #[ts(type = "number | null")]
+    pub due_at: Option<i64>,
+    /// The run went on too long to be still going: it isn't fetched again
+    /// by itself.
+    pub given_up: bool,
 }
 
 /// What an import (a shared database or a record file) did.

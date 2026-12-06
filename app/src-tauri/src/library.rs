@@ -255,22 +255,24 @@ impl Library {
     }
 
     /// Imports an analysis file's text (one fetched from a link, `name`),
-    /// keeping lines the game here has from the file's source. Also
-    /// returns the games joined, as [`Library::import`] does, and the
-    /// game here the file's game is, with the file's source.
-    pub fn import_analysis_text(
-        &self,
-        text: &str,
-        name: &str,
-    ) -> Result<(LibraryImportView, JoinedGames, i64, String), ApiError> {
-        let (record, author, data) = read_analysis_text(text, name)?;
+    /// keeping lines the game here has from the file's source. Says what
+    /// it did, the games joined (as [`Library::import`] does), the game
+    /// here the file's game is, its source, and whether its run goes on.
+    pub fn import_analysis_text(&self, text: &str, name: &str) -> Result<AnalysisImport, ApiError> {
+        let (record, author, data, progress) = read_analysis_text(text, name)?;
         let (report, joined) = self.try_with(|db| {
             let report = put_analysis(db, &record, &author, &data)?;
             joined(db, report)
         })?;
         let game =
             report.first_game.ok_or_else(|| ApiError::state(format!("{name}: its game wasn't kept")))?;
-        Ok((self.import_view("analysis", name.into(), Some(1), &report)?, joined, game, author))
+        Ok(AnalysisImport {
+            view: self.import_view("analysis", name.into(), Some(1), &report)?,
+            joined,
+            game,
+            source: author,
+            progress,
+        })
     }
 
     /// What an import did, for the app.
@@ -661,6 +663,17 @@ const MAX_RECORD_FILE: u64 = 256 << 20;
 /// The games here an import joined into, by id, as they are after it.
 pub type JoinedGames = Vec<(i64, GameRecord)>;
 
+/// An analysis file's text, imported ([`Library::import_analysis_text`]).
+pub struct AnalysisImport {
+    pub view: LibraryImportView,
+    pub joined: JoinedGames,
+    /// The game here the file's game is.
+    pub game: i64,
+    /// The file's source.
+    pub source: String,
+    pub progress: crate::analysis_file::RunProgress,
+}
+
 /// A merge's report with the games here it joined into, as they are
 /// right after it: read under the same lock as the import, before any
 /// board's save can write its older copy over a joined game.
@@ -693,10 +706,12 @@ fn read_analysis_file(path: &Path, name: &str) -> Result<(GameRecord, String, Ve
         return Err(ApiError::state(format!("{name} is too large for an analysis file")));
     }
     let text = std::fs::read_to_string(path).map_err(|e| ApiError::state(format!("{name}: {e}")))?;
-    read_analysis_text(&text, name)
+    read_analysis_text(&text, name).map(|(record, author, data, _)| (record, author, data))
 }
 
-fn read_analysis_text(text: &str, name: &str) -> Result<(GameRecord, String, Vec<PositionDatum>), ApiError> {
+type AnalysisText = (GameRecord, String, Vec<PositionDatum>, crate::analysis_file::RunProgress);
+
+fn read_analysis_text(text: &str, name: &str) -> Result<AnalysisText, ApiError> {
     let file = AnalysisFile::parse(text).map_err(|e| ApiError::illegal(format!("{name}: {e}")))?;
     let record =
         GameRecord::parse(&file.game).map_err(|e| ApiError::illegal(format!("{name}: its game: {e}")))?;
@@ -719,7 +734,8 @@ fn read_analysis_text(text: &str, name: &str) -> Result<(GameRecord, String, Vec
     if data.is_empty() {
         return Err(ApiError::illegal(format!("{name} holds no lines")));
     }
-    Ok((record, file.source.author, data))
+    let progress = file.progress();
+    Ok((record, file.source.author, data, progress))
 }
 
 fn open_at(path: &Path) -> howdah_db::Result<Database> {
@@ -1071,13 +1087,16 @@ mod tests {
         assert_eq!((view.kind.as_str(), view.games_added, view.evals_added), ("analysis", 1, 2));
         // The same file's text (from a chat link) says which game it became,
         // the one already here, and its source.
-        let (view, _, game, source) = b.import_analysis_text(&file.to_json(), "link").unwrap();
+        let imported = b.import_analysis_text(&file.to_json(), "link").unwrap();
+        let (view, game, source) = (imported.view, imported.game, imported.source);
         assert_eq!((view.games_added, view.games_kept), (0, 1));
+        assert!(!imported.progress.more);
         assert_eq!(source, author);
         assert!(b.try_with(|db| db.load(game)).unwrap().to_record().to_record().contains("2g Ed2n"));
         let c = Library::in_memory();
         c.try_with(|db| db.save(&GameData::from_record(&GameRecord::parse(record).unwrap()))).unwrap();
-        let (view, _, game_c, _) = c.import_analysis_text(&file.to_json(), "link").unwrap();
+        let imported = c.import_analysis_text(&file.to_json(), "link").unwrap();
+        let (view, game_c) = (imported.view, imported.game);
         assert_eq!(view.evals_added, 2);
         assert!(c.try_with(|db| db.load(game_c)).unwrap().to_record().to_record().contains("2g Ed2n"));
         let session = session_on(&b);

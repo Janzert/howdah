@@ -23,7 +23,8 @@ pub struct AnalysisFile {
     /// The game as a record, tags included.
     pub game: String,
     /// A run's details (its budget, the time spent), when there was one.
-    /// Kept as written; Howdah doesn't read them yet.
+    /// Kept as written; Howdah reads only what [`AnalysisFile::progress`]
+    /// takes from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<serde_json::Value>,
     pub lines: Vec<FileLine>,
@@ -114,6 +115,33 @@ impl AnalysisFile {
         text.push('\n');
         text
     }
+
+    /// Whether the run that wrote the file goes on, so a later copy of it
+    /// will have more: its `run.status` is `running`, `quick` (the first
+    /// look at every position, more to come) or `preliminary` (a stage on
+    /// the way). With `run.nextAt`, when the next copy is expected (unix
+    /// seconds). Any other status, or none, is a finished run.
+    pub fn progress(&self) -> RunProgress {
+        let run = self.run.as_ref();
+        let status = run.and_then(|r| r.get("status")).and_then(|s| s.as_str());
+        let more = matches!(status, Some("running" | "quick" | "preliminary"));
+        let next_at = run
+            .and_then(|r| r.get("nextAt"))
+            .and_then(|t| t.as_f64())
+            .filter(|t| more && t.is_finite() && *t > 0.0)
+            .map(|t| t as i64);
+        RunProgress { more, next_at }
+    }
+}
+
+/// What an analysis file says about its run's progress
+/// ([`AnalysisFile::progress`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunProgress {
+    /// The run goes on: a later copy of the file will have more.
+    pub more: bool,
+    /// When the next copy is expected, unix seconds.
+    pub next_at: Option<i64>,
 }
 
 /// Whether `head`, a file's first bytes, looks like JSON (an analysis
@@ -150,5 +178,26 @@ mod tests {
         assert!(AnalysisFile::parse(r#"{"format": "x"}"#).is_err());
         assert!(AnalysisFile::parse(&text.replace("\"version\": 1", "\"version\": 2")).is_err());
         assert!(looks_like_json(b"  \n{\"format\"") && !looks_like_json(b"1g Ra1"));
+    }
+
+    #[test]
+    fn a_runs_progress() {
+        let mut f = AnalysisFile::new("Clew".into(), String::new(), Vec::new());
+        assert_eq!(f.progress(), RunProgress { more: false, next_at: None });
+        let mut with = |run: serde_json::Value| {
+            f.run = Some(run);
+            f.progress()
+        };
+        assert_eq!(
+            with(serde_json::json!({"status": "preliminary", "nextAt": 1765000000.5})),
+            RunProgress { more: true, next_at: Some(1765000000) }
+        );
+        assert_eq!(with(serde_json::json!({"status": "quick"})), RunProgress { more: true, next_at: None });
+        for done in ["final", "settled", "stopped", "done"] {
+            assert_eq!(
+                with(serde_json::json!({"status": done, "nextAt": 1765000000})),
+                RunProgress { more: false, next_at: None }
+            );
+        }
     }
 }

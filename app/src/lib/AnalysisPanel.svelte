@@ -18,6 +18,7 @@
     sweepText,
   } from './analysis';
   import { api, errorMessage } from './api';
+  import AnalysisLinkNote from './AnalysisLinkNote.svelte';
   import Icon from './Icon.svelte';
   import type { AnalysisLine } from './bindings/AnalysisLine';
   import type { AnalysisMode } from './bindings/AnalysisMode';
@@ -293,6 +294,7 @@
     </div>
   {/if}
   {#if sharesCpu}<p class="note">Shares the CPU with the match engines.</p>{/if}
+  <AnalysisLinkNote {view} />
   {#if pvLine && pvLine.pv.length && phase !== 'failed'}
     <div
       class="pv"

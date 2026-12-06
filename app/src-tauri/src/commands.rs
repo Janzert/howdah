@@ -1122,6 +1122,23 @@ pub async fn import_analysis_link(
 }
 
 #[tauri::command]
+pub async fn analysis_link_status(
+    state: State<'_, Backend>,
+    session: SessionId,
+) -> Result<Option<crate::dto::AnalysisLinkStatus>, ApiError> {
+    state.analysis_link_status(session)
+}
+
+#[tauri::command]
+pub async fn refresh_analysis_link(
+    state: State<'_, Backend>,
+    session: SessionId,
+    asked: bool,
+) -> Result<Option<crate::dto::AnalysisLinkStatus>, ApiError> {
+    state.refresh_analysis_link(session, asked).await
+}
+
+#[tauri::command]
 pub async fn library_sources(
     state: State<'_, Backend>,
 ) -> Result<Vec<crate::dto::LibrarySourceView>, ApiError> {
