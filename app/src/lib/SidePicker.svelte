@@ -39,6 +39,7 @@
     font-size: 13px;
   }
   label {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -52,6 +53,8 @@
     background: var(--accent);
     color: var(--accent-text);
   }
+  /* Contained by its label, so focusing it never scrolls an ancestor that
+     isn't the panel's scroller. */
   input {
     position: absolute;
     opacity: 0;

@@ -346,6 +346,7 @@
     font-size: 12px;
   }
   .segmented label {
+    position: relative;
     padding: 2px 10px;
     cursor: pointer;
   }
@@ -356,6 +357,8 @@
     background: var(--accent);
     color: var(--accent-text);
   }
+  /* Contained by its label: placed against the lobby's <main> instead, it
+     sits outside the scrolled panel, and focusing it scrolls <main>. */
   .segmented input {
     position: absolute;
     opacity: 0;

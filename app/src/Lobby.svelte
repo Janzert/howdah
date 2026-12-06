@@ -1342,6 +1342,9 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    /* Not even scrollable by focus or scrollIntoView, which would shift
+       the panel up and leave its bottom cut off. */
+    overflow: clip;
   }
   .content {
     height: 100%;
