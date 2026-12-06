@@ -307,16 +307,25 @@ pub struct AnalysisTarget {
     /// such as a resignation is dropped), to check the engine's lines.
     pub game: Game,
     /// In a run over the whole game, how long to search; otherwise until
-    /// the target changes.
+    /// the target changes. The time in all, with what an engine's kept
+    /// tree already holds of the line, unless `added`.
     pub time: Option<Duration>,
+    /// `time` is to be searched on top of what a kept tree holds: a run's
+    /// search capped at a game's pace (`sweep::Run::capped_search`).
+    pub added: bool,
 }
 
 impl AnalysisTarget {
     /// Whether two targets are the same search.
     pub fn same(&self, other: &AnalysisTarget) -> bool {
-        (self.generation, self.node, self.time) == (other.generation, other.node, other.time)
+        (self.generation, self.node, self.time, self.added)
+            == (other.generation, other.node, other.time, other.added)
     }
 }
+
+/// How many of the side to move's last moves a game in progress's pace
+/// is the median of ([`Session::median_move_time`]).
+const PACE_MOVES: usize = 5;
 
 /// How much of the eval bar's share a move must lose to be marked, worst
 /// first (`sweep::DROP_THRESHOLDS`). A rabbit from an even position is
@@ -2489,13 +2498,44 @@ impl Session {
         true
     }
 
-    /// In a game in progress, tells the run how long the last move took,
-    /// so it plans searches that fit between moves.
+    /// In a game in progress, tells the run how long the next move is
+    /// likely to take, so it plans searches that fit between moves: the
+    /// side to move's median time over its last moves ([`PACE_MOVES`]),
+    /// since the two players may move at very different speeds (a person
+    /// against a quick bot), else the last move's time.
     fn pace_sweep(&self, run: &mut sweep::Run) {
-        if self.sweep_live()
-            && let Some(gap) = self.last_move_time()
-        {
+        if !self.sweep_live() {
+            return;
+        }
+        if let Some(gap) = self.median_move_time(self.live_side()).or_else(|| self.last_move_time()) {
             run.set_pace(gap);
+        }
+    }
+
+    /// The median time `side`'s last [`PACE_MOVES`] moves up to the live
+    /// node took (their `%emt`), leaving out setups; `None` before it has
+    /// a timed move.
+    fn median_move_time(&self, side: Color) -> Option<Duration> {
+        let mut times = Vec::new();
+        let mut node = self.live();
+        while let Some(parent) = self.tree[node].parent() {
+            if times.len() == PACE_MOVES {
+                break;
+            }
+            if self.tree[parent].position().side_to_move() == side
+                && !self.tree.setup_due(parent)
+                && let Some(t) = self.tree[node].annotation().elapsed()
+            {
+                times.push(t);
+            }
+            node = parent;
+        }
+        times.sort();
+        let n = times.len();
+        match n {
+            0 => None,
+            _ if n % 2 == 1 => Some(times[n / 2]),
+            _ => Some((times[n / 2 - 1] + times[n / 2]) / 2),
         }
     }
 
@@ -2659,6 +2699,9 @@ impl Session {
             moves,
             game,
             time: sweep.and_then(|(_, time)| time),
+            added: sweep.is_some_and(|(n, time)| {
+                time.is_some() && self.sweep.as_ref().is_some_and(|r| r.capped_search(n))
+            }),
         })
     }
 
@@ -6018,6 +6061,46 @@ mod tests {
 
     fn mark_of(s: &Session) -> Option<MoveMark> {
         s.view().tree[2].mark.clone()
+    }
+
+    #[test]
+    fn a_game_in_progress_is_paced_by_the_side_to_move() {
+        let mut s = Session::new();
+        s.start_match([remote("a"), remote("b")], [None, None], false);
+        let g = s.generation();
+        // Joining a game in progress: arimaa.com gives only the last
+        // move's time, so neither side has a pace yet.
+        s.sync_remote(g, &sample_moves(9), None).unwrap();
+        assert_eq!(s.live_side(), Color::Silver);
+        assert_eq!((s.median_move_time(Color::Gold), s.median_move_time(Color::Silver)), (None, None));
+        // A quick bot as gold and a slow person as silver, each with an
+        // outlier; silver's first move is still untimed.
+        let line = s.tree.main_line();
+        let secs = |i: usize| match i {
+            3 => Some(2),
+            5 => Some(3),
+            7 => Some(90),
+            9 => Some(2),
+            6 => Some(40),
+            8 => Some(44),
+            _ => None,
+        };
+        for (i, &node) in line.iter().enumerate() {
+            if let Some(t) = secs(i) {
+                s.tree.annotation_mut(node).unwrap().set_elapsed(Duration::from_secs(t));
+            }
+        }
+        let ms = Duration::from_millis;
+        assert_eq!(s.median_move_time(Color::Gold), Some(ms(2500)), "the middle two of four");
+        assert_eq!(s.median_move_time(Color::Silver), Some(ms(42_000)), "untimed moves left out");
+        analysing(&mut s);
+        s.start_sweep(None).unwrap();
+        assert_eq!(s.sweep.as_ref().unwrap().pace(), Some(ms(42_000)), "silver's pace");
+        // Silver moves (the server gives its time): gold's turn, gold's pace.
+        s.sync_remote(g, &sample_moves(10), Some(Duration::from_secs(38))).unwrap();
+        s.refresh_sweep();
+        assert_eq!(s.sweep.as_ref().unwrap().pace(), Some(ms(2500)), "then gold's");
+        assert_eq!(s.median_move_time(Color::Silver), Some(ms(40_000)));
     }
 
     #[test]

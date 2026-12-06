@@ -52,6 +52,13 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// already holds nearly the time asked for.
 const MIN_KEPT_SEARCH: Duration = Duration::from_millis(100);
 
+/// How long a run's timed search runs: `time` on top of the `base` a kept
+/// tree holds when `added`, else what `time` in all adds to it, at least
+/// [`MIN_KEPT_SEARCH`].
+fn search_time(time: Duration, added: bool, base: Duration) -> Duration {
+    if added { time } else { time.saturating_sub(base).max(MIN_KEPT_SEARCH) }
+}
+
 /// How long after a repeated `go` the repeated `stop` follows, when Sharp
 /// lost the first `stop` (`Profile::ends_search_without_move`): long enough
 /// for its search thread to start.
@@ -811,11 +818,13 @@ impl Analysis {
 
     /// Starts the clock of a timed search, once the engine is up. A run
     /// asks for a position's search in all, so a kept tree's search takes
-    /// only what it adds.
+    /// only what it adds, except a search capped at a game's pace, which
+    /// runs its whole time (`AnalysisTarget::added`).
     fn set_stop_time(&mut self) {
         let time = self.target.as_ref().and_then(|t| t.time).filter(|_| self.started);
+        let added = self.target.as_ref().is_some_and(|t| t.added);
         let base = Duration::from_millis(self.base.time_ms);
-        let time = time.map(|t| t.saturating_sub(base).max(MIN_KEPT_SEARCH));
+        let time = time.map(|t| search_time(t, added, base));
         self.stop_at = time.map(|t| Instant::now() + t);
         self.timed_from = time.map(|_| Instant::now());
     }
@@ -1968,6 +1977,15 @@ mod tests {
         let (t1, t2) = (first.time_ms.unwrap(), again.time_ms.unwrap());
         assert!(t2 >= t1 + 200, "{t1} ms, then {t2} ms in all");
         assert!(again.nodes.unwrap() > first.nodes.unwrap());
+    }
+
+    #[test]
+    fn a_capped_search_runs_its_time_on_top_of_a_kept_tree() {
+        let s = Duration::from_secs;
+        assert_eq!(search_time(s(8), false, s(4)), s(4), "a doubling adds what it lacks");
+        assert_eq!(search_time(s(8), false, Duration::ZERO), s(8));
+        assert_eq!(search_time(s(5), false, s(10)), MIN_KEPT_SEARCH, "as capped searches ran before");
+        assert_eq!(search_time(s(5), true, s(10)), s(5), "a capped search runs the pace");
     }
 
     /// An engine that says nothing before `stop` (a search too short for

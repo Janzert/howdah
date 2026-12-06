@@ -357,9 +357,16 @@ set time; since 2026-11-14 it takes a time for the whole game
   at once; the cut search is credited with the time it had, as one
   search of that length (`Run::cut`, `sweep_cut`), never the sum of
   several tries. Until the game ends, the run plans only searches that
-  fit in the time the last move took (`Run::set_pace`, from
-  `Match::last_move_time`; moves caught up on all at once don't set
-  it), and when none fits it searches the live position until the next
+  fit in the time the next move is likely to take (`Run::set_pace`):
+  the side to move's median over its last 5 timed moves
+  (`Session::median_move_time`, from the moves' `%emt`; setups and
+  untimed moves left out), else the last move's time
+  (`Match::last_move_time`; moves caught up on all at once don't set
+  it). The median is the mover's own (2026-12-05): the last move was
+  the other player's, which in a game between a person and a quick bot
+  was the wrong pace on nearly every turn. A game joined on arimaa.com
+  has no times for the moves before it but the last (`lastmoveused`),
+  so a side's pace starts with its first move seen. When none fits it searches the live position until the next
   move, so a long think deepens the position being thought about.
   Queued searches that no longer fit are dropped. Once the game is
   over the limit goes and the doublings carry on in full.
@@ -375,8 +382,8 @@ set time; since 2026-11-14 it takes a time for the whole game
   moves never getting one before the next) and the longest search a
   position got was as long or longer (median 4 to 22.5 s, against 1 to
   16 s). 12 to 17% of the time goes to searches cut short. A search can
-  still be cut several times in a row when the moves' pace varies,
-  since the pace is only the last move's time.
+  still be cut several times in a row when the moves' pace varies.
+  (That simulation used the last move's time as the pace.)
 - **A position's time** starts when the engine is up. When it's over the
   coordinator sends `stop` and waits for the `bestmove`, taking in what
   the engine says meanwhile, then stores the line and moves on. That
@@ -606,7 +613,8 @@ by MCTS (Clew, and others like it), with two signals read differently.
   a returning search's line is kept over the earlier one, and
   `choice_open` compares like with like. A run's timed search asks for
   a position's time in all, and the engine searches only what that adds
-  (`set_stop_time`, at least `MIN_KEPT_SEARCH`); `Run::done` and
+  (`set_stop_time`, at least `MIN_KEPT_SEARCH`; a search capped at a
+  game's pace runs its whole time on top); `Run::done` and
   `Run::cut` charge the time run and count the total as searched. Checked
   against Clew c652361: a 0.3 s repeat of a 1.5 s search reported
   4,482 playouts and 0.301 s, with the runner-up's visits grown past
@@ -972,11 +980,21 @@ engine is **running** or not.
   and settled moves are deepened. Time spent during the game is kept
   apart (`spent_live`); at the end the whole limit is left, and the
   progress line says "12:30 so far, 5:00 after the game" until then.
-  The per-move allowance is gone.
+  The per-move allowance is gone. With every move settled when the game
+  ends, the limit is still spent, deepening them all as a run until
+  stopped does (`Run.after_live`, 2026-12-05): a game deepened all along
+  otherwise had nothing left worth the limit, and the run stopped at the
+  end. A run started on a finished game still stops at once when
+  everything is settled.
 - **Capped searches**: when no refinement fits the pace (the next
-  doubling is longer than the last move took), the positions most worth
+  doubling is longer than the side to move usually takes), the positions most worth
   it are searched for the pace instead, rather than the time going to
-  the live position. One that a capped search added nothing to (an
+  the live position. Its time is added to what a kept tree holds
+  (`Run::capped_search`, `AnalysisTarget.added`), unlike other searches'
+  time in all: the position had been searched longer than the pace
+  already, so asking for the pace in all ran only `MIN_KEPT_SEARCH`,
+  and Clew switched positions every 100 ms or so until the next move
+  (fixed 2026-12-05). One that a capped search added nothing to (an
   engine that doesn't keep its tree, searching no longer than before)
   gets no more at that pace. A capped search under way when the game
   ends finishes first.

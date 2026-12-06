@@ -622,9 +622,14 @@ plans the engine test and tournament runner.
       double the last; in a match it follows new moves (`sweep_live`):
       a new move cuts the search under way short (`Run::cut`, credited
       as one search of the time it had), and until the game ends only
-      searches that fit the last move's time are planned, else the live
-      position is searched (`Run::set_pace`), and `focus_sweep` (an eval graph click) refines a move next. Each
-      search's time is `AnalysisTarget.time`; when it's up the coordinator
+      searches that fit the side to move's median move time
+      (`Session::median_move_time`, its last 5 timed moves; else the last
+      move's time) are planned, else the most
+      worthwhile positions for that time (`Run::capped_search`: added to
+      a kept tree, `AnalysisTarget.added`), else the live position
+      (`Run::set_pace`); after the game the budget is spent even when
+      every move is settled (`Run.after_live`), and `focus_sweep` (an eval graph click) refines a move next. Each
+      search's time is `AnalysisTarget.time` (in all, with a kept tree's earlier search); when it's up the coordinator
       sends `stop` and moves on at the `bestmove` (`sweep_step_stop`, then
       `sweep_step_done`, which charges the time to the `stop`), or after
       `STOP_TIMEOUT` without one. A position left without an eval is
