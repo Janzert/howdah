@@ -7,6 +7,8 @@ young).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
 ### Added
 
 - Analysis keeps the lines of every engine that has analysed a game,
@@ -57,6 +59,11 @@ young).
   (so the far side's read upside down, also on a turned board), and a Xiangqi board to go
   with it: pale maple inked with a grid, the traps crossed like a
   Xiangqi palace. Suggested by bestaludulo.
+- The Abstract board and pieces, which replace the plain placeholder
+  theme: discs that grow, with thicker borders, the stronger the piece,
+  rabbits cut flat on the side facing home, and a board without a
+  checkerboard, shading from warm tan at gold's home row to slate at
+  silver's, with rings for traps.
 - The position editor's trays show both sides' pieces base down, as
   the captured pieces are, whichever way the board is turned.
 - Settings can turn off the arrows the board draws for the last move
@@ -95,6 +102,9 @@ young).
   Clew's own choice when Clew's search had all but settled on its
   choice: such a move counts for less, by how near the search came to
   another turn, which Clew now reports while analysing.
+- Analysing with Clew carries on from its earlier search when it comes
+  back to a position, instead of starting over, and the lines count the
+  whole search.
 - The board and the pieces are chosen apart in Settings, so any board
   can go with any pieces (the classic pieces on the Abstract board, or
   Abstract's pieces, sized by strength, on the stone board). A small
@@ -120,10 +130,31 @@ young).
   searches that fit in the time moves are taking. Before, a new move
   waited for a long search to run out, which in an "Until stopped" run
   could take minutes, and a run started during the setups seemed stuck
-  on them.
+  on them. The time moves are taking is the side to move's own (its
+  recent moves), not the last move's, which between a person and a
+  quick bot was the wrong one nearly every turn.
+- Stopping an engine that takes a while to finish its last search (Clew
+  after minutes of analysis) no longer fails the analysis: it gets 10 s
+  to answer instead of 2.
+- Add marks works on stored lines with no engine running. Before, the
+  panel offered it and then refused with "analysis is off".
 - A board open on a game takes in the lines an import (Import… or a
   chat link's analysis) adds for its positions, without opening the
   game again.
+- On Windows, a move list showing times and evals keeps a four-step
+  move on one line instead of wrapping its steps.
+- Scrolling past the end of a list with a touchpad no longer makes the
+  whole window bounce (Windows).
+- A player's page opened while logged out loads once you log in,
+  instead of keeping its "log in to arimaa.com first" errors.
+- Accepting an invitation no longer shows an error when arimaa.com
+  accepted it, and opens the right game even when the lists are slow
+  to show it or an older game against the same player is listed. New
+  invitations show sooner, and a login that ends (expired, or logged
+  out in another window) shows the login form instead of old lists.
+- Removing arimaa.com's archive in Sources… forgets it was installed:
+  the Game database panel offers the download again, and the daily
+  update no longer adds games to it.
 - The board no longer shrinks during a game when captured pieces fill
   up a player bar. In a short window the bar used to wrap to a second
   row; now the name shortens and the captured pieces' icons get smaller
@@ -903,7 +934,8 @@ Gatekeeper.
 - Keeps playing through network drops and sleep, and resumes games in
   progress.
 
-[Unreleased]: https://github.com/Janzert/howdah/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Janzert/howdah/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Janzert/howdah/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Janzert/howdah/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Janzert/howdah/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Janzert/howdah/compare/v0.7.0...v0.7.1
