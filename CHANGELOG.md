@@ -7,6 +7,16 @@ young).
 
 ## [Unreleased]
 
+### Fixed
+
+- The analysis panel's menu names a source by the installed engines
+  that write it, as the engine list does (such as two builds of one
+  engine that report the same name and only a hash to tell them apart),
+  with the engine's own name and version as its tooltip.
+- An engine is no longer listed among a game's sources, with one
+  position, just for having analysed another game: every game starts
+  from the same empty board, which no longer counts.
+
 ## [0.10.0] - 2026-12-05
 
 ### Added

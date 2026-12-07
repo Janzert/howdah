@@ -1208,6 +1208,49 @@ mod tests {
     }
 
     #[test]
+    fn a_line_for_the_empty_board_alone_is_no_source_of_the_game() {
+        let library = Library::in_memory();
+        let session = Mutex::new(Session::new());
+        session.lock().unwrap().load_record(
+            GameRecord::parse(
+                "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Da2 Hb2 Cc2 Ed2 Me2 Hf2 Cg2 Dh2\n\
+                 1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 da7 hb7 cc7 ed7 me7 hf7 cg7 dh7\n2g Ed2n\n",
+            )
+            .unwrap(),
+        );
+        let (root, last) = {
+            let s = session.lock().unwrap();
+            let tree = s.saveable().unwrap().tree;
+            (
+                tree[howdah_arimaa::GameTree::ROOT].position().hash(),
+                tree[*tree.main_line().last().unwrap()].position().hash(),
+            )
+        };
+        let stored = StoredEval {
+            v: 1,
+            depth: Some("10".into()),
+            eval: None,
+            nodes: None,
+            pv: Vec::new(),
+            time_ms: Some(1000),
+            runner_up_lead: None,
+        };
+        // Every game starts from the empty board, so a game another engine
+        // analysed gives it a line there.
+        library.put_evals(&[
+            PositionDatum { hash: root, author: "Clew r009".into(), payload: stored.encode() },
+            PositionDatum { hash: root, author: "Clew r025".into(), payload: stored.encode() },
+            PositionDatum { hash: last, author: "Clew r025".into(), payload: stored.encode() },
+        ]);
+        assert!(save_session(&library, &session, &Mutex::new(None)));
+        let mut s = session.lock().unwrap();
+        let sources: Vec<_> = s.view().analysis_sources.into_iter().map(|v| (v.source, v.lines)).collect();
+        assert_eq!(sources, vec![("Clew r025".to_string(), 1)]);
+        s.set_preferred_source(Some("Clew r009".into()), None);
+        assert!(s.view().shown_source.is_none(), "not chosen for the empty board alone");
+    }
+
+    #[test]
     fn evals_are_kept_by_position_and_found_from_another_game() {
         use crate::dto::Eval;
         let library = Library::in_memory();

@@ -18,6 +18,7 @@ import {
   nodesPerSecond,
   pvMoves,
   shortEval,
+  sourceLabel,
   sweepText,
 } from './analysis';
 import type { AnalysisLine } from './bindings/AnalysisLine';
@@ -105,6 +106,20 @@ describe('analysis display', () => {
     expect(engineForSource([e('a'), e('b')], sources, 'Gone 1', 'b')).toBeNull();
     expect(engineForSource([e('a'), e('b')], sources, null, 'b')?.id).toBe('b');
     expect(enginesWithoutLines([e('a'), e('b')], sources).map((x) => x.id)).toEqual(['b']);
+  });
+
+  it('names a source by its installed engines, else by itself', () => {
+    const e = (id: string, name: string): EngineSpec => ({
+      id,
+      name,
+      program: id,
+      args: [],
+      workingDir: null,
+      options: [],
+    });
+    const source = { source: 'Clew 0.1.0 clew a0100c98', lines: 5, engines: ['r25', 'gone'] };
+    expect(sourceLabel([e('r9', 'Clew r009'), e('r25', 'Clew r025')], source)).toBe('Clew r025');
+    expect(sourceLabel([e('r9', 'Clew r009')], source)).toBe('Clew 0.1.0 clew a0100c98');
   });
 });
 

@@ -235,6 +235,14 @@ export function engineForSource(
   return installed.find((e) => e.id === last) ?? installed[0] ?? null;
 }
 
+/** A source as the picker names it: the installed engines that write as
+ * it, by their names in the engine list (an engine's own name and version
+ * may tell builds apart only by a hash), else the source itself. */
+export function sourceLabel(engines: EngineSpec[], source: AnalysisSourceView): string {
+  const names = engines.filter((e) => source.engines.includes(e.id)).map((e) => e.name);
+  return names.length ? names.join(', ') : source.source;
+}
+
 /** The installed engines without lines in the game, which the analysis
  * panel's picker lists after the sources. */
 export function enginesWithoutLines(engines: EngineSpec[], sources: AnalysisSourceView[]): EngineSpec[] {

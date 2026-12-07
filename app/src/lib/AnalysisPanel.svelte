@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import {
     enginesWithoutLines,
+    sourceLabel,
     evalTitle,
     formatEval,
     formatRabbits,
@@ -349,7 +350,7 @@
       {#if view.analysisSources.length}
         <optgroup label="In this game">
           {#each view.analysisSources as s (s.source)}
-            <option value="s:{s.source}">{s.source} ({s.lines})</option>
+            <option value="s:{s.source}" title={s.source}>{sourceLabel(engines, s)} ({s.lines})</option>
           {/each}
         </optgroup>
       {/if}

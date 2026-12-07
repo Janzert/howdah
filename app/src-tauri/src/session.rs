@@ -2119,8 +2119,7 @@ impl Session {
         if let Some(a) = &self.analysis {
             return Some(self.source_of(&a.id));
         }
-        let has = |s: &str| self.evals.get(s).is_some_and(|l| !l.is_empty());
-        if let Some(s) = self.preferred_source.as_deref().filter(|s| has(s)) {
+        if let Some(s) = self.preferred_source.as_deref().filter(|s| self.game_lines(s) > 0) {
             return Some(Cow::Borrowed(s));
         }
         let engine = self.preferred_engine.as_deref()?;
@@ -2387,17 +2386,30 @@ impl Session {
         Ok(AnalysisFile::new(source, self.export_record(false, false, false), lines))
     }
 
+    /// How many of the game's positions `source` has a line for, leaving
+    /// out the empty board every game starts from: lines are looked up by
+    /// position, so any engine that ever analysed a game has one there.
+    fn game_lines(&self, source: &str) -> usize {
+        let shared_root = self.tree.start_position().is_none();
+        self.evals
+            .get(source)
+            .map_or(0, |l| l.keys().filter(|&&n| !(shared_root && n == GameTree::ROOT)).count())
+    }
+
     /// The sources with lines in this game, most lines first, each with
     /// the engines (ids in the engine list) known to write as it; none
-    /// while analysis isn't allowed.
+    /// while analysis isn't allowed. Lines are counted by
+    /// [`Session::game_lines`].
     fn analysis_sources(&self) -> Vec<AnalysisSourceView> {
         if !self.analysis_allowed() {
             return Vec::new();
         }
         let mut out: Vec<AnalysisSourceView> = self
             .evals
-            .iter()
-            .filter(|(s, l)| !l.is_empty() && !s.starts_with(UNNAMED))
+            .keys()
+            .filter(|s| !s.starts_with(UNNAMED))
+            .map(|source| (source, self.game_lines(source)))
+            .filter(|(_, lines)| *lines > 0)
             .map(|(source, lines)| {
                 let mut engines: Vec<String> = self
                     .engine_authors
@@ -2406,7 +2418,7 @@ impl Session {
                     .map(|(e, _)| e.clone())
                     .collect();
                 engines.sort();
-                AnalysisSourceView { source: source.clone(), lines: lines.len() as u32, engines }
+                AnalysisSourceView { source: source.clone(), lines: lines as u32, engines }
             })
             .collect();
         out.sort_by(|a, b| b.lines.cmp(&a.lines).then_with(|| a.source.cmp(&b.source)));
