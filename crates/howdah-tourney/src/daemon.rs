@@ -131,6 +131,11 @@ pub struct TestInfo {
     pub name: String,
     pub engines: [String; 2],
     pub time_control: Option<String>,
+    /// Engines 1 and 2's time controls (`engines`), each its own or the
+    /// test's; they differ with time odds. Daemons from before time odds
+    /// send none.
+    #[serde(default)]
+    pub time_controls: [Option<String>; 2],
     pub status: TestStatus,
     pub priority: i32,
     pub max_pairs: Option<u32>,
@@ -390,6 +395,7 @@ impl Entry {
             name: spec.name.clone(),
             engines: spec.side_names(),
             time_control: spec.time_control.clone(),
+            time_controls: spec.side_time_controls(),
             status: self.saved.status,
             priority: self.saved.priority,
             max_pairs: self.saved.max_pairs,
@@ -1216,6 +1222,7 @@ fn read_archived(zip_path: &Path) -> Result<TestInfo, TourneyError> {
         name: spec.name.clone(),
         engines: spec.side_names(),
         time_control: spec.time_control.clone(),
+        time_controls: spec.side_time_controls(),
         status: saved.as_ref().map_or(TestStatus::Finished, |s| s.status),
         priority: saved.as_ref().map_or(0, |s| s.priority),
         max_pairs: saved.as_ref().map_or(spec.pair_limit(), |s| s.max_pairs),

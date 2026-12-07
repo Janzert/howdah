@@ -18,7 +18,7 @@ use howdah_arimaa::{Color, DEFAULT_SETUP_MINIMUM, GameRecord, SETUP_MINIMUM_TAG,
 use howdah_tourney::client::{Client, ClientError, EventStream};
 use howdah_tourney::{
     DaemonEvent, DaemonInfo, Decision, EngineLine, GameEntry, GameOutput, OptionValue, PoolInfo, PoolSpec,
-    RunEnd, SprtSpec, TestInfo, TestSpec, TestStatus,
+    RunEnd, SprtSpec, TestInfo, TestSpec, TestStatus, time_control_tags,
 };
 
 use crate::backend::{Events, emit, emit_session};
@@ -322,16 +322,21 @@ impl Tourney {
             .as_deref()
             .and_then(|t| TimeControl::parse_time(t).ok())
             .unwrap_or(DEFAULT_SETUP_MINIMUM);
-        let tc: Option<TimeControl> = live
-            .time_control
-            .as_deref()
-            .and_then(|t| t.parse().ok())
-            .map(|t: TimeControl| t.with_setup_minimum(setup_minimum));
+        // Each side's clock; a daemon from before time odds gives one
+        // for both.
+        let tc_texts = if live.time_controls.iter().any(Option::is_some) {
+            live.time_controls.clone()
+        } else {
+            [live.time_control.clone(), live.time_control.clone()]
+        };
+        let tcs = tc_texts.clone().map(|t| {
+            t.and_then(|t| t.parse().ok()).map(|t: TimeControl| t.with_setup_minimum(setup_minimum))
+        });
         let generation = {
             let mut s = lock(&session);
             s.start_match(
                 [Player::Remote { name: live.gold.clone() }, Player::Remote { name: live.silver.clone() }],
-                [tc; 2],
+                tcs,
                 false,
             );
             let mut tags = vec![
@@ -340,9 +345,7 @@ impl Tourney {
                 ("Gold".to_string(), live.gold.clone()),
                 ("Silver".to_string(), live.silver.clone()),
             ];
-            if let Some(tc) = &live.time_control {
-                tags.push(("TimeControl".into(), tc.clone()));
-            }
+            tags.extend(time_control_tags(&tc_texts));
             if let Some(minimum) = &live.setup_minimum {
                 tags.push((SETUP_MINIMUM_TAG.into(), minimum.clone()));
             }
@@ -739,7 +742,11 @@ pub fn test_view(t: &TestInfo) -> TestView {
         id: t.id.clone(),
         name: t.name.clone(),
         engines: t.engines.clone(),
-        time_control: t.time_control.clone(),
+        time_control: match &t.time_controls {
+            // Time odds: engine 1's clock, then engine 2's.
+            [g, s] if g != s => Some([g, s].map(|t| t.as_deref().unwrap_or("no clock")).join(" vs ")),
+            _ => t.time_control.clone(),
+        },
         status: match t.status {
             TestStatus::Active => "active",
             TestStatus::Paused => "paused",
@@ -838,6 +845,7 @@ fn daemon_engine(e: EngineSpec, name: String) -> Result<howdah_tourney::EngineSp
         args: e.args,
         working_dir: e.working_dir.filter(|d| !d.trim().is_empty()).map(PathBuf::from),
         options,
+        time_control: None,
         restart_each_game: false,
         ponder: false,
         // An installed engine may need the files beside it.

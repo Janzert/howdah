@@ -196,6 +196,8 @@ struct State {
 
 /// A running game as far as it has got.
 struct Live {
+    /// Each side's time control as written (gold, silver).
+    time_controls: [Option<String>; 2],
     moves: Vec<String>,
     used: Vec<Duration>,
     reserves: Option<[Duration; 2]>,
@@ -215,7 +217,13 @@ pub struct LiveGame {
     pub game: u8,
     pub gold: String,
     pub silver: String,
+    /// The time control both sides play on; `None` with time odds (see
+    /// `time_controls`) or without clocks.
     pub time_control: Option<String>,
+    /// Each side's time control (gold, silver). Daemons from before time
+    /// odds send none: both sides are then on `time_control`.
+    #[serde(default)]
+    pub time_controls: [Option<String>; 2],
     /// The `SetupMinimum` tag's value, when the setup minimum isn't
     /// arimaa.com's minute. Daemons from before it was kept played with
     /// the minute and send none.
@@ -274,7 +282,8 @@ impl TestRun {
         let pool = dir.spec.is_pool().then(|| PoolRun::open(&dir, &entries));
         let positions = dir.positions()?;
         Ok(TestRun {
-            config: MatchConfig { time_control: dir.spec.time_control(), ..MatchConfig::default() },
+            // Each game's clocks are its engines' (`time_control_of`).
+            config: MatchConfig::default(),
             limits: Limits::new(&dir.spec.memory),
             positions,
             concurrency: AtomicU32::new(concurrency.max(1)),
@@ -581,8 +590,9 @@ impl TestRun {
             game: game.1,
             gold: gold_name,
             silver: silver_name,
-            time_control: spec.time_control.clone(),
-            setup_minimum: setup_minimum_tag(spec),
+            time_control: shared_time_control(&live.time_controls).map(str::to_string),
+            time_controls: live.time_controls.clone(),
+            setup_minimum: setup_minimum_tag(spec, &live.time_controls),
             moves: live.moves.clone(),
             used_ms: live.used.iter().copied().map(ms).collect(),
             reserves_ms: live.reserves.map(|r| r.map(ms)),
@@ -597,14 +607,27 @@ impl TestRun {
         self.state.lock().unwrap().live.get(&game).map(|l| l.moves.clone()).unwrap_or_default()
     }
 
-    fn start_live(&self, game: (u32, u8), ids: [Option<String>; 2]) {
-        let reserves = self.config.time_control.map(|tc| [tc.starting_reserve(); 2]);
+    /// The time controls (gold, silver) game `game` of pair `pair` is
+    /// played on, as written: each engine's own or the test's.
+    fn side_time_controls(&self, (pair, game): (u32, u8)) -> [Option<String>; 2] {
+        let (_, specs) = self.pair_engines(pair);
+        let gold = GameEntry::gold_of(game);
+        [gold, 1 - gold].map(|i| self.dir.spec.time_control_text_of(&specs[i]).map(str::to_string))
+    }
+
+    fn start_live(&self, game: (u32, u8), ids: [Option<String>; 2], tcs: [Option<TimeControl>; 2]) {
+        let reserves = tcs
+            .iter()
+            .any(Option::is_some)
+            .then(|| tcs.map(|t| t.map_or(Duration::ZERO, |t| t.starting_reserve())));
+        let time_controls = self.side_time_controls(game);
         // A start position's moves come first, with no time taken.
         let opening: Vec<String> = self
             .start_of(game)
             .map(|s| s.game.moves().iter().map(|m| m.notation()).collect())
             .unwrap_or_default();
         let live = Live {
+            time_controls,
             used: vec![Duration::ZERO; opening.len()],
             moves: opening,
             reserves,
@@ -1003,7 +1026,9 @@ async fn play_game(
 
     let gold = GameEntry::gold_of(game);
     let ids = [gold, 1 - gold].map(|i| engines[i].as_ref().and_then(|e| e.engine.id().name.clone()));
-    ctx.start_live((pair, game), ids);
+    // Each side on its engine's clock: its own, or the test's.
+    let tcs = [gold, 1 - gold].map(|i| ctx.dir.spec.time_control_of(&specs[i]));
+    ctx.start_live((pair, game), ids, tcs);
     ctx.send(RunEvent::GameStarted { pair, game });
     let keys = [0, 1].map(|i| engines[i].as_ref().expect("started").key);
     let mut used = Vec::new();
@@ -1013,7 +1038,7 @@ async fn play_game(
         let (g, s) = if gold == 0 { (a, b) } else { (b, a) };
         let opening = ctx.start_of((pair, game)).map_or_else(Game::new, |s| s.game.clone());
         let ponder = [specs[gold].ponder, specs[1 - gold].ponder];
-        let config = MatchConfig { ponder, ..ctx.config.clone() };
+        let config = MatchConfig { ponder, time_controls: tcs, ..ctx.config.clone() };
         let game_played = play_match_from(g, s, &config, &opening, |event| match event {
             MatchEvent::MovePlayed { ply, side, notation, used: u, reserve } => {
                 used.push(u);
@@ -1192,11 +1217,35 @@ async fn start_engine(ctx: &TestRun, spec: &EngineSpec, sink: LogSink) -> Result
     Ok(engine)
 }
 
-/// The `SetupMinimum` tag's value for a timed test's games, unless the
-/// setup minimum is arimaa.com's minute (which records take as given).
-fn setup_minimum_tag(spec: &TestSpec) -> Option<String> {
-    let tc = spec.time_control()?;
-    (tc.setup_minimum() != DEFAULT_SETUP_MINIMUM).then(|| TimeControl::format_time(tc.setup_minimum()))
+/// The `SetupMinimum` tag's value for a game with clocks (`tcs`, gold
+/// and silver), unless the setup minimum is arimaa.com's minute (which
+/// records take as given).
+fn setup_minimum_tag(spec: &TestSpec, tcs: &[Option<String>; 2]) -> Option<String> {
+    let minimum = spec.setup_minimum();
+    (tcs.iter().any(Option::is_some) && minimum != DEFAULT_SETUP_MINIMUM)
+        .then(|| TimeControl::format_time(minimum))
+}
+
+/// The time control both sides play on, if they share one.
+fn shared_time_control(tcs: &[Option<String>; 2]) -> Option<&str> {
+    match tcs {
+        [Some(g), Some(s)] if g == s => Some(g),
+        _ => None,
+    }
+}
+
+/// The record tags for a game's clocks (`tcs`, gold and silver), as the
+/// app writes them: `TimeControl` when both sides share one, otherwise
+/// one per timed side (`GoldTimeControl`, `SilverTimeControl`).
+pub fn time_control_tags(tcs: &[Option<String>; 2]) -> Vec<(String, String)> {
+    match shared_time_control(tcs) {
+        Some(tc) => vec![("TimeControl".into(), tc.into())],
+        None => ["GoldTimeControl", "SilverTimeControl"]
+            .into_iter()
+            .zip(tcs)
+            .filter_map(|(tag, tc)| Some((tag.to_string(), tc.clone()?)))
+            .collect(),
+    }
 }
 
 /// The record tag naming the first move played from a start position
@@ -1221,10 +1270,11 @@ fn write_game(
     let names = ctx.pair_names(pair);
     record.set_tag("Gold", names[gold].as_str());
     record.set_tag("Silver", names[1 - gold].as_str());
-    if let Some(tc) = &spec.time_control {
-        record.set_tag("TimeControl", tc.as_str());
+    let tcs = ctx.side_time_controls((pair, game));
+    for (tag, tc) in time_control_tags(&tcs) {
+        record.set_tag(&tag, tc);
     }
-    if let Some(minimum) = setup_minimum_tag(spec) {
+    if let Some(minimum) = setup_minimum_tag(spec, &tcs) {
         record.set_tag(SETUP_MINIMUM_TAG, minimum);
     }
     if let Some(detail) = &outcome.detail {
@@ -1232,7 +1282,8 @@ fn write_game(
     }
     // A time control with fractions of a second gets move times to the
     // millisecond.
-    let precise = spec.time_control().is_some_and(|tc| !tc.is_whole_seconds());
+    let precise =
+        tcs.iter().flatten().any(|tc| !tc.parse::<TimeControl>().expect("validated").is_whole_seconds());
     // `used` starts after a start position's moves, which have no times.
     let start = ctx.start_of((pair, game));
     let start_ply = start.map_or(0, |s| s.game.ply_count());

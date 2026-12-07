@@ -77,15 +77,13 @@ async fn main() {
     let args = parse_args();
     let mut gold = start(&args.gold, &args.gold_dir, "gold", args.transcript).await;
     let mut silver = start(&args.silver, &args.silver_dir, "silver", args.transcript).await;
-    let config = MatchConfig {
-        // Engines get no setup minute (arimaa.com's is for humans).
-        time_control: args.tc.as_deref().map(|t| {
-            let tc: TimeControl = t.parse().expect("invalid --tc");
-            tc.with_setup_minimum(Duration::ZERO)
-        }),
-        ..MatchConfig::default()
-    };
-    if let Some(tc) = config.time_control {
+    // Engines get no setup minute (arimaa.com's is for humans).
+    let tc = args.tc.as_deref().map(|t| {
+        let tc: TimeControl = t.parse().expect("invalid --tc");
+        tc.with_setup_minimum(Duration::ZERO)
+    });
+    let config = MatchConfig::default().with_time_control(tc);
+    if let Some(tc) = tc {
         println!("Time control {tc}");
     }
 

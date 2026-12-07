@@ -222,6 +222,7 @@ async fn command(args: &[String], data: &Path) -> Result<(), String> {
                 args: args.iter().map(|a| a.to_string()).collect(),
                 working_dir: None,
                 options: Default::default(),
+                time_control: None,
                 restart_each_game: false,
                 ponder: false,
                 copy_dir: false,
@@ -378,7 +379,11 @@ fn show(dir: &Path) -> Result<(), String> {
     let names = test.spec.side_names();
     let entries = test.results().map_err(|e| e.to_string())?;
     println!("{}: {}", test.spec.name, heading(&test.spec));
-    if let Some(tc) = &test.spec.time_control {
+    if test.spec.has_time_odds() {
+        for e in &test.spec.engines {
+            println!("Time control {}: {}", e.name, test.spec.time_control_text_of(e).unwrap_or("none"));
+        }
+    } else if let Some(tc) = &test.spec.time_control {
         println!("Time control {tc}");
     }
     if let Some(pool) = &test.spec.pool {
@@ -879,8 +884,17 @@ async fn show_remote(data: &Path, id: &str) -> Result<(), String> {
         None => println!("{} ({}): {} vs {}", t.id, t.name, t.engines[0], t.engines[1]),
     }
     println!("{}", t.path.display());
-    if let Some(tc) = &t.time_control {
-        println!("Time control {tc}");
+    match &t.time_controls {
+        [g, s] if g != s => {
+            for (name, tc) in t.engines.iter().zip([g, s]) {
+                println!("Time control {name}: {}", tc.as_deref().unwrap_or("none"));
+            }
+        }
+        _ => {
+            if let Some(tc) = &t.time_control {
+                println!("Time control {tc}");
+            }
+        }
     }
     match (&t.spsa, &t.pool) {
         (Some(s), _) => {

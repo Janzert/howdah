@@ -12,7 +12,12 @@ export type TestView = { id: string, name: string,
 /**
  * Engine 1 (the one being tested) and engine 2.
  */
-engines: [string, string], timeControl: string | null, 
+engines: [string, string], 
+/**
+ * The test's time control; with time odds, engine 1's and engine 2's
+ * (`4s/15s vs 2s/7.5s`).
+ */
+timeControl: string | null, 
 /**
  * `active`, `paused` or `finished`.
  */

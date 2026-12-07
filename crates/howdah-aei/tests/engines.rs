@@ -68,10 +68,19 @@ async fn run(
     silver: &[&str],
     tc: Option<&str>,
 ) -> (howdah_aei::MatchOutcome, Vec<MatchEvent>) {
+    run_split(gold, silver, [tc; 2]).await
+}
+
+/// `run` with each side on its own time control (gold, silver).
+async fn run_split(
+    gold: &[&str],
+    silver: &[&str],
+    tcs: [Option<&str>; 2],
+) -> (howdah_aei::MatchOutcome, Vec<MatchEvent>) {
     let mut g = start(gold).await;
     let mut s = start(silver).await;
     let config = MatchConfig {
-        time_control: tc.map(|t| t.parse().unwrap()),
+        time_controls: tcs.map(|tc| tc.map(|t| t.parse().unwrap())),
         stop_margin: Duration::from_millis(300),
         ..MatchConfig::default()
     };
@@ -273,6 +282,44 @@ async fn turn_limit_ends_by_score() {
         assert_eq!(outcome.game.ply_count(), 6);
     }
     assert!(outcome.game.ply_count() <= 6);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_side_plays_on_its_own_clock() {
+    // Gold has 3 s a turn and a 4-turn limit, silver 1 s and none; no
+    // reserve builds up (0%), so every turn's allowance is the side's own
+    // move time. The game ends at gold's limit.
+    let (outcome, events) =
+        run_split(&["--seed", "31"], &["--seed", "32"], [Some("3s/0/0/0/4t"), Some("1s/0/0")]).await;
+    assert!(outcome.game.ply_count() <= 8);
+    if outcome.result.reason == WinReason::Score {
+        assert_eq!(outcome.game.ply_count(), 8);
+    }
+    let allowances: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            MatchEvent::TurnStarted { ply, side, allowance, .. } if *ply >= 2 => {
+                Some((*side, allowance.unwrap()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(allowances.len() >= 2);
+    for (side, a) in allowances {
+        let move_time = if side == Color::Gold { 3 } else { 1 };
+        assert_eq!(a, Duration::from_secs(move_time), "{side:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_untimed_side_has_no_allowance() {
+    let (_, events) = run_split(&["--seed", "41"], &["--seed", "42"], [None, Some("1s/0/100/0/3t")]).await;
+    for e in &events {
+        if let MatchEvent::TurnStarted { side, allowance, reserve, .. } = e {
+            assert_eq!(allowance.is_some(), *side == Color::Silver, "{e:?}");
+            assert_eq!(reserve.is_some(), *side == Color::Silver, "{e:?}");
+        }
+    }
 }
 
 /// An engine dies with the thread that spawned it, even when no destructor

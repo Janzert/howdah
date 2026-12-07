@@ -1910,6 +1910,8 @@ pub struct TestView {
     pub name: String,
     /// Engine 1 (the one being tested) and engine 2.
     pub engines: [String; 2],
+    /// The test's time control; with time odds, engine 1's and engine 2's
+    /// (`4s/15s vs 2s/7.5s`).
     pub time_control: Option<String>,
     /// `active`, `paused` or `finished`.
     pub status: String,

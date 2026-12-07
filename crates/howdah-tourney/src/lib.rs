@@ -57,6 +57,7 @@ pub use positions::{PositionSides, Positions, PositionsSpec, StartPosition};
 pub use results::{GameEntry, RESOURCE_LIMIT, Restart, ResultsLog, moves_hash, read_results};
 pub use runner::{
     EngineLine, LiveGame, RunEnd, RunEvent, RunOptions, START_MOVE_TAG, START_POSITION_TAG, StopHandle, run,
+    time_control_tags,
 };
 pub use spec::{EngineSpec, MemorySpec, OptionValue, SprtSpec, TestSpec};
 pub use spsa::{

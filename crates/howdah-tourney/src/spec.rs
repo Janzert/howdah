@@ -20,6 +20,7 @@
 //! [[engines]]
 //! name = "base"
 //! program = "/home/me/bots/opfor-base"
+//! # time_control = "4s/60s/100/0/100t"   # its own clock, over the test's
 //!
 //! [memory]        # optional; these are the defaults
 //! growth = 3.0    # restart an engine between games past 3x its size after its first game
@@ -29,6 +30,12 @@
 //!
 //! Engine 1 is the one being tested: scores, Elo and the SPRT are from its
 //! side.
+//!
+//! An engine's own `time_control` gives it a clock of its own (time
+//! odds): each engine plays on its own, or else the test's, as the app's
+//! games with a time control per side do. The test's `setup_minimum`
+//! applies to both. A record names each side's clock
+//! (`GoldTimeControl`, `SilverTimeControl`) when they differ.
 //!
 //! Games can start from positions reached by play instead of from the
 //! setups (see `positions`): one a line in a file, as the game's moves so
@@ -233,6 +240,10 @@ pub struct EngineSpec {
     /// AEI options, sent once when the engine starts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub options: BTreeMap<String, OptionValue>,
+    /// Its own time control, in AEI's format, over the test's: time
+    /// odds. `None` plays on the test's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_control: Option<String>,
     /// Start a new process for every game instead of reusing one.
     #[serde(default, skip_serializing_if = "is_false")]
     pub restart_each_game: bool,
@@ -297,6 +308,30 @@ impl TestSpec {
     pub fn time_control(&self) -> Option<TimeControl> {
         let tc: TimeControl = self.time_control.as_deref()?.parse().expect("validated");
         Some(tc.with_setup_minimum(self.setup_minimum()))
+    }
+
+    /// The time control engine `engine` plays on, as written: its own, or
+    /// the test's.
+    pub fn time_control_text_of<'a>(&'a self, engine: &'a EngineSpec) -> Option<&'a str> {
+        engine.time_control.as_deref().or(self.time_control.as_deref())
+    }
+
+    /// [`TestSpec::time_control_text_of`] parsed, with the setup minimum.
+    pub fn time_control_of(&self, engine: &EngineSpec) -> Option<TimeControl> {
+        let tc: TimeControl = self.time_control_text_of(engine)?.parse().expect("validated");
+        Some(tc.with_setup_minimum(self.setup_minimum()))
+    }
+
+    /// Engines 1 and 2's time controls (as `side_names`), as written.
+    pub fn side_time_controls(&self) -> [Option<String>; 2] {
+        [0, 1].map(|i| self.time_control_text_of(self.engine(i)).map(str::to_string))
+    }
+
+    /// Whether any engine plays on a clock of its own that isn't the
+    /// test's.
+    pub fn has_time_odds(&self) -> bool {
+        let first = self.engines.first().and_then(|e| self.time_control_text_of(e));
+        self.engines.iter().any(|e| self.time_control_text_of(e) != first)
     }
 
     /// The least move time a setup gets: `setup_minimum`, or none.
@@ -364,6 +399,13 @@ impl TestSpec {
             && let Err(e) = tc.parse::<TimeControl>()
         {
             return bad(format!("time control {tc:?}: {e}"));
+        }
+        for engine in &self.engines {
+            if let Some(tc) = &engine.time_control
+                && let Err(e) = tc.parse::<TimeControl>()
+            {
+                return bad(format!("{}'s time control {tc:?}: {e}", engine.name));
+            }
         }
         if let Some(m) = &self.setup_minimum
             && let Err(e) = TimeControl::parse_time(m)
@@ -457,6 +499,28 @@ mod tests {
         let minute = TestSpec::parse(&SPEC.replace("concurrency = 2", "setup_minimum = \"1m\"")).unwrap();
         assert_eq!(minute.time_control().unwrap().setup_move_time(), Duration::from_secs(60));
         assert_eq!(TestSpec::parse(&minute.to_toml()).unwrap(), minute);
+    }
+
+    #[test]
+    fn an_engine_can_have_its_own_clock() {
+        let spec = TestSpec::parse(SPEC).unwrap();
+        assert!(!spec.has_time_odds());
+        let odds = SPEC.replace("args = [\"aei\"]", "args = [\"aei\"]\n        time_control = \"4s/60s\"");
+        let spec = TestSpec::parse(&odds).unwrap();
+        assert!(spec.has_time_odds());
+        assert_eq!(spec.time_control_text_of(&spec.engines[0]), Some("2s/30s/100/0/0/120"));
+        assert_eq!(spec.time_control_text_of(&spec.engines[1]), Some("4s/60s"));
+        let base = spec.time_control_of(&spec.engines[1]).unwrap();
+        assert_eq!(base.move_time(), Duration::from_secs(4));
+        assert_eq!(base.setup_move_time(), Duration::from_secs(4), "the test's setup minimum (none)");
+        assert_eq!(TestSpec::parse(&spec.to_toml()).unwrap(), spec);
+        // Without a test clock, only the engine with its own is timed.
+        let one = odds.replace("time_control = \"2s/30s/100/0/0/120\"\n", "");
+        let spec = TestSpec::parse(&one).unwrap();
+        assert_eq!(spec.time_control_of(&spec.engines[0]), None);
+        assert!(spec.has_time_odds());
+        let bad = odds.replace("4s/60s", "soon");
+        assert!(TestSpec::parse(&bad).unwrap_err().contains("base's time control"));
     }
 
     #[test]

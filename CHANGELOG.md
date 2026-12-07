@@ -7,6 +7,15 @@ young).
 
 ## [Unreleased]
 
+### Added
+
+- Engine tests can give each engine its own clock (time odds): an
+  engine's `time_control` in the test's spec overrides the test's for
+  that engine, which is told only its own, as in the app's games with a
+  time control per side. Records name each side's clock
+  (`GoldTimeControl`, `SilverTimeControl`) when they differ, the test
+  panel shows both, and a live test game runs each side's clock.
+
 ### Fixed
 
 - The analysis panel's menu names a source by the installed engines

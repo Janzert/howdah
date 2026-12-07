@@ -100,6 +100,26 @@ async fn plays_every_pair_and_records_the_games() {
     assert!(events.is_empty());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn time_odds_give_each_engine_its_own_clock() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Engine 2 plays on 0.5 s a turn and a 6-turn limit, engine 1 on the
+    // test's 0 s and 12 turns: the stricter turn limit ends the games.
+    let test = make_test(tmp.path(), "max_pairs = 1", &[], "time_control = \"0.5s/30s/100/0/6t\"");
+    let (end, _) = play(&test, StopHandle::default(), None).await;
+    assert_eq!(end, RunEnd::MaxPairs);
+    for e in test.results().unwrap() {
+        let record = GameRecord::parse(&std::fs::read_to_string(test.path.join(&e.record)).unwrap()).unwrap();
+        let (one, two) = (Some("0s/30s/100/0/12t"), Some("0.5s/30s/100/0/6t"));
+        let (gold, silver) = if e.game == 1 { (one, two) } else { (two, one) };
+        assert_eq!(record.tag("GoldTimeControl"), gold, "{e:?}");
+        assert_eq!(record.tag("SilverTimeControl"), silver, "{e:?}");
+        assert_eq!(record.tag("TimeControl"), None);
+        assert_eq!(record.tag("SetupMinimum"), Some("0"));
+        assert!(e.plies <= 12, "{e:?}");
+    }
+}
+
 const SETUPS: &str = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 \
                       1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 ha7 db7 cc7 ed7 me7 cf7 dg7 hh7";
 

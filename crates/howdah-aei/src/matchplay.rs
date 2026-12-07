@@ -14,9 +14,13 @@ use crate::message::{EngineMessage, Info};
 
 #[derive(Clone, Debug)]
 pub struct MatchConfig {
-    /// `None` plays without clocks. Its setup minimum applies as given:
-    /// engine games usually want none (`TimeControl::with_setup_minimum`).
-    pub time_control: Option<TimeControl>,
+    /// Each side's time control (gold, silver); `None` leaves that side
+    /// untimed, and both `None` plays without clocks. Each engine is told
+    /// its own side's (as the app's games do), and the game time limit and
+    /// turn limit are the stricter of the two. Setup minimums apply as
+    /// given: engine games usually want none
+    /// (`TimeControl::with_setup_minimum`).
+    pub time_controls: [Option<TimeControl>; 2],
     /// Send `stop` this long before a turn's deadline, so a slow engine
     /// still gets a move in; at most a quarter of the turn's allowance, so
     /// short turns aren't stopped at once.
@@ -29,10 +33,27 @@ pub struct MatchConfig {
     pub ponder: [bool; 2],
 }
 
+impl MatchConfig {
+    /// Both sides on `tc`.
+    pub fn with_time_control(self, tc: Option<TimeControl>) -> Self {
+        MatchConfig { time_controls: [tc; 2], ..self }
+    }
+
+    /// The game time limit: the shorter of the sides' (`G`, 0 = none).
+    fn time_limit(&self) -> Option<Duration> {
+        self.time_controls.iter().flatten().filter(|t| t.time_limit_ms > 0).map(TimeControl::time_limit).min()
+    }
+
+    /// The turn limit: the smaller of the sides' nonzero ones.
+    fn turn_limit(&self) -> Option<u32> {
+        self.time_controls.iter().flatten().map(|t| t.turn_limit).filter(|&t| t > 0).min()
+    }
+}
+
 impl Default for MatchConfig {
     fn default() -> Self {
         MatchConfig {
-            time_control: None,
+            time_controls: [None; 2],
             stop_margin: Duration::from_secs(1),
             ready_timeout: Duration::from_secs(30),
             ponder: [false; 2],
@@ -83,7 +104,8 @@ pub struct MatchOutcome {
     /// Why the game ended, when it wasn't on the board (e.g. the illegal
     /// move or the engine error).
     pub detail: Option<String>,
-    /// Remaining reserves (gold, silver), if the game was timed.
+    /// Remaining reserves (gold, silver), if the game was timed (an
+    /// untimed side's stays zero).
     pub reserves: Option<[Duration; 2]>,
 }
 
@@ -115,8 +137,8 @@ pub async fn play_match_from(
 ) -> Result<MatchOutcome, AeiError> {
     debug_assert!(opening.start_position().is_none() && opening.result().is_none());
     let mut engines = [gold, silver];
-    let tc = config.time_control;
-    for engine in engines.iter_mut() {
+    let tcs = config.time_controls;
+    for (engine, tc) in engines.iter_mut().zip(tcs) {
         if let Some(tc) = tc {
             engine.set_time_control(&tc).await?;
         }
@@ -129,9 +151,13 @@ pub async fn play_match_from(
     on_event(MatchEvent::Started { gold: engines[0].id().clone(), silver: engines[1].id().clone() });
 
     let mut game = opening.clone();
-    let mut reserves = tc.map(|t| [t.starting_reserve(); 2]);
+    let mut reserves = tcs
+        .iter()
+        .any(Option::is_some)
+        .then(|| tcs.map(|t| t.map_or(Duration::ZERO, |t| t.starting_reserve())));
     let game_start = Instant::now();
-    let game_deadline = tc.filter(|t| t.time_limit_ms > 0).map(|t| game_start + t.time_limit());
+    let game_deadline = config.time_limit().map(|g| game_start + g);
+    let turn_limit = config.turn_limit();
     let mut detail = None;
     let mut pondering = [false; 2];
 
@@ -141,6 +167,7 @@ pub async fn play_match_from(
         let me = side.index();
         let engine = &mut *engines[me];
 
+        let tc = tcs[me];
         let mut deadline = None;
         let mut allowance = None;
         if let (Some(tc), Some(res)) = (tc, reserves) {
@@ -154,7 +181,8 @@ pub async fn play_match_from(
             let d = Instant::now() + a;
             deadline = Some(game_deadline.map_or(d, |g| d.min(g)));
         }
-        on_event(MatchEvent::TurnStarted { ply, side, reserve: reserves.map(|r| r[me]), allowance });
+        let reserve = reserves.filter(|_| tc.is_some()).map(|r| r[me]);
+        on_event(MatchEvent::TurnStarted { ply, side, reserve, allowance });
 
         // A ponder ended with the opponent's `makemove`: whatever the
         // engine sent since, a stray `bestmove` included, is read here and
@@ -228,21 +256,21 @@ pub async fn play_match_from(
             // A broken engine shows up as a failure on its next turn.
             engine.make_move(&notation).await.ok();
         }
-        on_event(MatchEvent::MovePlayed { ply, side, notation, used, reserve: reserves.map(|r| r[me]) });
+        let reserve = reserves.filter(|_| tc.is_some()).map(|r| r[me]);
+        on_event(MatchEvent::MovePlayed { ply, side, notation, used, reserve });
         if config.ponder[me] && game.result().is_none() {
             // A failure shows up on the engine's next turn.
             pondering[me] = engines[me].go_ponder().await.is_ok();
         }
 
-        if let Some(tc) = tc
-            && tc.turn_limit > 0
+        if let Some(limit) = turn_limit
             && game.result().is_none()
             && side == Color::Silver
-            && (ply / 2 + 1) as u32 >= tc.turn_limit
+            && (ply / 2 + 1) as u32 >= limit
         {
             let winner = game.score_winner();
             game.end_game(GameResult { winner, reason: WinReason::Score }).ok();
-            detail = Some(format!("turn limit of {} reached", tc.turn_limit));
+            detail = Some(format!("turn limit of {limit} reached"));
         }
     }
 
