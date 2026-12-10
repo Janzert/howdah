@@ -977,8 +977,8 @@ plans the engine test and tournament runner.
 - `packages/board` (`@howdah/board`): the board components, shared with
   other sites (Maqha's web UI). It holds `board/` (with `registry.ts`, through which
   the app's dev hooks find the mounted board), `PlayerBar.svelte`,
-  `clock.ts`, `geometry.ts`, `theme.ts` with `themes/`, `sound.ts` and
-  `wav.ts` with `sounds/`, and `types.ts`. They take only props and
+  `clock.ts`, `geometry.ts`, `theme.ts` with `themes/`, `sound.ts`,
+  `mp3.ts` and `wav.ts` with `sounds/`, and `types.ts`. They take only props and
   never import app code (no `api`, no bindings, no settings): `types.ts`
   copies the bindings they take, and `app/src/lib/boardTypes.check.ts`
   fails svelte-check if the two drift. The app imports them as
@@ -1494,8 +1494,21 @@ plans the engine test and tournament runner.
     while running and milliseconds when stopped, under 10 s, with hidden
     `spare` digits so its width stays put; App ticks at 50 ms for them.
   - `lib/sound.ts`: Web Audio. Sounds are embedded (`?inline`), decoded
-    once by our own `lib/wav.ts` (8/16-bit PCM), and played as buffer
-    sources, so overlapping sounds mix.
+    once, and played as buffer sources, so overlapping sounds mix. The
+    app's are MP3s (LAME, 64 kbit/s mono, 48 kHz; about a tenth of the
+    size of the WAVs they replaced), decoded by the platform's
+    `decodeAudioData`; a sound asked for while still decoding plays if
+    it's ready within `LATE_MS`. A theme's WAV still goes through our
+    own `lib/wav.ts` (8/16-bit PCM).
+    - WebKit (WebKitGTK, checked with 2.52) leaves the encoder's silence
+      on an MP3 (1105 samples, 23 ms, before the sound, and padding
+      after); Chromium takes it off. `lib/mp3.ts` reads the LAME
+      header's delay and padding (`mp3Gapless`) and trims a buffer
+      decoded whole (`trimGapless`, by its length), so every platform
+      plays the same samples. Encode new sounds with LAME (`ffmpeg -c:a
+      libmp3lame`), which writes that header; the sound lab does.
+    - On Linux, MP3 decoding is GStreamer's (`mpg123audiodec` in
+      gst-plugins-good, which WebKitGTK's packages recommend).
     - Don't go back to `HTMLAudioElement`: in WebKitGTK, short clips and
       overlapping plays were often silent.
     - Clipped sounds in WebKitGTK: playing sources are kept in a set until
@@ -1514,8 +1527,8 @@ plans the engine test and tournament runner.
       samples (`preset.json` beside them has the settings); a theme's `sounds` replaces any of them
       (`setThemeSounds`, from `App.svelte`), and each play varies their
       pitch by up to ±8% (`BOARD_VARIATION`). The other twelve are
-      app-wide and fixed in pitch, one `sounds/app/<event>.wav` each (a
-      test in `wav.test.ts` checks none is missing). Dev builds log each
+      app-wide and fixed in pitch, one `sounds/app/<event>.mp3` each (a
+      test in `mp3.test.ts` checks none is missing). Dev builds log each
       event as `sound: <name>` (`console.debug`).
       A match starting plays gameStart; the game ending plays timeout
       for a loss on time, else loss when the lone human player (or, in
@@ -1534,7 +1547,7 @@ plans the engine test and tournament runner.
       `chatroom` store, unless the `chatRoomSound` setting is off: the
       room's sound button or Settings); notification plays for an opponent's takeback
       request, invitations and their answers, and postal moves due. The
-      low-time tick (`Metal2_3.wav`) plays while a human's clock runs, on
+      low-time tick (`tick`) plays while a human's clock runs, on
       4steps' schedule (`lib/clock.ts`).
   - Game end: `GameEndDialog.svelte` shows the result in words
     (`lib/result.ts`) after the final move's animation, with rematch and
@@ -1777,8 +1790,9 @@ strength, and the glow and outline colors; anything left out takes
 captured on the last move (`board/LastMoveLayer.svelte`): `opacity` and
 `grayscale`, 0 to 1, defaults in `CAPTURED_DEFAULTS`. Pale pieces need a
 lower opacity (Figurines' silver ghosts passed for frozen pieces). `sounds` (optional) maps board sounds (`step`,
-`lastStep`, `capture`, `ownLoss`, `restore`) to WAV files beside the
-manifest (8- or 16-bit PCM); any left out keep the app's default, as the
+`lastStep`, `capture`, `ownLoss`, `restore`) to sound files beside the
+manifest (MP3, as the sound lab saves them, or 8- or 16-bit PCM WAV);
+any left out keep the app's default, as the
 classic stone board does for all but its steps. Renaming or replacing
 a manifest's id leaves saved choices on the default unless `COMBINED`
 or the settings map it.

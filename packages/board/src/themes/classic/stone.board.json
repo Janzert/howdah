@@ -22,7 +22,7 @@
     "pushPending": "rgba(210, 40, 40, 0.8)"
   },
   "sounds": {
-    "step": "sounds/stone/step.wav",
-    "lastStep": "sounds/stone/lastStep.wav"
+    "step": "sounds/stone/step.mp3",
+    "lastStep": "sounds/stone/lastStep.mp3"
   }
 }

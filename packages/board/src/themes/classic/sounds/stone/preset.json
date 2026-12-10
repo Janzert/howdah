@@ -1,7 +1,7 @@
 {
  "sounds": [
-  "step.wav",
-  "lastStep.wav"
+  "step.mp3",
+  "lastStep.mp3"
  ],
  "settings": {
   "stepMs": 220,

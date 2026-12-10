@@ -139,8 +139,9 @@ export interface BoardTheme {
   attribution: string | null;
   board: BoardSpec;
   ui: BoardUi;
-  /** WAV files replacing the app's board sounds (step, lastStep, capture,
-   * ownLoss, restore); any left out keep the default. Data URLs once loaded. */
+  /** Sound files (MP3, or 8- or 16-bit PCM WAV) replacing the app's board
+   * sounds (step, lastStep, capture, ownLoss, restore); any left out keep
+   * the default. Data URLs once loaded. */
   sounds?: Partial<Record<BoardSoundName, string>>;
   /** How far the board sounds' pitch varies, either way: the `jitter` in
    * the sound lab's `preset.json` beside the theme's sounds. Set on load;
@@ -181,8 +182,12 @@ const assetUrls = import.meta.glob<string>('../themes/**/*.{png,jpg,jpeg,svg,web
   import: 'default',
 });
 
-// Inlined like the app's own sounds, which `lib/sound.ts` decodes itself.
-const soundData = import.meta.glob<string>('../themes/**/*.wav', { eager: true, query: '?inline', import: 'default' });
+// Inlined like the app's own sounds: MP3s, or WAVs (8- or 16-bit PCM).
+const soundData = import.meta.glob<string>('../themes/**/*.{mp3,wav}', {
+  eager: true,
+  query: '?inline',
+  import: 'default',
+});
 
 // The sound lab's settings for each theme's sounds, saved beside them.
 const soundPresets = import.meta.glob<{ settings?: { jitter?: unknown } }>('../themes/**/preset.json', {

@@ -1,10 +1,10 @@
 {
  "sounds": [
-  "step.wav",
-  "lastStep.wav",
-  "capture.wav",
-  "ownLoss.wav",
-  "restore.wav"
+  "step.mp3",
+  "lastStep.mp3",
+  "capture.mp3",
+  "ownLoss.mp3",
+  "restore.mp3"
  ],
  "settings": {
   "stepMs": 220,

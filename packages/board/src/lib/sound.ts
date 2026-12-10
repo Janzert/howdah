@@ -9,19 +9,23 @@
 // or a docked panel, each its own page) can also mute itself or just its
 // board sounds (`setBoardSounds`).
 //
-// Sounds are played through Web Audio from buffers decoded once each
-// (by our own WAV decoder, so every platform behaves the same). Each play is
-// a cheap buffer source, so overlapping sounds (a step and a capture) mix
-// instead of cutting each other off. HTML audio elements, which we used
-// before, were unreliable in WebKitGTK: very short clips (place.wav is 45 ms)
-// often didn't play, and overlapping ones were dropped.
-import capture from '../sounds/board/capture.wav?inline';
-import lastStep from '../sounds/board/lastStep.wav?inline';
-import ownLoss from '../sounds/board/ownLoss.wav?inline';
-import restore from '../sounds/board/restore.wav?inline';
+// Sounds are played through Web Audio from buffers decoded once each. The
+// app's are MP3s (a tenth of their WAVs' size, which matters to the web
+// sites using this package), decoded by the platform and trimmed of the
+// encoder's silence where it leaves that on (`mp3.ts`); a theme's WAV is
+// decoded by our own decoder (`wav.ts`). Each play is a cheap buffer
+// source, so overlapping sounds (a step and a capture) mix instead of
+// cutting each other off. HTML audio elements, which we used before, were
+// unreliable in WebKitGTK: very short clips (45 ms) often didn't play, and
+// overlapping ones were dropped.
+import capture from '../sounds/board/capture.mp3?inline';
+import lastStep from '../sounds/board/lastStep.mp3?inline';
+import ownLoss from '../sounds/board/ownLoss.mp3?inline';
+import restore from '../sounds/board/restore.mp3?inline';
 import boardPreset from '../sounds/board/preset.json';
-import step from '../sounds/board/step.wav?inline';
-import { dataUrlBytes, decodeWav } from './wav';
+import step from '../sounds/board/step.mp3?inline';
+import { trimGapless } from './mp3';
+import { dataUrlBytes, decodeWav, isWav } from './wav';
 
 /** The events that make a sound. */
 export type SoundName =
@@ -55,20 +59,25 @@ let variation = DEFAULT_VARIATION;
 
 const boardDefaults: Record<BoardSoundName, string> = { step, lastStep, capture, ownLoss, restore };
 
-const appFiles = import.meta.glob<string>('../sounds/app/*.wav', { eager: true, query: '?inline', import: 'default' });
+const appFiles = import.meta.glob<string>('../sounds/app/*.mp3', { eager: true, query: '?inline', import: 'default' });
 const appSounds: Partial<Record<SoundName, string>> = Object.fromEntries(
-  Object.entries(appFiles).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.wav'.length), url]),
+  Object.entries(appFiles).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.mp3'.length), url]),
 );
 
-/** Each event's WAV, as a data URL: the app's, with the theme's board sounds. */
+/** Each event's sound file, as a data URL: the app's, with the theme's board sounds. */
 let sources: Partial<Record<SoundName, string>> = { ...appSounds, ...boardDefaults };
 
 let muted = false;
 let boardSounds = true;
 let gain = 1;
 let context: AudioContext | null = null;
-/** Decoded sounds, by data URL. */
-const buffers = new Map<string, AudioBuffer | null>();
+/** Decoded sounds, by data URL: null if it couldn't be, a promise while
+ * the platform decodes it. */
+const buffers = new Map<string, AudioBuffer | null | Promise<AudioBuffer | null>>();
+/** A sound asked for while it was still decoding plays when it's ready,
+ * unless that's later than this after the event (the first sounds after
+ * the page opens, decoded on the first click or key press). */
+const LATE_MS = 250;
 // Sources still playing. WebKit can garbage-collect a source node nothing
 // refers to before it finishes, cutting the sound off part way.
 const playing = new Set<AudioBufferSourceNode>();
@@ -121,19 +130,44 @@ function decodeAll() {
   for (const [name, url] of Object.entries(sources) as [SoundName, string][]) bufferFor(name, url);
 }
 
-function bufferFor(name: SoundName, url: string): AudioBuffer | null {
-  if (!context) return null;
+function bufferFor(name: SoundName, url: string): AudioBuffer | null | Promise<AudioBuffer | null> {
+  const ctx = context;
+  if (!ctx) return null;
   if (buffers.has(url)) return buffers.get(url)!;
-  let buffer: AudioBuffer | null = null;
-  try {
-    const wav = decodeWav(dataUrlBytes(url));
-    buffer = context.createBuffer(wav.channels.length, wav.channels[0].length, wav.sampleRate);
-    wav.channels.forEach((samples, i) => buffer!.copyToChannel(samples, i));
-  } catch (e) {
+  const failed = (e: unknown) => {
     console.warn(`couldn't decode sound ${name}:`, e);
+    return null;
+  };
+  let bytes: Uint8Array;
+  try {
+    bytes = dataUrlBytes(url);
+  } catch (e) {
+    buffers.set(url, failed(e));
+    return null;
   }
-  buffers.set(url, buffer);
-  return buffer;
+  if (isWav(bytes)) {
+    let buffer: AudioBuffer | null = null;
+    try {
+      const wav = decodeWav(bytes);
+      buffer = ctx.createBuffer(wav.channels.length, wav.channels[0].length, wav.sampleRate);
+      wav.channels.forEach((samples, i) => buffer!.copyToChannel(samples, i));
+    } catch (e) {
+      failed(e);
+    }
+    buffers.set(url, buffer);
+    return buffer;
+  }
+  // The platform decodes the rest (the MP3s); it takes the bytes, so it
+  // gets a copy, and the header is read from these.
+  const decoding = ctx
+    .decodeAudioData(bytes.slice().buffer)
+    .then((buffer) => trimGapless(ctx, bytes, buffer), failed)
+    .then((buffer) => {
+      buffers.set(url, buffer);
+      return buffer;
+    });
+  buffers.set(url, decoding);
+  return decoding;
 }
 
 /** Uses a theme's board sounds (data URLs) in place of the defaults; any
@@ -165,10 +199,20 @@ export function play(name: SoundName) {
   // Shows which event played, also for those without a sound yet.
   if (import.meta.env.DEV) console.debug(`sound: ${name}`);
   if (muted || (!boardSounds && isBoardSound(name))) return;
-  const ctx = init();
+  init();
   const url = sources[name];
   const buffer = url ? bufferFor(name, url) : null;
-  if (!ctx || !buffer || !output) return;
+  if (buffer instanceof Promise) {
+    const asked = performance.now();
+    buffer.then((b) => {
+      if (b && performance.now() - asked <= LATE_MS) start(name, b);
+    });
+  } else if (buffer) start(name, buffer);
+}
+
+function start(name: SoundName, buffer: AudioBuffer) {
+  const ctx = context;
+  if (!ctx || !output || muted || (!boardSounds && isBoardSound(name))) return;
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   const source = ctx.createBufferSource();
   source.buffer = buffer;

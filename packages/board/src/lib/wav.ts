@@ -53,6 +53,13 @@ export function decodeWav(bytes: Uint8Array): DecodedWav {
 }
 
 /** Bytes of a `data:...;base64,` URL (what Vite's `?inline` imports give). */
+/** Whether `bytes` are a WAV (RIFF) file. */
+export function isWav(bytes: Uint8Array): boolean {
+  return (
+    String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.subarray(8, 12)) === 'WAVE'
+  );
+}
+
 export function dataUrlBytes(url: string): Uint8Array {
   const b64 = url.slice(url.indexOf(',') + 1);
   const bin = atob(b64);

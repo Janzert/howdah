@@ -1,17 +1,17 @@
 {
  "sounds": [
-  "chat.wav",
-  "gameStart.wav",
-  "illegal.wav",
-  "join.wav",
-  "leave.wav",
-  "loss.wav",
-  "notification.wav",
-  "setupDone.wav",
-  "tick.wav",
-  "timeout.wav",
-  "win.wav",
-  "yourTurn.wav"
+  "chat.mp3",
+  "gameStart.mp3",
+  "illegal.mp3",
+  "join.mp3",
+  "leave.mp3",
+  "loss.mp3",
+  "notification.mp3",
+  "setupDone.mp3",
+  "tick.mp3",
+  "timeout.mp3",
+  "win.mp3",
+  "yourTurn.mp3"
  ],
  "settings": {
   "setupDone": {
