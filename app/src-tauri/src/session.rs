@@ -3675,6 +3675,11 @@ impl Session {
             cursor: self.cursor_node(),
             live: self.matchup.as_ref().map(|m| m.live),
             sent: self.matchup.as_ref().and_then(|m| m.outgoing),
+            live_label: self
+                .matchup
+                .as_ref()
+                .filter(|m| m.outgoing.is_none() && self.tree[m.live].result().is_none())
+                .map(|m| self.tree.label_after(m.live)),
             takeback: self.matchup.as_ref().and_then(|m| m.takeback).map(|t| TakebackView {
                 by: t.by,
                 shown: matches!(t.state, TakebackState::Pending | TakebackState::Answer { .. }),
@@ -5011,6 +5016,23 @@ mod tests {
             s.try_step(sq(from), sq(to)).unwrap();
         }
         s.commit_turn(false).unwrap();
+    }
+
+    #[test]
+    fn the_move_being_played_is_labelled() {
+        let mut s = Session::new();
+        assert_eq!(s.view().live_label, None, "no match");
+        s.start_match([Player::Human, remote("opponent")], [None, None], false);
+        let g = s.generation();
+        assert_eq!(s.view().live_label.as_deref(), Some("1g"));
+        s.sync_remote(g, &sample_moves(3), None).unwrap();
+        assert_eq!(s.view().live_label.as_deref(), Some("2s"));
+        // Shown anywhere on the line, not only at the live node.
+        s.goto(1).unwrap();
+        assert_eq!(s.view().live_label.as_deref(), Some("2s"));
+        let result = GameResult { winner: Color::Silver, reason: WinReason::Timeout };
+        s.finish_remote(g, result, None).unwrap();
+        assert_eq!(s.view().live_label, None, "the game is over");
     }
 
     #[test]

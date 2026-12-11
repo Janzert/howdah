@@ -25,6 +25,10 @@ young).
   with when newer lines are expected and a Check now button. Howdah
   fetches the analysis again when the game is shown again and when its
   next copy is due, until the bot's run has finished.
+- The move list has a row for the move being played in a match: its
+  number (`12s`), the steps entered so far, and, with move times shown,
+  the time it has taken so far (or the time into the game), counting
+  while its side's clock runs.
 
 ### Changed
 

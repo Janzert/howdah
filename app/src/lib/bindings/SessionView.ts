@@ -60,6 +60,12 @@ live: NodeId | null,
  */
 sent: NodeId | null, 
 /**
+ * In a match still going on, the label of the move being played at
+ * the live node (`12s`), for its row in the move list; none while a
+ * move of the user's is on its way (`sent` shows it).
+ */
+liveLabel: string | null, 
+/**
  * In a game with a remote side, an open takeback request.
  */
 takeback: TakebackView | null, 

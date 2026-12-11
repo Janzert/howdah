@@ -14,8 +14,12 @@
     onGotoNode: (id: NodeId) => void;
     /** Runs a command, showing its error if it fails. */
     run: (p: Promise<unknown>) => Promise<boolean>;
+    /** `performance.now()` when the view arrived, for the live move's time. */
+    receivedAt?: number;
+    /** Current `performance.now()`, ticked by the parent while a clock runs. */
+    now?: number;
   }
-  let { view, onGoto, onGotoNode, run }: Props = $props();
+  let { view, onGoto, onGotoNode, run, receivedAt = 0, now = 0 }: Props = $props();
 
   let list: HTMLOListElement;
   let lastCursor = -1;
@@ -29,7 +33,10 @@
       if (!list) return;
       const moved = cursor !== lastCursor;
       lastCursor = cursor;
-      const target = list.querySelector(steps > 0 ? '.pending' : '.current');
+      // At the live move, the row of the move being played below it too.
+      const target =
+        list.querySelector(steps > 0 ? '.pending' : cursor === view.live ? '.in-progress' : '.current') ??
+        list.querySelector('.current');
       if (moved || steps > 0) target?.scrollIntoView({ block: 'nearest' });
       // The list is one tab stop, the shown move: focus follows it there.
       if (moved && list.contains(document.activeElement)) {
@@ -54,6 +61,24 @@
   /** The move's time in the chosen mode, or null when it isn't known. */
   function timeOf(m: MoveNodeView): number | null {
     return settings.moveTimes === 'move' ? m.elapsedMs : m.gameTimeMs;
+  }
+
+  /** The time so far of the move being played, in the chosen mode, while
+   * its side's clock runs: counted on from the live clock's elapsed time,
+   * as the player bars count down. */
+  const liveTime = $derived.by(() => {
+    const clock = view.clock;
+    if (!view.liveLabel || !clock?.running) return null;
+    const elapsed = clock.turnElapsedMs + Math.max(0, now - receivedAt);
+    if (settings.moveTimes === 'move') return elapsed;
+    // The game time so far: the live move's, plus this move's.
+    const live = view.live == null ? undefined : byId.get(view.live);
+    const before = live ? live.gameTimeMs : 0;
+    return before == null ? null : before + elapsed;
+  });
+
+  function steps(turn: NonNullable<SessionView['turn']>): string {
+    return turn.steps.map((s) => s.notation).join(' ');
   }
 
   const byId = $derived(new Map(view.tree.map((m) => [m.id, m])));
@@ -101,6 +126,20 @@
     }
   }
 </script>
+
+<!-- The move being played in a match: its number, and the steps
+     entered so far when the user is entering it at the live node. -->
+{#snippet inProgress(label: string)}
+  <div class="pending in-progress">
+    {#if settings.moveTimes !== 'off'}
+      <span class="time">{liveTime == null ? '' : formatShort(liveTime, fractional)}</span>
+    {/if}
+    <span class="label">{label}</span>
+    <span class="notation"
+      >{view.cursor === view.live && view.turn && view.turn.steps.length > 0 ? steps(view.turn) : ''}</span
+    >
+  </div>
+{/snippet}
 
 <svelte:window onkeydowncapture={onWindowKey} onclick={() => (menu = null)} />
 
@@ -205,20 +244,25 @@
           {/each}
         </div>
       {/if}
-      {#if m.id === view.cursor && view.turn && view.turn.steps.length > 0}
+      {#if m.id === view.live && view.liveLabel}
+        {@render inProgress(view.liveLabel)}
+      {:else if m.id === view.cursor && view.turn && view.turn.steps.length > 0}
         <div class="pending">
           {#if settings.moveTimes !== 'off'}<span class="time"></span>{/if}
           <span class="label">…</span>
-          <span class="notation">{view.turn.steps.map((s) => s.notation).join(' ')}</span>
+          <span class="notation">{steps(view.turn)}</span>
         </div>
       {/if}
     </li>
   {/each}
-  {#if view.ply === 0 && view.turn && view.turn.steps.length > 0}
+  {#if view.liveLabel && view.live != null && !byId.has(view.live)}
+    <!-- No move played yet: the first setup is under way. -->
+    <li>{@render inProgress(view.liveLabel)}</li>
+  {:else if view.ply === 0 && view.turn && view.turn.steps.length > 0}
     <li class="pending">
       {#if settings.moveTimes !== 'off'}<span class="time"></span>{/if}
       <span class="label">…</span>
-      <span class="notation">{view.turn.steps.map((s) => s.notation).join(' ')}</span>
+      <span class="notation">{steps(view.turn)}</span>
     </li>
   {/if}
   {#if view.endMarker}

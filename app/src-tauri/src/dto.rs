@@ -286,6 +286,10 @@ pub struct SessionView {
     /// In a game with a remote side, the user's move sent to the server
     /// and not yet played there (a child of `live`).
     pub sent: Option<NodeId>,
+    /// In a match still going on, the label of the move being played at
+    /// the live node (`12s`), for its row in the move list; none while a
+    /// move of the user's is on its way (`sent` shows it).
+    pub live_label: Option<String>,
     /// In a game with a remote side, an open takeback request.
     pub takeback: Option<TakebackView>,
     /// Why the user can't ask for a takeback now, or `None` if they can (a

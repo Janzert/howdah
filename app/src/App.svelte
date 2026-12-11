@@ -1116,7 +1116,7 @@
         {#if !view.puzzle && !watch && gameInfoText(view.gameInfo)}
           <div class="game-info" title="From the game's record">{gameInfoText(view.gameInfo)}</div>
         {/if}
-        <MoveList {view} onGoto={goto} onGotoNode={(id) => run(api.gotoNode(id))} {run} />
+        <MoveList {view} {receivedAt} {now} onGoto={goto} onGotoNode={(id) => run(api.gotoNode(id))} {run} />
         <CommentBox {view} {run} />
         {#if !view.puzzle}<ExplorerPanel {view} {run} />{/if}
         {#if watch}
