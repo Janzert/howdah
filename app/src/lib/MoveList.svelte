@@ -3,6 +3,7 @@
   import { evalTitle, markTitle, shortEval } from './analysis';
   import { api } from './api';
   import { formatClock, formatShort } from '@howdah/board/clock';
+  import { describeResult, lineEnd } from './result';
   import { settings } from './settings.svelte';
   import type { MoveNodeView } from './bindings/MoveNodeView';
   import type { NodeId } from './bindings/NodeId';
@@ -80,6 +81,9 @@
   function steps(turn: NonNullable<SessionView['turn']>): string {
     return turn.steps.map((s) => s.notation).join(' ');
   }
+
+  /** How the shown line's game ended, drawn under its final move. */
+  const end = $derived(lineEnd(view.tree));
 
   const byId = $derived(new Map(view.tree.map((m) => [m.id, m])));
 
@@ -253,6 +257,17 @@
           <span class="notation">{steps(view.turn)}</span>
         </div>
       {/if}
+      {#if m.id === end?.node.id}
+        {@const said = describeResult(end.result)}
+        <div class="marker result">{said.title}. {said.reason}</div>
+        {#if end.times}
+          <div class="marker" title="The game's length and each side's time, setups included">
+            Game {formatClock(end.times.game)} · Gold {formatClock(end.times.gold)} · Silver {formatClock(
+              end.times.silver,
+            )}
+          </div>
+        {/if}
+      {/if}
     </li>
   {/each}
   {#if view.liveLabel && view.live != null && !byId.has(view.live)}
@@ -265,7 +280,7 @@
       <span class="notation">{steps(view.turn)}</span>
     </li>
   {/if}
-  {#if view.endMarker}
+  {#if view.endMarker && !end}
     <li class="marker">{view.endMarker}</li>
   {/if}
 </ol>
@@ -501,6 +516,10 @@
   .marker {
     padding: 3px 8px;
     color: var(--muted);
+  }
+  .marker.result {
+    color: inherit;
+    font-weight: 600;
   }
   .menu {
     position: fixed;

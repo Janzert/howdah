@@ -1,6 +1,7 @@
 // Describing a finished game, and deciding when to announce one.
 import type { Color } from './bindings/Color';
 import type { GameResult } from './bindings/GameResult';
+import type { MoveNodeView } from './bindings/MoveNodeView';
 import type { SessionView } from './bindings/SessionView';
 
 function sideWord(c: Color): string {
@@ -39,4 +40,31 @@ export function justEnded(prev: SessionView | null, next: SessionView): boolean 
   const inMatch = prev.livePly != null && next.livePly != null && prev.moves.length > 0;
   if (added < 0 || (added > 1 && !inMatch)) return false;
   return prev.moves.every((m, i) => m.notation === next.moves[i].notation);
+}
+
+/** How the shown line's game ended, for the lines under its final move:
+ * the move with the result (plans may follow an outside result such as a
+ * resignation, so it isn't always the line's last), and, when every move
+ * up to it has a time, the game's length and each side's time, setups
+ * included. Null when the line hasn't ended. */
+export function lineEnd(tree: MoveNodeView[]): {
+  node: MoveNodeView;
+  result: GameResult;
+  times: { game: number; gold: number; silver: number } | null;
+} | null {
+  const line = tree.filter((m) => m.onLine);
+  const end = line.findIndex((m) => m.result != null);
+  if (end < 0) return null;
+  const node = line[end];
+  const result = node.result!;
+  const played = line.slice(0, end + 1);
+  if (played.some((m) => m.elapsedMs == null)) return { node, result, times: null };
+  let gold = 0;
+  let silver = 0;
+  for (const m of played) {
+    // Labels end with the side: `12g`, `12s`.
+    if (m.label.endsWith('s')) silver += m.elapsedMs!;
+    else gold += m.elapsedMs!;
+  }
+  return { node, result, times: { game: gold + silver, gold, silver } };
 }

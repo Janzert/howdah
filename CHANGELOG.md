@@ -29,6 +29,9 @@ young).
   number (`12s`), the steps entered so far, and, with move times shown,
   the time it has taken so far (or the time into the game), counting
   while its side's clock runs.
+- A finished game's move list ends with its result and, when every move
+  has a time, the game's length and each side's time, under the move
+  that ended it.
 
 ### Changed
 

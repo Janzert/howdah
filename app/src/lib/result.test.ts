@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GameResult } from './bindings/GameResult';
 import type { SessionView } from './bindings/SessionView';
-import { describeResult, justEnded } from './result';
+import type { MoveNodeView } from './bindings/MoveNodeView';
+import { describeResult, justEnded, lineEnd } from './result';
 
 function view(notations: string[], ply = notations.length, result: GameResult | null = null): SessionView {
   return {
@@ -51,5 +52,35 @@ describe('justEnded', () => {
 
   it('announces once', () => {
     expect(justEnded(view(['a'], 1, goal), view(['a'], 1, goal))).toBe(false);
+  });
+});
+
+describe('lineEnd', () => {
+  const node = (label: string, elapsedMs: number | null, extra: Partial<MoveNodeView> = {}) =>
+    ({ label, elapsedMs, onLine: true, result: null, ...extra }) as MoveNodeView;
+  const resign: GameResult = { winner: 'silver', reason: 'resignation' };
+
+  it("adds up each side's time to the move with the result", () => {
+    const tree = [
+      node('1g', 60_000),
+      node('1s', 30_000),
+      node('2g', 5_000),
+      node('2g', 99_000, { onLine: false }),
+      node('2s', 7_000, { result: resign }),
+      node('3g', 1_000),
+    ];
+    const end = lineEnd(tree)!;
+    expect(end.node).toBe(tree[4]);
+    expect(end.result).toEqual(resign);
+    expect(end.times).toEqual({ game: 102_000, gold: 65_000, silver: 37_000 });
+  });
+
+  it('gives no times when a move has none', () => {
+    const end = lineEnd([node('1g', 60_000), node('1s', null, { result: resign })]);
+    expect(end?.times).toBeNull();
+  });
+
+  it('is null for a line without a result', () => {
+    expect(lineEnd([node('1g', 1), node('1s', 2)])).toBeNull();
   });
 });
