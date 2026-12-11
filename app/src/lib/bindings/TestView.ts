@@ -25,11 +25,12 @@ status: string,
 /**
  * How a finished test ended: `passed`, `failed` (the SPRT), `done`
  * (all pairs played), `undecided` (the SPRT was unlikely to decide
- * within the pair limit), `stopped` or `halted`.
+ * within the pair limit), `stopped`, `halted`, or `repeats` (too many
+ * games repeated an earlier game).
  */
 outcome: string | null, 
 /**
- * Why a halted test stopped.
+ * Why a halted or `repeats` test stopped.
  */
 halted: string | null, priority: number, maxPairs: number | null, concurrency: number, sprt: SprtView | null, running: Array<TestGameRef>, games: number, 
 /**

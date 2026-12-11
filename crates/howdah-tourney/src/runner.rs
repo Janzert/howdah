@@ -45,7 +45,7 @@ use crate::positions::{Positions, StartPosition};
 use crate::results::{GameEntry, RESOURCE_LIMIT, Restart, ResultsLog, moves_hash};
 use crate::spec::{EngineSpec, OptionValue, TestSpec};
 use crate::spsa::{SpsaInfo, SpsaRun};
-use crate::stats::{Decision, Summary, decide_chance, summarize};
+use crate::stats::{Decision, Summary, decide_chance, summarize, too_repetitive};
 use crate::testdir::TestDir;
 
 /// An engine failing this many games in a row (crashing, or not starting)
@@ -143,9 +143,24 @@ pub enum RunEnd {
     Undecided,
     /// [`StopHandle::stop`] was called; running games were finished.
     Stopped,
+    /// Too many games repeated an earlier one's moves
+    /// ([`crate::stats::too_repetitive`]): `repeated` of `games`.
+    Repeats { repeated: u32, games: u32 },
     /// Something went wrong that needs a person (an engine failing again
     /// and again, a file that couldn't be written).
     Halted(String),
+}
+
+/// How a summary ends its test by itself: the SPRT's decision, or too
+/// many repeats.
+fn repeat_or_decision(s: &Summary) -> Option<RunEnd> {
+    if let Some(d) = s.decision {
+        Some(RunEnd::Decided(d))
+    } else if too_repetitive(s) {
+        Some(RunEnd::Repeats { repeated: s.repeated, games: s.games })
+    } else {
+        None
+    }
 }
 
 /// Asks a run to start no more games. Games already running finish and
@@ -274,7 +289,7 @@ impl TestRun {
                 .map_err(TourneyError::io(dir.path.join("logs")))?;
         }
         let log = ResultsLog::open(&dir.results_path())?;
-        let end = summarize(dir.spec.sprt, &entries).decision.map(RunEnd::Decided);
+        let end = repeat_or_decision(&summarize(dir.spec.sprt, &entries));
         let spsa = match &dir.spec.spsa {
             Some(spec) => Some(SpsaRun::open(&dir.path, spec, &entries)?),
             None => None,
@@ -552,6 +567,12 @@ impl TestRun {
 
     /// Clears a halt, so a test can be resumed after its engines are fixed.
     /// A decided test stays decided.
+    /// Whether too many of the test's games repeat for it to go on.
+    pub(crate) fn too_repetitive(&self) -> bool {
+        let st = self.state.lock().unwrap();
+        too_repetitive(&summarize(self.dir.spec.sprt, &st.entries))
+    }
+
     pub(crate) fn clear_halt(&self) -> bool {
         let mut st = self.state.lock().unwrap();
         if matches!(st.end, Some(RunEnd::Decided(_))) {
@@ -735,8 +756,8 @@ impl TestRun {
             spsa.game_logged(entries, pair, finished)?;
         }
         let summary = summarize(self.dir.spec.sprt, &st.entries);
-        if let Some(d) = summary.decision {
-            st.end.get_or_insert(RunEnd::Decided(d));
+        if let Some(end) = repeat_or_decision(&summary) {
+            st.end.get_or_insert(end);
         } else if st.end.is_none() && self.below_cutoff(&st, &summary) {
             st.end = Some(RunEnd::Undecided);
         }

@@ -732,6 +732,9 @@ pub fn test_view(t: &TestInfo) -> TestView {
         Some(RunEnd::Undecided) => (Some("undecided"), None),
         Some(RunEnd::Stopped) => (Some("stopped"), None),
         Some(RunEnd::Halted(why)) => (Some("halted"), Some(why.clone())),
+        Some(RunEnd::Repeats { repeated, games }) => {
+            (Some("repeats"), Some(format!("{repeated} of {games} games repeat an earlier game's moves")))
+        }
         None => (None, None),
     };
     let elo = s.elo.map(|e| match s.elo_interval {

@@ -1917,9 +1917,10 @@ pub struct TestView {
     pub status: String,
     /// How a finished test ended: `passed`, `failed` (the SPRT), `done`
     /// (all pairs played), `undecided` (the SPRT was unlikely to decide
-    /// within the pair limit), `stopped` or `halted`.
+    /// within the pair limit), `stopped`, `halted`, or `repeats` (too many
+    /// games repeated an earlier game).
     pub outcome: Option<String>,
-    /// Why a halted test stopped.
+    /// Why a halted or `repeats` test stopped.
     pub halted: Option<String>,
     pub priority: i32,
     pub max_pairs: Option<u32>,

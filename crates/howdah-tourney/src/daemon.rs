@@ -683,6 +683,11 @@ impl Daemon {
                     "{id} is unlikely to decide within its max pairs; raise them"
                 )));
             }
+            if e.run.too_repetitive() {
+                return Err(TourneyError::Refused(format!(
+                    "too many of {id}'s games repeat an earlier game; start a new test with varied setups or openings"
+                )));
+            }
             if !e.run.clear_halt() {
                 return Err(TourneyError::Refused(format!("the SPRT decided {id}; it can't be resumed")));
             }

@@ -228,7 +228,8 @@ async fn the_sprt_ends_a_one_sided_test() {
     let test = make_test(
         tmp.path(),
         "concurrency = 2\n[sprt]\nelo0 = 0\nelo1 = 50",
-        &["--mode", "resign"],
+        // After a few random moves, so its games don't repeat.
+        &["--mode", "resign", "--after", "3"],
         "restart_each_game = true",
     );
     let (end, _) = play(&test, StopHandle::default(), None).await;
@@ -481,4 +482,32 @@ async fn a_pool_retires_an_engine_that_keeps_failing() {
     let entries = reopened.results().unwrap();
     let last = entries.iter().max_by_key(|e| e.pair).unwrap();
     assert_eq!(last.engines.map(|[x, y]| x.max(y)), Some(1), "{entries:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_test_whose_games_repeat_stops() {
+    // Both engines seeded and restarted each game play the same two games
+    // over and over: the SPRT mustn't decide on them, and the test stops.
+    let tmp = tempfile::tempdir().unwrap();
+    let program = test_engine().display().to_string().replace('\\', "/");
+    let text = format!(
+        "name = \"repeats\"\ntime_control = \"0s/30s/100/0/12t\"\nconcurrency = 4\nmax_pairs = 200\n\
+         [sprt]\nelo0 = -25\nelo1 = -5\n\
+         [[engines]]\nname = \"one\"\nprogram = \"{program}\"\nargs = [\"--seed\", \"7\"]\nrestart_each_game = true\n\
+         [[engines]]\nname = \"two\"\nprogram = \"{program}\"\nargs = [\"--seed\", \"9\"]\nrestart_each_game = true\n"
+    );
+    let test =
+        TestDir::create(TestSpec::parse(&text).unwrap(), Path::new("."), &tmp.path().join("test")).unwrap();
+    let (end, _) = play(&test, StopHandle::default(), None).await;
+    let RunEnd::Repeats { repeated, games } = end else { panic!("{end:?}") };
+    let entries = test.results().unwrap();
+    assert_eq!(games as usize, howdah_tourney::REPEAT_MIN_GAMES as usize, "stops at its first chance");
+    assert_eq!(repeated, games - 2);
+    // Games already running when it stopped are logged too.
+    assert!(entries.len() >= games as usize && entries.len() < games as usize + 4, "{}", entries.len());
+
+    // It stays stopped.
+    let (end, events) = play(&test, StopHandle::default(), None).await;
+    assert!(matches!(end, RunEnd::Repeats { .. }), "{end:?}");
+    assert!(events.is_empty());
 }

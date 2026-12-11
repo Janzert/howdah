@@ -185,7 +185,14 @@ chess.
   compares the move-list hashes in `results.jsonl` and flags a test with
   repeated games, since repeats make the error bars look smaller than
   they are. It's also the evidence for whether a setup book is ever
-  worth adding.
+  worth adding. Normal tests repeat 0 to 10% of their games. Over a
+  quarter (`REPEAT_SHARE`) means the results say little: the SPRT
+  doesn't decide while the games so far are over it (a test where
+  every pair repeats scores ½ with no spread, which the SPRT would
+  otherwise read as confidence), and once a test has 40 games
+  (`REPEAT_MIN_GAMES`) any test stops with its own ending, `repeats`.
+  It can't be resumed: a new test with varied setups or openings is the
+  fix.
 - Also shown: results by reason (goal, elimination, immobilization,
   timeout, illegal move, crash, turn limit), by colour, and average game
   length and time used, so a broken engine stands out.

@@ -173,7 +173,7 @@
             disabled={busy}
             title="Start no more games until resumed; the running ones finish">Pause</button
           >
-        {:else if test.outcome !== 'passed' && test.outcome !== 'failed'}
+        {:else if test.outcome !== 'passed' && test.outcome !== 'failed' && test.outcome !== 'repeats'}
           <button onclick={() => act(() => api.tourneyControl(id, 'resume'))} disabled={busy}>Resume</button>
         {/if}
         {#if test.status !== 'finished'}
@@ -184,7 +184,11 @@
           >
         {/if}
       </div>
-      {#if test.halted}<p class="error">Halted: {test.halted}</p>{/if}
+      {#if test.halted}<p class="error">
+          {test.outcome === 'repeats' ? 'Stopped' : 'Halted'}: {test.halted}{test.outcome === 'repeats'
+            ? '. Its results mean little; start a new test with varied setups or openings.'
+            : ''}
+        </p>{/if}
 
       {#if test.spsa}
         <SpsaPanel test={{ ...test, spsa: test.spsa }} />

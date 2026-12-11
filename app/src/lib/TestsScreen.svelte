@@ -407,7 +407,8 @@
     border-color: var(--clock-ok);
   }
   .state.failed,
-  .state.halted {
+  .state.halted,
+  .state.repeats {
     color: var(--warn);
     border-color: var(--warn);
   }

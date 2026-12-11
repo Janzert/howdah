@@ -66,7 +66,7 @@ pub use spsa::{
     read_progress as spsa_progress, step as spsa_step,
 };
 pub use stats::{
-    Decision, NO_LIMIT_HORIZON, Projection, Summary, decide_chance, elo_from_score, project, score_from_elo,
-    summarize,
+    Decision, NO_LIMIT_HORIZON, Projection, REPEAT_MIN_GAMES, REPEAT_SHARE, Summary, decide_chance,
+    elo_from_score, project, score_from_elo, summarize, too_repetitive,
 };
 pub use testdir::TestDir;

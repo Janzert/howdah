@@ -13,6 +13,13 @@
 //! `LLR = n (s1 − s0) (2m − s0 − s1) / (2v)`. The variance has one pair of
 //! each outcome added (see [`llr`]), and the test decides at the first
 //! pair that takes the LLR past a bound.
+//!
+//! A test whose games keep repeating earlier ones measures nothing: the
+//! repeats are copies, not samples, and a test where every pair repeats
+//! scores ½ with no spread, which the SPRT reads as confidence. So the SPRT
+//! doesn't decide while over [`REPEAT_SHARE`] of the games so far are
+//! repeats, and the runner stops such a test once it has
+//! [`REPEAT_MIN_GAMES`] games ([`too_repetitive`]).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -20,6 +27,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::results::GameEntry;
 use crate::spec::SprtSpec;
+
+/// Over this share of a test's games repeating an earlier game, its
+/// results mean little: the SPRT doesn't decide, and from
+/// [`REPEAT_MIN_GAMES`] games the test stops. Normal tests repeat 0 to 10%
+/// of their games (`docs/TOURNAMENTS.md`, "Repeated games").
+pub const REPEAT_SHARE: f64 = 0.25;
+
+/// The games a test plays before too many repeats stop it.
+pub const REPEAT_MIN_GAMES: u32 = 40;
+
+/// Whether more than [`REPEAT_SHARE`] of `games` are repeats.
+fn over_repeat_share(repeated: u32, games: u32) -> bool {
+    f64::from(repeated) > REPEAT_SHARE * f64::from(games)
+}
+
+/// Whether a test has played enough games, too many of them repeats, to
+/// stop it.
+pub fn too_repetitive(s: &Summary) -> bool {
+    s.games >= REPEAT_MIN_GAMES && over_repeat_share(s.repeated, s.games)
+}
 
 /// The SPRT's verdict on engine 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +85,8 @@ pub struct Summary {
     /// The LLR bounds (lower, upper) from alpha and beta.
     pub llr_bounds: Option<(f64, f64)>,
     /// Set by the first pair that took the LLR past a bound, even if later
-    /// games bring it back.
+    /// games bring it back; never while over [`REPEAT_SHARE`] of the games
+    /// so far were repeats.
     pub decision: Option<Decision>,
     /// Games by how they ended.
     pub reasons: BTreeMap<String, u32>,
@@ -144,7 +172,7 @@ pub fn summarize(sprt: Option<SprtSpec>, entries: &[GameEntry]) -> Summary {
     // Pairs are counted as they complete, in log order, so the SPRT stops
     // at its first crossing: games that finish after it (already running
     // then) are counted in the results but don't undo the decision.
-    for e in entries {
+    for (logged, e) in (1u32..).zip(entries) {
         s.wins[e.winner] += 1;
         if e.winner == e.gold() {
             s.gold_wins[e.winner] += 1;
@@ -161,6 +189,7 @@ pub fn summarize(sprt: Option<SprtSpec>, entries: &[GameEntry]) -> Summary {
             s.pair_counts[usize::from(a == 0) + usize::from(b == 0)] += 1;
             if let Some(sp) = sprt
                 && s.decision.is_none()
+                && !over_repeat_share(s.repeated, logged)
             {
                 s.decision = decide(sp, llr(sp, s.pair_counts));
             }
@@ -901,5 +930,40 @@ mod tests {
         games[2].moves_hash = games[0].moves_hash.clone();
         games[3].moves_hash = games[0].moves_hash.clone();
         assert_eq!(summarize(None, &games).repeated, 2);
+    }
+
+    /// Like test 0060: every game repeats one of two, gold always wins, so
+    /// every pair scores ½ with no spread. The SPRT used to pass that on
+    /// the pseudo-pairs alone; now it doesn't decide, and the test is too
+    /// repetitive once it has its minimum games.
+    #[test]
+    fn repeats_hold_the_sprt_and_stop_the_test() {
+        let sp = SprtSpec { elo0: -25.0, elo1: -5.0, alpha: 0.05, beta: 0.05, undecided_below: None };
+        let mut games = pairs([0, 60, 0]);
+        let mut real = games.clone();
+        for g in &mut games {
+            g.moves_hash = format!("{}", g.game);
+        }
+        let held = summarize(Some(sp), &games);
+        assert_eq!(held.decision, None);
+        assert_eq!(held.repeated, 118);
+        assert!(too_repetitive(&held));
+        // The same results without repeats decide, as before.
+        for (i, g) in real.iter_mut().enumerate() {
+            g.moves_hash = format!("{i}");
+        }
+        let decided = summarize(Some(sp), &real);
+        assert_eq!(decided.decision, Some(Decision::Pass));
+        assert!(!too_repetitive(&decided));
+    }
+
+    #[test]
+    fn too_repetitive_waits_for_its_minimum_and_share() {
+        let s = |repeated, games| Summary { repeated, games, ..Summary::default() };
+        assert!(!too_repetitive(&s(30, REPEAT_MIN_GAMES - 1)));
+        assert!(!too_repetitive(&s(10, REPEAT_MIN_GAMES)));
+        assert!(too_repetitive(&s(11, REPEAT_MIN_GAMES)));
+        // Normal tests repeat 0 to 10%.
+        assert!(!too_repetitive(&s(85, 842)));
     }
 }

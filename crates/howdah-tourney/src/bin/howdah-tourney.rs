@@ -370,6 +370,9 @@ async fn run(dir: &Path, concurrency: Option<u32>) -> Result<(), String> {
         RunEnd::Undecided => println!("\nSPRT unlikely to decide within the pair limit"),
         RunEnd::Stopped => println!("\nStopped"),
         RunEnd::Halted(why) => return Err(format!("\nHalted: {why}")),
+        RunEnd::Repeats { repeated, games } => {
+            return Err(format!("\nStopped: {repeated} of {games} games repeat an earlier game's moves"));
+        }
     }
     Ok(())
 }
@@ -804,6 +807,9 @@ fn list_line(t: &TestInfo) -> String {
         (TestStatus::Finished, Some(RunEnd::Undecided)) => "undecided".to_string(),
         (TestStatus::Finished, Some(RunEnd::Stopped)) => "stopped".to_string(),
         (TestStatus::Finished, Some(RunEnd::Halted(why))) => format!("halted: {why}"),
+        (TestStatus::Finished, Some(RunEnd::Repeats { repeated, games })) => {
+            format!("repeats: {repeated} of {games} games")
+        }
         (TestStatus::Finished, None) => "finished".to_string(),
     };
     let mut line = match (&t.spsa, &t.pool) {

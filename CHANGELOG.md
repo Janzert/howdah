@@ -15,6 +15,22 @@ young).
   time control per side. Records name each side's clock
   (`GoldTimeControl`, `SilverTimeControl`) when they differ, the test
   panel shows both, and a live test game runs each side's clock.
+- An engine test stops when over a quarter of its games repeat an
+  earlier game's moves (from 40 games), with its own ending, `repeats`,
+  in place of a result that would mean little. The SPRT doesn't decide
+  while that many games repeat: a test whose every game repeated could
+  pass on no information.
+- Analysis opened from a chat link while the bot is still working on
+  it (a quick or preliminary first pass) says so in the analysis panel,
+  with when newer lines are expected and a Check now button. Howdah
+  fetches the analysis again when the game is shown again and when its
+  next copy is due, until the bot's run has finished.
+
+### Changed
+
+- The app's sounds are MP3s instead of WAVs, a tenth of the size, and
+  play the same on every platform (WebKit's extra silence at the start
+  of each is trimmed).
 
 ### Fixed
 
@@ -25,6 +41,9 @@ young).
 - An engine is no longer listed among a game's sources, with one
   position, just for having analysed another game: every game starts
   from the same empty board, which no longer counts.
+- Clicking a crosstable's mode, or a side for a new arimaa.com game or
+  bot game, with the lobby's panel scrolled down no longer shifts the
+  panel up and cuts off its bottom.
 
 ## [0.10.0] - 2026-12-05
 
