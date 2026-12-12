@@ -1579,7 +1579,8 @@ plans the engine test and tournament runner.
     `HelpDialog.svelte`. The lobby's keys (`lobbyKey` in `lib/frames.ts`:
     Alt+↑/↓ through the sidebar's entries, Alt+1–9 by number) work in the
     lobby and from a docked board, which passes them on (`askLobby`); the
-    lobby then focuses the panel (its `h1`, or the board's frame), as it
+    lobby then focuses the panel (its `h1`, or the board's frame, unless
+    the panel took the focus itself, as the chat room's message box does), as it
     does when the button that opened a panel goes away with the old one.
     Fast-forward (`p`, the nav row's button between Forward and End,
     `playToEnd` in App) steps through the shown line to its end, each

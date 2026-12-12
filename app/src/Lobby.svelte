@@ -608,6 +608,9 @@
   function focusPanel() {
     void tick().then(() => {
       if (selected.startsWith('board:')) return frames[Number(selected.slice(6))]?.contentWindow?.focus();
+      // A panel that put focus somewhere of its own (the chat room's
+      // message box) keeps it.
+      if (document.activeElement?.closest('main .content')) return;
       const heading = document.querySelector<HTMLElement>('main .content h1');
       if (!heading) return;
       heading.tabIndex = -1;

@@ -60,6 +60,9 @@ young).
   another host) is kept as that server's game: its `GameId` no longer
   merges it into, or saves it over, the arimaa.com game with the same
   number, and its players aren't filed as arimaa.com's.
+- The chat room's message box has the focus whenever the chat room is
+  opened, so coming back to the room no longer needs a click before
+  typing.
 
 ## [0.10.0] - 2026-12-05
 

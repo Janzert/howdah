@@ -51,6 +51,11 @@
   });
   let log: HTMLElement | undefined = $state();
   let input: HTMLInputElement | undefined = $state();
+  // The message box takes focus whenever the room's panel opens, and on
+  // entering the room.
+  $effect(() => {
+    input?.focus({ preventScroll: true });
+  });
   let picking = $state(false);
   /** The user's own color as typed in the color popup. */
   let customText = $state('');
