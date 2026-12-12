@@ -18,6 +18,64 @@ pub const ARIMAA_COM: &str = "arimaa.com";
 /// its own (the archive's `site` is "Over the Net" for every game).
 pub const ARIMAA_COM_SITE: &str = "arimaa.com";
 
+/// arimaa.com's names in a `Site`, normalised ([`site_host`]): a record
+/// naming one of them, or no server at all, is arimaa.com's.
+pub const ARIMAA_COM_SITES: &[&str] = &["arimaa.com"];
+
+/// The server a `Site` names, normalised: lower-cased, without a scheme,
+/// a path, a trailing dot, a leading `www.` or a default port (80, 443).
+/// Another port stays: two servers on one machine are two servers.
+/// `None` when it isn't a host name (dotted labels ending in a name of
+/// letters, `localhost`, or an IPv4 address), such as "Over the Net" or
+/// a venue.
+pub fn site_host(site: &str) -> Option<String> {
+    let mut s = site.trim().to_ascii_lowercase();
+    if let Some((scheme, rest)) = s.split_once("://")
+        && !scheme.is_empty()
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    {
+        s = rest.to_string();
+    }
+    let s = s.split(['/', '?', '#']).next().unwrap_or("");
+    let (host, port) = match s.rsplit_once(':') {
+        Some((h, p)) if !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()) => {
+            (h, Some(p))
+        }
+        _ => (s, None),
+    };
+    let host = host.strip_suffix('.').unwrap_or(host);
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    let labels: Vec<&str> = host.split('.').collect();
+    let label_ok = |l: &&str| {
+        !l.is_empty()
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+    };
+    let ipv4 =
+        labels.len() == 4 && labels.iter().all(|l| !l.is_empty() && l.len() <= 3 && l.parse::<u8>().is_ok());
+    let named = labels.len() >= 2
+        && labels.iter().all(label_ok)
+        && labels.last().is_some_and(|t| t.len() >= 2 && t.bytes().all(|b| b.is_ascii_alphabetic()));
+    if !(ipv4 || named || host == "localhost") {
+        return None;
+    }
+    Some(match port.map(|p| p.trim_start_matches('0')) {
+        None | Some("80" | "443") => host.to_string(),
+        Some(p) => format!("{host}:{}", if p.is_empty() { "0" } else { p }),
+    })
+}
+
+/// The source a record's `GameId` belongs to: the server its `Site`
+/// names ([`site_host`]), or arimaa.com when that's one of arimaa.com's
+/// names or the `Site` names no server (none, "Over the Net", a venue).
+pub fn source_for_site(site: Option<&str>) -> String {
+    match site.and_then(site_host) {
+        Some(host) if !ARIMAA_COM_SITES.contains(&host.as_str()) => host,
+        _ => ARIMAA_COM.into(),
+    }
+}
+
 /// Where a game is from: a server and its id there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceKey {
@@ -142,8 +200,9 @@ impl GameData {
     }
 
     /// A game from a record: the tags with columns go to them (`GameId`
-    /// is an arimaa.com permanent id), the rest stay tags, and the result
-    /// is the main line's.
+    /// is the id on the server `Site` names, [`source_for_site`], and
+    /// so an arimaa.com permanent id unless `Site` names another), the
+    /// rest stay tags, and the result is the main line's.
     pub fn from_record(record: &GameRecord) -> GameData {
         let mut g = GameData::new();
         let tag = |name: &str| record.tag(name).map(str::trim).filter(|v| !v.is_empty()).map(String::from);
@@ -155,7 +214,7 @@ impl GameData {
         g.time_control = tag("TimeControl");
         g.rated = flag("Rated");
         g.postal = flag("Postal");
-        g.source = tag("GameId").map(SourceKey::arimaa_com);
+        g.source = tag("GameId").map(|id| SourceKey { source: source_for_site(g.site.as_deref()), id });
         if let Some(s) = &g.source {
             g.gid = gid_for(s);
         }
@@ -183,9 +242,16 @@ impl GameData {
         let int = |v: Option<i64>| v.map(|n| n.to_string());
         let flag = |v: Option<bool>| v.map(|b| if b { "1" } else { "0" }.to_string());
         let date = self.date.clone().or_else(|| self.start_ts.map(utc_date));
+        // The `Site` reads back as the source, so the record's `GameId`
+        // keeps naming this game: the stored site when it does, else the
+        // source's name.
+        let site = match &self.source {
+            Some(s) if source_for_site(self.site.as_deref()) != s.source => Some(s.source.clone()),
+            _ => self.site.clone(),
+        };
         let tags = [
             ("Event", self.event.clone()),
-            ("Site", self.site.clone()),
+            ("Site", site),
             ("Date", date),
             ("Gold", self.players[0].name.clone()),
             ("Silver", self.players[1].name.clone()),
@@ -194,7 +260,7 @@ impl GameData {
             ("TimeControl", self.time_control.clone()),
             ("Rated", flag(self.rated)),
             ("Postal", flag(self.postal)),
-            ("GameId", self.source.as_ref().filter(|s| s.source == ARIMAA_COM).map(|s| s.id.clone())),
+            ("GameId", self.source.as_ref().map(|s| s.id.clone())),
         ];
         for (name, value) in tags {
             if let Some(value) = value {

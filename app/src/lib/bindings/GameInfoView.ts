@@ -19,6 +19,7 @@ date: string | null,
  */
 rated: boolean | null, 
 /**
- * The `GameId` tag: an arimaa.com game's permanent id.
+ * The `GameId` tag when it's an arimaa.com game's permanent id: not
+ * when `Site` names another server (`howdah_db::source_for_site`).
  */
 gameId: string | null, };

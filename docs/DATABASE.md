@@ -212,8 +212,8 @@ These are estimates; the first step is to build it and measure.
 
 - Each game has a random **`gid`** (128 bits) that stays the same in
   every database it's copied to, plus a **source key** where there is
-  one: (`arimaa.com`, permanent id), or a tourney's test and game
-  number. The source key is unique.
+  one: (server, its game id), such as (`arimaa.com`, permanent id), or
+  a tourney's test and game number. The source key is unique.
 - An import matches games by source key, then by `gid`, then by a
   **fingerprint** (a hash of the setups and moves, with the players and
   date when present) for record files that carry neither. A match merges
@@ -436,9 +436,30 @@ The crate, its schema and migrations, saving and loading games, and the
 archive import, as planned above, with these details:
 
 - **Identity.** A game with a source key gets a `gid` made from it (the
-  first 16 bytes of a SHA-256 of `arimaa.com:<id>`), so the same
-  arimaa.com game has the same `gid` in every database, imported or
-  cached. Other games get a random one.
+  first 16 bytes of a SHA-256 of `<source>:<id>`, `arimaa.com:<id>` for
+  arimaa.com's), so the same game has the same `gid` in every database,
+  imported or cached. Other games get a random one.
+- **A record's source** (decided 2026-12-11) is the server its `Site`
+  names, with its `GameId` as the id, so a record from another server
+  (a test server, say) is never taken for the arimaa.com game with the
+  same number, in an import's matching, `save_record` or players.
+  `source_for_site` reads the `Site`: trimmed and lower-cased, without a
+  scheme (`https://`), a path, a trailing dot, a leading `www.` or a
+  default port (`:80`, `:443`); another port stays, since two servers
+  on one machine are two servers. A `Site` that is then a host name
+  (dotted labels, `localhost`, or an IPv4 address, with an optional
+  port) is the source, unless it's one of arimaa.com's names
+  (`ARIMAA_COM_SITES`, only `arimaa.com` for now: a server taking over
+  arimaa.com's games and ids would be added there, and its games then
+  keep arimaa.com's `gid`s). Anything else is arimaa.com, as before: no
+  `Site` (old files, AEI's records), "Over the Net" (the archive's, in
+  exports before 2026-11-21) or a venue. `to_record` writes `GameId`
+  for every source, and for a source not arimaa.com a `Site` that reads
+  back as it when the stored one doesn't (none, or edited). Games stored
+  before this keep their source: a record from another server was merged
+  into or saved over the arimaa.com game with its number (the `gid` is
+  the same and unique), which can't be undone, and the few others are
+  best imported again.
 - **Results** are stored as letters (`winner` g/s/d/u and
   `termination`), so old draws and the `p`, `n` and `a` endings keep
   their place although the tree can't hold them.

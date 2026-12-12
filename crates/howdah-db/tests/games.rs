@@ -276,3 +276,120 @@ fn latest_ratings_by_player() {
     assert_eq!(found["9"], (1400, Some(200)));
     assert!(!db.has_imported_archive().unwrap());
 }
+
+/// `RECORD` with its `Site` replaced (or dropped) and a `GameId`.
+fn record_from(site: Option<&str>, id: &str) -> GameRecord {
+    let mut r = record();
+    r.tags.retain(|(n, _)| n != "Site");
+    if let Some(site) = site {
+        r.set_tag("Site", site);
+    }
+    r.set_tag("GameId", id);
+    r
+}
+
+#[test]
+fn sites_name_servers() {
+    use howdah_db::{site_host, source_for_site};
+    for (site, host) in [
+        ("arimaa.com", Some("arimaa.com")),
+        ("  Arimaa.COM ", Some("arimaa.com")),
+        ("www.arimaa.com", Some("arimaa.com")),
+        ("http://www.arimaa.com/arimaa/gameroom/", Some("arimaa.com")),
+        ("https://arimaa.com:443", Some("arimaa.com")),
+        ("arimaa.com.", Some("arimaa.com")),
+        ("test.example.org:8080", Some("test.example.org:8080")),
+        ("http://test.example.org:80/x", Some("test.example.org")),
+        ("localhost:3000", Some("localhost:3000")),
+        ("127.0.0.1:8000", Some("127.0.0.1:8000")),
+        ("Over the Net", None),
+        ("Rotterdam", None),
+        ("St. Louis", None),
+        ("1.5", None),
+        ("", None),
+    ] {
+        assert_eq!(site_host(site).as_deref(), host, "{site:?}");
+    }
+    assert_eq!(source_for_site(None), "arimaa.com");
+    assert_eq!(source_for_site(Some("Over the Net")), "arimaa.com");
+    assert_eq!(source_for_site(Some("WWW.Arimaa.com")), "arimaa.com");
+    assert_eq!(source_for_site(Some("Test.Example.org:8080")), "test.example.org:8080");
+}
+
+#[test]
+fn records_from_another_server_are_their_own_games() {
+    // Old files (no Site, "Over the Net") and arimaa.com's are the same game.
+    for site in [None, Some("Over the Net"), Some("arimaa.com"), Some("www.arimaa.com")] {
+        let g = GameData::from_record(&record_from(site, "620100"));
+        assert_eq!(g.source, Some(SourceKey::arimaa_com("620100")), "{site:?}");
+        assert_eq!(g.gid, gid_for(&SourceKey::arimaa_com("620100")));
+    }
+    let other = GameData::from_record(&record_from(Some("Test.Example.org"), "620100"));
+    let key = SourceKey { source: "test.example.org".into(), id: "620100".into() };
+    assert_eq!(other.source.as_ref(), Some(&key));
+    assert_eq!(other.gid, gid_for(&key));
+    assert_ne!(other.gid, gid_for(&SourceKey::arimaa_com("620100")));
+
+    // Saving the other server's record leaves arimaa.com's game alone.
+    let mut db = Database::open_in_memory().unwrap();
+    let ours = db.save_record(None, &record_from(Some("arimaa.com"), "620100")).unwrap();
+    let theirs = db.save_record(None, &record_from(Some("test.example.org"), "620100")).unwrap();
+    assert_ne!(ours, theirs);
+    assert_eq!(db.game_count().unwrap(), 2);
+    assert_eq!(db.find_source("arimaa.com", "620100").unwrap(), Some(ours));
+    assert_eq!(db.find_source("test.example.org", "620100").unwrap(), Some(theirs));
+    // A record of the same game from that server saves over its own.
+    let again = db.save_record(None, &record_from(Some("http://test.example.org/"), "620100")).unwrap();
+    assert_eq!(again, theirs);
+    assert_eq!(db.game_count().unwrap(), 2);
+
+    // Their players are that server's, not arimaa.com's of the same name.
+    let sites: Vec<Option<String>> = db
+        .connection()
+        .prepare("SELECT site FROM players WHERE name = 'Tri21' ORDER BY site")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(sites, [Some("arimaa.com".to_string()), Some("test.example.org".to_string())]);
+}
+
+#[test]
+fn imports_keep_servers_apart() {
+    let mut db = Database::open_in_memory().unwrap();
+    db.import_records(&[record_from(Some("arimaa.com"), "7")], "ours.txt").unwrap();
+    let report = db.import_records(&[record_from(Some("test.example.org:8080"), "7")], "theirs.txt").unwrap();
+    assert_eq!(report.games_added, 1);
+    assert_eq!(db.game_count().unwrap(), 2);
+    // The same file again joins its own game.
+    let report = db.import_records(&[record_from(Some("test.example.org:8080"), "7")], "theirs.txt").unwrap();
+    assert_eq!(report.games_added, 0);
+    assert_eq!(db.game_count().unwrap(), 2);
+}
+
+#[test]
+fn records_name_their_server() {
+    let key = |s: &str| SourceKey { source: s.into(), id: "9".into() };
+    let mut g = GameData::from_record(&record_from(Some("Test.Example.org"), "9"));
+    // The site as written reads back as the source, so it stays.
+    let r = g.to_record();
+    assert_eq!((r.tag("Site"), r.tag("GameId")), (Some("Test.Example.org"), Some("9")));
+    assert_eq!(GameData::from_record(&r).source, Some(key("test.example.org")));
+    // One that doesn't (none, or edited) gives way to the source's name.
+    for site in [None, Some("Over the Net".to_string())] {
+        g.site = site;
+        let r = g.to_record();
+        assert_eq!(r.tag("Site"), Some("test.example.org"));
+        assert_eq!(GameData::from_record(&r).source, Some(key("test.example.org")));
+    }
+    // An arimaa.com game keeps its site, whatever it says but another server.
+    let mut g = GameData::from_record(&record_from(Some("Over the Net"), "9"));
+    assert_eq!(g.to_record().tag("Site"), Some("Over the Net"));
+    g.site = None;
+    assert_eq!(g.to_record().tag("Site"), None);
+    g.site = Some("test.example.org".into());
+    let r = g.to_record();
+    assert_eq!(r.tag("Site"), Some("arimaa.com"));
+    assert_eq!(GameData::from_record(&r).source, Some(SourceKey::arimaa_com("9")));
+}

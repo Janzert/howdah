@@ -27,7 +27,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 pub use explore::{Explorer, MoveStat, PositionMatch, PositionQuery, Replay, Tally, line_position, mirror};
 pub use game::{
-    ARIMAA_COM, ARIMAA_COM_SITE, GameData, PlayerInfo, SaveMode, SourceKey, StoredResult, gid_for,
+    ARIMAA_COM, ARIMAA_COM_SITE, ARIMAA_COM_SITES, GameData, PlayerInfo, SaveMode, SourceKey, StoredResult,
+    gid_for, site_host, source_for_site,
 };
 pub use merge::{ARCHIVE_NAME, Earlier, EarlierLines, MergeReport};
 pub use positions::PositionDatum;
@@ -164,7 +165,8 @@ impl Database {
     /// (player ids, start and end times, ratings' uncertainty) stay as
     /// stored. Returns the game's id.
     ///
-    /// A record whose source key (an arimaa.com `GameId`) belongs to
+    /// A record whose source key (its `GameId` on the server its `Site`
+    /// names, [`source_for_site`]) belongs to
     /// another game is saved over that one, and game `id` deleted: the two
     /// were the same game.
     pub fn save_record(&mut self, id: Option<i64>, record: &howdah_arimaa::GameRecord) -> Result<i64> {

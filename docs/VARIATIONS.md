@@ -405,7 +405,10 @@ names: records say Gold and Silver, as the game does.
   replacing the archive's own `site`, "Over the Net" for every game,
   which said only that it was played online): the archive import maps
   it, live and fetched games are given it, and schema migration 4
-  rewrote the stored games.
+  rewrote the stored games. Another server writing records names
+  itself in `Site` and its own ids in `GameId`: the game database keys
+  a game by both (DATABASE.md, "A record's source"), and a `Site` that
+  isn't a host name keeps `GameId` arimaa.com's (decided 2026-12-11).
 - **`Position`** holds the starting position in the short format
   (`Position: g [rrrrrrrr...]`, which `Position::to_short_string` already
   writes; the side letter is the side to move). Without it a game starts

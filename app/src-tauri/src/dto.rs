@@ -1706,7 +1706,8 @@ pub struct GameInfoView {
     pub date: Option<String>,
     /// Whether the game was rated, from the `Rated` tag (`1` or `0`).
     pub rated: Option<bool>,
-    /// The `GameId` tag: an arimaa.com game's permanent id.
+    /// The `GameId` tag when it's an arimaa.com game's permanent id: not
+    /// when `Site` names another server (`howdah_db::source_for_site`).
     pub game_id: Option<String>,
 }
 

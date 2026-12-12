@@ -368,7 +368,9 @@ plans the engine test and tournament runner.
   result as letters, so old arimaa.com draws and `p`/`n`/`a` endings
   keep their place), other tags, and a `GameTree` (`None` for a game
   known only by its header). `from_record`/`to_record` convert, with
-  `GameId` as the arimaa.com source key; a game with a source key gets
+  `GameId` as the source key's id and the server `Site` names as its
+  source (`source_for_site`: a host name other than arimaa.com's,
+  normalised; anything else is arimaa.com); a game with a source key gets
   `gid_for` it as its `gid`, the same in every database. `save` upserts
   by row id, `gid` or source key; `load` replays it. `SaveMode::Source`
   (imports, fetches) updates headers and the source's kinds (times,

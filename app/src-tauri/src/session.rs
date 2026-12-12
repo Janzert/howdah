@@ -900,7 +900,10 @@ impl Session {
                 "0" => Some(false),
                 _ => None,
             }),
-            game_id: self.tag("GameId"),
+            // Another server's ids aren't arimaa.com's games.
+            game_id: self
+                .tag("GameId")
+                .filter(|_| howdah_db::source_for_site(self.tag("Site").as_deref()) == howdah_db::ARIMAA_COM),
         }
     }
 
@@ -4670,6 +4673,11 @@ mod tests {
         assert_eq!(info.date.as_deref(), Some("2014.01.04"));
         assert_eq!(info.rated, Some(true));
         assert_eq!(info.game_id.as_deref(), Some("671438"));
+        // A game from another server has no arimaa.com id.
+        s.load(&format!("[Site \"test.example.org\"]\n[GameId \"671438\"]\n\n{setup}")).unwrap();
+        assert_eq!(s.view().game_info.game_id, None);
+        s.load(&format!("[Site \"Over the Net\"]\n[GameId \"671438\"]\n\n{setup}")).unwrap();
+        assert_eq!(s.view().game_info.game_id.as_deref(), Some("671438"));
         s.new_game();
         assert_eq!(s.view().game_info, GameInfoView::default());
     }
