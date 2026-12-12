@@ -26,3 +26,10 @@ export function gameInfoText(info: GameInfoView): string | null {
   ].filter((s) => s);
   return parts.length ? parts.join(' · ') : null;
 }
+
+/** The link to an arimaa.com game by its permanent id: the viewer page,
+ * which opens from anywhere (comments.cgi needs the gameroom's Referer)
+ * and which Howdah's chat links open on a board. */
+export function gameLink(gameId: string): string {
+  return `http://arimaa.com/arimaa/games/jsShowGame.cgi?gid=${gameId}`;
+}

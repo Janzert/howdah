@@ -20,7 +20,7 @@
   import { nextTick, turnTimeLeft } from '@howdah/board/clock';
   import { ticksFor } from './lib/clockTicks';
   import { barProps } from './lib/playerBar';
-  import { gameInfoText } from './lib/gameInfo';
+  import { gameInfoText, gameLink } from './lib/gameInfo';
   import EnginePanel from './lib/EnginePanel.svelte';
   import EnginesDialog from './lib/EnginesDialog.svelte';
   import EvalBar from './lib/EvalBar.svelte';
@@ -895,6 +895,11 @@
     if (path && (await run(api.exportAnalysis(path)))) flash(`Saved ${source}'s analysis`);
   }
 
+  async function copyGameLink(gameId: string) {
+    showMore = false;
+    if (await run(api.copyText(gameLink(gameId)))) flash(`Copied the link to game ${gameId}`);
+  }
+
   async function openRecord() {
     record = await api.exportGame();
   }
@@ -1236,6 +1241,14 @@
               {/if}
               {#if view?.canPass || (view?.canUndo && !view.turn)}<hr />{/if}
               <button role="menuitem" onclick={openRecord}>Record…</button>
+              {#if view?.gameInfo.gameId}
+                <button
+                  role="menuitem"
+                  onclick={() => copyGameLink(view!.gameInfo.gameId!)}
+                  title="Copy the link to this game on arimaa.com, which opens in a browser and on a board from the chat room"
+                  >Copy game link</button
+                >
+              {/if}
               {#if canExportAnalysis}
                 <button
                   role="menuitem"

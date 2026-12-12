@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameInfoView } from './bindings/GameInfoView';
-import { gameInfoText, recordDate, timeControlsText } from './gameInfo';
+import { gameInfoText, gameLink, recordDate, timeControlsText } from './gameInfo';
 
 const none: GameInfoView = { timeControls: [null, null], event: null, date: null, rated: null, gameId: null };
 
@@ -22,5 +22,11 @@ describe('gameInfoText', () => {
   it('keeps a date with unknown parts as written', () => {
     expect(recordDate('2014.??.??')).toBe('2014.??.??');
     expect(recordDate('2014.01.04')).toContain('2014');
+  });
+});
+
+describe('gameLink', () => {
+  it('is the viewer page, which the chat room opens on a board', () => {
+    expect(gameLink('672605')).toBe('http://arimaa.com/arimaa/games/jsShowGame.cgi?gid=672605');
   });
 });
