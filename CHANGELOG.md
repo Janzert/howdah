@@ -32,6 +32,9 @@ young).
 - A finished game's move list ends with its result and, when every move
   has a time, the game's length and each side's time, under the move
   that ended it.
+- A board showing an arimaa.com game has Copy game link in its ⋯ menu,
+  which copies the game's arimaa.com link: it opens in a browser, and
+  on a board when posted in the chat room.
 
 ### Changed
 
@@ -51,6 +54,10 @@ young).
 - Clicking a crosstable's mode, or a side for a new arimaa.com game or
   bot game, with the lobby's panel scrolled down no longer shifts the
   panel up and cuts off its bottom.
+- A game record from a server other than arimaa.com (its `Site` names
+  another host) is kept as that server's game: its `GameId` no longer
+  merges it into, or saves it over, the arimaa.com game with the same
+  number, and its players aren't filed as arimaa.com's.
 
 ## [0.10.0] - 2026-12-05
 
