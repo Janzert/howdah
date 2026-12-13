@@ -13,6 +13,7 @@
   import { gameMeta, invitationMeta } from './format';
   import LiveGameRow from './LiveGameRow.svelte';
   import Matchup from './Matchup.svelte';
+  import PlayerChip from './PlayerChip.svelte';
   import RecentGameRow from './RecentGameRow.svelte';
   import { chatroom } from './chatroom.svelte';
   import { showPlayerPage } from './player.svelte';
@@ -255,28 +256,7 @@
       {:else if games}
         <ul class="chips" aria-label="Players online">
           {#each gameroom.online.slice(0, ONLINE_SHOWN) as p (p.username)}
-            <li
-              class="chip"
-              class:me={p.username === gameroom.user}
-              class:invitable={gameroom.invitable.has(p.username)}
-              class:bot={p.bot}
-            >
-              <button
-                class="chip-name"
-                onclick={() => showPlayerPage(p)}
-                title="{p.username}'s page{p.bot ? ' (bot)' : ''}"
-              >
-                {p.username}{#if p.rating}<span class="rating">{p.rating}</span>{/if}
-              </button>
-              {#if gameroom.invitable.has(p.username)}
-                <button
-                  class="chip-invite"
-                  onclick={() => (gameroom.newGame = { opponent: p.username })}
-                  title="Invite {p.username} to a game"
-                  aria-label="Invite {p.username}"><Icon name="plus" size={12} /></button
-                >
-              {/if}
-            </li>
+            <PlayerChip name={p.username} player={p} />
           {/each}
           {#if gameroom.online.length > ONLINE_SHOWN}
             <li>
@@ -383,55 +363,9 @@
     gap: 6px;
     align-items: center;
   }
-  .chip {
-    display: inline-flex;
-    align-items: stretch;
-    font-size: 12px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    overflow: hidden;
-  }
-  .chip button {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    border: none;
-    border-radius: 0;
-    background: none;
-  }
-  .chip-name {
-    padding: 2px 8px;
-  }
-  .chip-invite {
-    padding: 2px 6px;
-    border-left: 1px solid var(--accent) !important;
-    color: var(--accent);
-  }
-  /* The user's own name: a dashed border in the text color, so it is dark
-   * on the light appearance and bright on the dark one. */
-  .chip.me {
-    border-style: dashed;
-    border-color: var(--text);
-  }
-  .chip.invitable {
-    color: var(--text);
-    border-color: var(--accent);
-  }
-  /* Bots are told apart by shade rather than a tag: their names already
-   * start with bot_. */
-  .chip.bot {
-    background: var(--hover);
-  }
-  .chip.bot .chip-name {
-    color: var(--muted);
-  }
   .more-chip {
     font-size: 12px;
     padding: 2px 8px;
     border-radius: 12px;
-  }
-  .chip .rating {
-    margin-left: 2px;
   }
 </style>

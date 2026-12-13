@@ -33,12 +33,16 @@
   import PresenceLine from './PresenceLine.svelte';
   import LiveGameBoard from './LiveGameBoard.svelte';
   import LiveGames from './LiveGames.svelte';
+  import PlayerChip from './PlayerChip.svelte';
   import { livePreviews } from './livePreview.svelte';
   import { chatroom } from './chatroom.svelte';
   import { darkMode } from './darkMode.svelte';
   import { gameroom, pref, savePref } from './store.svelte';
 
   const view = $derived(chatroom.view);
+  /** The room's people in the gameroom's online list, for their chips'
+   * page and Invite. */
+  const onlineByName = $derived(new Map(gameroom.online.map((p) => [p.username.toLowerCase(), p])));
   // Comings and goings as the setting has them; a return can cancel a
   // timeout from before the room's own log.
   const flaps = $derived(flapIds([...chatroom.older, ...(view?.events ?? [])]));
@@ -414,7 +418,7 @@
     <div class="bar">
       <ul class="users" aria-label="In the chat room">
         {#each view?.users ?? [] as u (u)}
-          <li class:me={u === view?.user}>{u}</li>
+          <PlayerChip name={u} player={onlineByName.get(u.toLowerCase()) ?? null} rating={false} />
         {/each}
       </ul>
       <span class="spacer"></span>
@@ -730,19 +734,10 @@
   .users {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 13px;
-  }
-  .users li {
-    padding: 1px 8px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-  }
-  .users li.me {
-    font-weight: 600;
   }
   /* The log, with the live game shown small beside it. */
   .middle {
