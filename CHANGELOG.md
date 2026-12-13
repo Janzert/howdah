@@ -21,6 +21,8 @@ young).
 
 ### Fixed
 
+- On Linux, an engine test's top finished game no longer sometimes
+  shows half of the row before it drawn over it as a game ends.
 - The arimaa.com bots list keeps its sort order (ladder, rating or
   name) after leaving the page, and for next time.
 - A board at an arimaa.com table still waiting for an opponent no

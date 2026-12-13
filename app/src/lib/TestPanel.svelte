@@ -349,14 +349,20 @@
         <p class="note">None finished yet.</p>
       {:else}
         <ul class="games list" aria-label="Finished games">
-          {#each games.slice(0, gamesShown) as g (`${g.pair}.${g.game}`)}
-            <li>
-              <span class="num">{g.pair}.{g.game}</span>
-              <span class="who">{g.gold} vs {g.silver}</span>
-              <span class="result">{won(g)} ({g.winner}) by {endingText(g.reason)}, {g.plies} plies</span>
-              <button class="subtle" onclick={() => open(g.pair, g.game)}>Open</button>
-            </li>
-          {/each}
+          <!-- New rows are rebuilt rather than one inserted at the top:
+               WebKitGTK often repainted the top row only part way, leaving
+               the old row's text over the new one's. The list stays, so its
+               scroll position does too. -->
+          {#key games.length}
+            {#each games.slice(0, gamesShown) as g (`${g.pair}.${g.game}`)}
+              <li>
+                <span class="num">{g.pair}.{g.game}</span>
+                <span class="who">{g.gold} vs {g.silver}</span>
+                <span class="result">{won(g)} ({g.winner}) by {endingText(g.reason)}, {g.plies} plies</span>
+                <button class="subtle" onclick={() => open(g.pair, g.game)}>Open</button>
+              </li>
+            {/each}
+          {/key}
         </ul>
         {#if games.length > gamesShown}
           <button class="subtle more" onclick={() => (gamesShown += GAMES_PAGE)}
