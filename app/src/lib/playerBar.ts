@@ -15,5 +15,6 @@ export function barProps(view: SessionView, side: Color) {
     toMove: view.result == null && view.position.sideToMove === side,
     thinking: view.thinking === side,
     captured: view.captured[side === 'gold' ? 'silver' : 'gold'],
+    traded: view.captured[side],
   };
 }

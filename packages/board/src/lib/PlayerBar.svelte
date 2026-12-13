@@ -18,6 +18,11 @@
     thinking?: boolean;
     /** The opponent's pieces off the board, strongest first. */
     captured: PieceKind[];
+    /** This side's own pieces off the board (the other bar's captures),
+     * strongest first. Given, the captures are split in two: the ones the
+     * other side hasn't matched with a capture of the same kind, then the
+     * matched ones. */
+    traded?: PieceKind[];
     /** `performance.now()` when `clock` arrived, for local clock ticking. */
     receivedAt: number;
     /** Current `performance.now()`, updated by the parent's ticker. */
@@ -35,6 +40,7 @@
     toMove,
     thinking = false,
     captured: lost,
+    traded = [],
     receivedAt,
     now,
     theme,
@@ -44,16 +50,31 @@
   // The opponent's pieces this side has taken off the board (captures
   // include a side's own pieces lost on traps, so this is material, not who
   // made the capture). Rabbits are grouped with a count, since there can be
-  // up to eight; other kinds (at most two) are repeated.
+  // up to eight; other kinds (at most two) are repeated. Captures matched
+  // by one of the same kind the other side made come second, apart.
   const opponent = $derived<Color>(side === 'gold' ? 'silver' : 'gold');
-  const captured = $derived.by(() => {
+  const icons = (kinds: PieceKind[]) => {
     const groups: { kind: PieceKind; n: number }[] = [];
-    for (const kind of lost) {
+    for (const kind of kinds) {
       const last = groups[groups.length - 1];
       if (kind === 'rabbit' && last?.kind === kind) last.n++;
       else groups.push({ kind, n: 1 });
     }
     return groups;
+  };
+  const split = $derived.by(() => {
+    const left = [...traded];
+    const unmatched: PieceKind[] = [];
+    const matched: PieceKind[] = [];
+    for (const kind of lost) {
+      const i = left.indexOf(kind);
+      if (i < 0) unmatched.push(kind);
+      else {
+        left.splice(i, 1);
+        matched.push(kind);
+      }
+    }
+    return { unmatched: icons(unmatched), matched: icons(matched) };
   });
   // The words count every kind ("2 dogs"), not only rabbits. The tooltip
   // names only the pieces, since the bar says whose they are; the screen
@@ -90,6 +111,19 @@
   {/if}
 {/snippet}
 
+{#snippet capGroup(groups: { kind: PieceKind; n: number }[])}
+  {#each groups as g, i (i)}
+    <span class="cap">
+      <!-- base down whichever side: a silver piece drawn as on a
+           turned board, where its home row is at the bottom -->
+      <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true">
+        <PieceGlyph piece={{ color: opponent, kind: g.kind }} {theme} flipped={opponent === 'silver'} />
+      </svg>
+      {#if g.n > 1}<span class="count">×{g.n}</span>{/if}
+    </span>
+  {/each}
+{/snippet}
+
 <div class="bar" class:active={toMove}>
   <span class="dot {side}"></span>
   <span class="name" title={name}>
@@ -99,18 +133,12 @@
     {#if away}<span class="tag away" title="Not at the table; the clock keeps running">away</span>{/if}
   </span>
   {#if thinking}<span class="thinking">thinking…</span>{/if}
-  {#if captured.length > 0}
+  {#if lost.length > 0}
     <span class="captured" role="img" aria-label={capturedLabel} title={capturedTitle}>
-      {#each captured as g, i (i)}
-        <span class="cap">
-          <!-- base down whichever side: a silver piece drawn as on a
-               turned board, where its home row is at the bottom -->
-          <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true">
-            <PieceGlyph piece={{ color: opponent, kind: g.kind }} {theme} flipped={opponent === 'silver'} />
-          </svg>
-          {#if g.n > 1}<span class="count">×{g.n}</span>{/if}
-        </span>
-      {/each}
+      {@render capGroup(split.unmatched)}
+      {#if split.matched.length > 0}
+        <span class="matched">{@render capGroup(split.matched)}</span>
+      {/if}
     </span>
   {/if}
   <span class="spacer"></span>
@@ -227,6 +255,14 @@
     width: 24px;
     min-width: 10px;
     height: 24px;
+  }
+  /* The traded pieces, after the material difference: laid out with it,
+     so they shrink alike, and faded. */
+  .matched {
+    display: contents;
+  }
+  .matched .cap svg {
+    opacity: 0.5;
   }
   .count {
     flex: none;
