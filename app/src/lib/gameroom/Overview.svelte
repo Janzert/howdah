@@ -408,8 +408,11 @@
     border-left: 1px solid var(--accent) !important;
     color: var(--accent);
   }
+  /* The user's own name: a dashed border in the text color, so it is dark
+   * on the light appearance and bright on the dark one. */
   .chip.me {
     border-style: dashed;
+    border-color: var(--text);
   }
   .chip.invitable {
     color: var(--text);
