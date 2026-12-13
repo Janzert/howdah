@@ -40,7 +40,7 @@ export class OpenGames {
 
   /** The sessions whose game waits on the user's move. */
   waiting(): SessionId[] {
-    return this.ids.filter((id) => this.views[id] && waitsOnUser(this.views[id].view));
+    return this.ids.filter((id) => this.views[id] && waitsOnUser(this.views[id].view, this.watches[id]));
   }
 
   /** The arimaa.com games open in a window (their gameroom ids). */

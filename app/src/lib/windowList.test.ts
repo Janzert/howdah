@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerKind } from './bindings/PlayerKind';
 import type { SessionView } from './bindings/SessionView';
+import type { WatchView } from './bindings/WatchView';
 import { boardTitle, gameTitle, testGameLabel, waitsOnUser } from './windowList';
 
 function match(gold: PlayerKind, silver: PlayerKind, livePly: number, extra: Partial<SessionView> = {}): SessionView {
@@ -34,6 +35,13 @@ describe('waitsOnUser', () => {
     expect(waitsOnUser(match('remote', 'remote', 2))).toBe(false);
     expect(waitsOnUser(match('human', 'engine', 2, { result: { winner: 'gold', reason: 'goal' } }))).toBe(false);
     expect(waitsOnUser({ ...match('human', 'engine', 2), players: null })).toBe(false);
+  });
+
+  it("isn't at an arimaa.com table still waiting for an opponent", () => {
+    const watch = (waiting: boolean) => ({ waiting }) as WatchView;
+    expect(waitsOnUser(match('human', 'remote', 0), watch(true))).toBe(false);
+    expect(waitsOnUser(match('human', 'remote', 0), watch(false))).toBe(true);
+    expect(waitsOnUser(match('human', 'remote', 0), null)).toBe(true);
   });
 });
 

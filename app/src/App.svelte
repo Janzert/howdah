@@ -553,7 +553,7 @@
     const players = boardTitle(view);
     const test = testGameLabel(view);
     const name = test ? `${players} · ${test}` : players;
-    void setTitle(`${waitsOnUser(view) ? 'Your move · ' : ''}${name} – Howdah`);
+    void setTitle(`${waitsOnUser(view, watch) ? 'Your move · ' : ''}${name} – Howdah`);
   });
 
   /** A new open game on arimaa.com with the time control and rating of

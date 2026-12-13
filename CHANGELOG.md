@@ -16,6 +16,15 @@ young).
   its arrow keys) sets their width, kept for next time; wide enough,
   two boards sit side by side.
 
+### Fixed
+
+- A board at an arimaa.com table still waiting for an opponent no
+  longer says "Your move" (in the board list, on Home, in the window
+  title or for Next game).
+- Closing another client playing the same arimaa.com game (the
+  browser's, say) no longer leaves you shown as away while Howdah
+  plays on: Howdah sits back down.
+
 ## [0.11.0] - 2026-12-12
 
 ### Added

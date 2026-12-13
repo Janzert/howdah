@@ -1,6 +1,7 @@
 // What the lobby shows about each game window, from its session's view.
 import type { Color } from './bindings/Color';
 import type { SessionView } from './bindings/SessionView';
+import type { WatchView } from './bindings/WatchView';
 
 /** The side to move at ply `ply` (0 is gold's setup). */
 const sideAt = (ply: number): Color => (ply % 2 === 0 ? 'gold' : 'silver');
@@ -19,9 +20,11 @@ export function matchGoesOn(v: SessionView): boolean {
 }
 
 /** Whether the game waits on the user's move: a match against an engine
- * or a remote player (on arimaa.com), with the human side to move. */
-export function waitsOnUser(v: SessionView): boolean {
-  if (!v.players || liveResult(v) != null) return false;
+ * or a remote player (on arimaa.com), with the human side to move. Not at
+ * an arimaa.com table (`watch`) still waiting for an opponent to sit down,
+ * where the user's first move is held anyway. */
+export function waitsOnUser(v: SessionView, watch?: WatchView | null): boolean {
+  if (!v.players || liveResult(v) != null || watch?.waiting) return false;
   const side = v.clock?.running ?? (v.livePly != null ? sideAt(v.livePly) : null);
   if (!side) return false;
   const other = side === 'gold' ? 'silver' : 'gold';

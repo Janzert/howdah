@@ -1469,6 +1469,12 @@ fn away(state: &GameState) -> [bool; 2] {
     })
 }
 
+/// Whether the server shows the user's own side (`side`) away from the
+/// table.
+fn seat_away(side: Option<Color>, state: &GameState) -> bool {
+    side.is_some_and(|side| state.present[side.index()] == Some(false))
+}
+
 /// Whether the user's seat (at `side`) waits for an opponent: the game
 /// hasn't started and the other seat is empty.
 fn waiting(side: Option<Color>, state: &GameState) -> bool {
@@ -1597,6 +1603,9 @@ async fn follow(
     // poll. The server marks a seat away when its polls stop, and only a
     // `gamestate` marks it present again; long polls and moves don't.
     let mut resync = false;
+    // Whether a `gamestate` was sent for the user's seat showing away
+    // while these polls went on (see below); cleared once it's present.
+    let mut sat_again = false;
     loop {
         let asked_state = std::mem::take(&mut resync);
         let polled = if asked_state {
@@ -1629,6 +1638,16 @@ async fn follow(
                 if let Next::Stop = update(&state) {
                     after_end(gameroom, server, target, generation, view).await;
                     return;
+                }
+                // Another client at the user's seat (the browser's, say)
+                // that stops polling leaves the side marked away although
+                // these polls go on; only a `gamestate` sits it back down.
+                // Asked once per absence, so a server that keeps it away
+                // isn't asked again and again.
+                if seat_away(lock(&view).side, &state) {
+                    resync = !std::mem::replace(&mut sat_again, true);
+                } else {
+                    sat_again = false;
                 }
                 continue;
             }
@@ -2315,6 +2334,12 @@ mod tests {
         assert_eq!(away(&st("wpresent=10\nbpresent=0\n")), [false, true], "left");
         assert_eq!(away(&st("wpresent=10\n")), [false, true], "never sat");
         assert_eq!(away(&st("")), [false, false], "not reported");
+        // The user's own side, for sitting back down.
+        let state = st("wpresent=0\nbpresent=10\n");
+        assert!(seat_away(Some(Color::Gold), &state), "gold shown away");
+        assert!(!seat_away(Some(Color::Silver), &state), "silver present");
+        assert!(!seat_away(None, &state), "a viewer");
+        assert!(!seat_away(Some(Color::Gold), &st("")), "not reported");
     }
 
     #[test]

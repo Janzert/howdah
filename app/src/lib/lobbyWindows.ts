@@ -57,7 +57,7 @@ export function listWindow(
     view: v,
     title: loading ? (loading.error ? "Couldn't open the game" : 'Loading…') : boardTitle(v),
     kind: loading ? (loading.error ?? loading.text) : kind(v, watch),
-    yourMove: waitsOnUser(v),
+    yourMove: waitsOnUser(v, watch),
     clocks: v.clock ? { gold: clock('gold'), silver: clock('silver') } : null,
     result: v.result ? `${v.result.winner === 'gold' ? 'Gold' : 'Silver'} won` : null,
   };
