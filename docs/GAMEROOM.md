@@ -220,15 +220,19 @@ architecture. Decided and checked against the live server in October 2026.
     many: over the 180 days to 2026-11-21 no game was being played 84%
     of the time, one 14%, two 1.4%, and never more than four. A row's
     board button shows that game small beside the log (the app's theme,
-    the players with their clocks, how it stands), one game at a time,
-    its moves animated as on a board (while the lobby is hidden it jumps
+    the players with their clocks, how it stands), as many as are chosen,
+    in the list's order whatever order they were opened in, in a column
+    that scrolls on its own when they don't fit, as wide as the divider
+    between it and the log is dragged (or moved with the arrow keys;
+    kept, and the log keeps 300 px), with two boards or more across
+    once there's room; its moves animated as on a board (while the lobby is hidden it jumps
     to the new position instead). Opening it keeps the log's bottom edge
     in place.
     It's followed on a session of its own with no board, so it takes a
     viewer seat as watching does; a game already on a board is shown
     from that board's session instead, with no seat of its own, and goes
     on with its own seat if that board closes while the game is still
-    on. Watch makes the shown game's session the board (the same seat). The game
+    on. Watch makes the shown game's session the board (the same seat). A game
     goes when hidden, when the user leaves the room or logs out, and
     once it has ended and left the lobby's list. arimaa.com's lobby
     thumbnails aren't used: they're small, likely not current, and not

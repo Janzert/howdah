@@ -3,8 +3,9 @@
   // who comes and goes), the log in the room's formatting, who's there, a
   // message box with the user's color, a preview of the message as the
   // room will show it, faces and pieces to put in it, and Leave. Above
-  // the log, the games being played (`LiveGames`), and beside it one of
-  // them shown small (`LiveGameBoard`).
+  // the log, the games being played (`LiveGames`), and beside it those
+  // chosen shown small (`LiveGameBoard`), in the list's order, in a column
+  // that scrolls on its own, its width set by dragging the divider.
   import { tick, untrack } from 'svelte';
   import { api } from '../api';
   import type { ChatEventView } from '../bindings/ChatEventView';
@@ -32,9 +33,10 @@
   import PresenceLine from './PresenceLine.svelte';
   import LiveGameBoard from './LiveGameBoard.svelte';
   import LiveGames from './LiveGames.svelte';
+  import { livePreviews } from './livePreview.svelte';
   import { chatroom } from './chatroom.svelte';
   import { darkMode } from './darkMode.svelte';
-  import { gameroom } from './store.svelte';
+  import { gameroom, pref, savePref } from './store.svelte';
 
   const view = $derived(chatroom.view);
   // Comings and goings as the setting has them; a return can cancel a
@@ -80,6 +82,72 @@
   /** How near the top of the log, in px, earlier events start loading. */
   const LOAD_WITHIN = 300;
   const theme = $derived(findTheme(settings.board, settings.pieces));
+
+  /** The games shown small, in the live list's order whatever order they
+   * were opened in; one no longer listed goes last. */
+  const shownGames = $derived.by(() => {
+    const live = gameroom.games?.live ?? [];
+    const place = (gid: string) => {
+      const i = live.findIndex((g) => g.gid === gid);
+      return i < 0 ? live.length : i;
+    };
+    return livePreviews.items
+      .map((p, opened) => ({ p, at: place(p.gid), opened }))
+      .sort((a, b) => a.at - b.at || a.opened - b.opened)
+      .map((e) => e.p);
+  });
+
+  // The boards' column is as wide as the divider was dragged (kept),
+  // within what leaves the log room; wide enough, it holds two boards
+  // or more across.
+  const WIDTH_KEY = 'chat.boardsWidth';
+  const DEFAULT_WIDTH = 255;
+  const MIN_WIDTH = 180;
+  const MIN_LOG = 300;
+  const DIVIDER = 10;
+  let boardsWidth = $state(Number(pref(WIDTH_KEY)) || DEFAULT_WIDTH);
+  let middleWidth = $state(0);
+  // Until the panel is measured, the kept width stands.
+  const maxWidth = $derived(Math.max(MIN_WIDTH, middleWidth > 0 ? middleWidth - MIN_LOG - DIVIDER : boardsWidth));
+  const shownWidth = $derived(Math.round(Math.min(maxWidth, Math.max(MIN_WIDTH, boardsWidth))));
+
+  function setWidth(w: number) {
+    boardsWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, w));
+    savePref(WIDTH_KEY, String(Math.round(boardsWidth)));
+  }
+
+  let drag: { x: number; width: number } | null = null;
+  function dragStart(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, width: shownWidth };
+  }
+  function dragMove(e: PointerEvent) {
+    // The column is on the right: dragging left widens it.
+    if (drag) boardsWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, drag.width + drag.x - e.clientX));
+  }
+  function dragEnd() {
+    if (!drag) return;
+    drag = null;
+    setWidth(boardsWidth);
+  }
+  function dividerKey(e: KeyboardEvent) {
+    const step = e.shiftKey ? 60 : 20;
+    const to =
+      e.key === 'ArrowLeft'
+        ? shownWidth + step
+        : e.key === 'ArrowRight'
+          ? shownWidth - step
+          : e.key === 'Home'
+            ? MIN_WIDTH
+            : e.key === 'End'
+              ? maxWidth
+              : null;
+    if (to == null) return;
+    e.preventDefault();
+    setWidth(to);
+  }
 
   // Asked more often while in view; what's shown counts as read.
   $effect(() => {
@@ -368,7 +436,7 @@
       >
     </div>
     {#if view?.note}<p class="note" role="status">{view.note}</p>{/if}
-    <div class="middle">
+    <div class="middle" bind:clientWidth={middleWidth}>
       <div class="log-box">
         <div class="log" bind:this={log} onscroll={scrolled}>
           <div bind:this={lines}>
@@ -402,7 +470,33 @@
           </button>
         {/if}
       </div>
-      <LiveGameBoard />
+      {#if shownGames.length > 0}
+        <!-- A focusable separator, resized with the arrow keys. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+        <div
+          class="divider"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label="Width of the games beside the chat"
+          aria-valuenow={shownWidth}
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={maxWidth}
+          title="Drag to resize the games beside the chat (double-click for the default)"
+          onpointerdown={dragStart}
+          onpointermove={dragMove}
+          onpointerup={dragEnd}
+          onpointercancel={dragEnd}
+          onlostpointercapture={dragEnd}
+          ondblclick={() => setWidth(DEFAULT_WIDTH)}
+          onkeydown={dividerKey}
+        ></div>
+        <div class="live-boards" style:width="{shownWidth}px" aria-label="Games shown beside the chat">
+          {#each shownGames as preview (preview.gid)}
+            <LiveGameBoard {preview} />
+          {/each}
+        </div>
+      {/if}
     </div>
     {#if preview}
       <div class="preview" aria-label="Preview of your message">
@@ -654,8 +748,48 @@
   .middle {
     flex: 1;
     display: flex;
-    gap: 10px;
     min-height: 0;
+  }
+  /* Dragged to set the boards' width. */
+  .divider {
+    flex: none;
+    width: 10px;
+    margin: 0 1px;
+    border-radius: 3px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .divider::after {
+    content: '';
+    display: block;
+    width: 2px;
+    height: 100%;
+    margin: 0 auto;
+    border-radius: 1px;
+  }
+  .divider:hover::after,
+  .divider:active::after,
+  .divider:focus-visible::after {
+    background: var(--border);
+  }
+  .divider:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  /* The boards beside the log scroll apart from the page and the log. */
+  .live-boards {
+    flex: none;
+    display: grid;
+    /* As many across as fit, but no empty columns: a lone board takes the width. */
+    grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+    align-content: start;
+    gap: 14px;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Room for the scrollbar beside the boards, not over them. */
+    scrollbar-gutter: stable;
   }
   .log-box {
     position: relative;

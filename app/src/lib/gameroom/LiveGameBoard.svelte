@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The live game shown small beside the chat room's log (`livePreview`):
+  // One live game shown small beside the chat room's log (`livePreviews`):
   // the players with their clocks, the position, and how the game stands,
   // with Watch to open it on a board and a button to hide it.
   import type { Color } from '../bindings/Color';
@@ -10,15 +10,17 @@
   import { barProps } from '../playerBar';
   import { describeResult } from '../result';
   import { settings } from '../settings.svelte';
-  import { livePreview } from './livePreview.svelte';
+  import { livePreviews, type GamePreview } from './livePreview.svelte';
   import { gameroom } from './store.svelte';
 
+  let { preview }: { preview: GamePreview } = $props();
+
   const theme = $derived(findTheme(settings.board, settings.pieces));
-  const view = $derived(livePreview.view);
-  const watch = $derived(livePreview.watch);
+  const view = $derived(preview.view);
+  const watch = $derived(preview.watch);
 
   // Moves slide at the board's speed setting.
-  $effect(() => livePreview.model.setBaseSpeed(settings.stepMs));
+  $effect(() => preview.model.setBaseSpeed(settings.stepMs));
 
   let now = $state(performance.now());
   $effect(() => {
@@ -30,7 +32,7 @@
   function player(side: Color) {
     if (!view) return null;
     const bar = barProps(view, side);
-    const times = bar.clock && sideTimes(bar.clock, side, now - livePreview.at);
+    const times = bar.clock && sideTimes(bar.clock, side, now - preview.at);
     return {
       ...bar,
       clock: times ? `${formatClock(times.move)} · ${formatClock(times.reserve)}` : null,
@@ -39,7 +41,7 @@
   }
 
   const status = $derived.by(() => {
-    if (livePreview.error) return livePreview.error;
+    if (preview.error) return preview.error;
     if (!view) return 'Opening the game…';
     if (view.result) return describeResult(view.result).title;
     if (watch?.state === 'reconnecting') return 'Reconnecting to arimaa.com…';
@@ -48,8 +50,7 @@
   });
 
   function watchOnBoard() {
-    const gid = livePreview.gid;
-    if (gid) void gameroom.open(gid);
+    void gameroom.open(preview.gid);
   }
 </script>
 
@@ -64,34 +65,31 @@
   </div>
 {/snippet}
 
-{#if livePreview.gid}
-  <aside class="live-board" aria-label="Game {livePreview.gid}">
-    {@render bar('silver')}
-    <div class="board">
-      {#if view}<MiniBoard position={view.position} {theme} flipped={false} model={livePreview.model} />{/if}
-    </div>
-    {@render bar('gold')}
-    {#if status}<p class="status" role="status">{status}</p>{/if}
-    <div class="actions">
-      <button onclick={watchOnBoard} disabled={gameroom.busy || !view} title="Open the game on a board">Watch</button>
-      <span class="spacer"></span>
-      <button
-        class="bare close"
-        onclick={() => livePreview.close()}
-        title="Hide the board"
-        aria-label="Hide game {livePreview.gid}'s board"><Icon name="close" size={14} /></button
-      >
-    </div>
-  </aside>
-{/if}
+<aside class="live-board" aria-label="Game {preview.gid}">
+  {@render bar('silver')}
+  <div class="board">
+    {#if view}<MiniBoard position={view.position} {theme} flipped={false} model={preview.model} />{/if}
+  </div>
+  {@render bar('gold')}
+  {#if status}<p class="status" role="status">{status}</p>{/if}
+  <div class="actions">
+    <button onclick={watchOnBoard} disabled={gameroom.busy || !view} title="Open the game on a board">Watch</button>
+    <span class="spacer"></span>
+    <button
+      class="bare close"
+      onclick={() => livePreviews.close(preview.gid)}
+      title="Hide the board"
+      aria-label="Hide game {preview.gid}'s board"><Icon name="close" size={14} /></button
+    >
+  </div>
+</aside>
 
 <style>
   .live-board {
-    flex: none;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    width: 240px;
+    min-width: 0;
     font-size: 13px;
   }
   .board {

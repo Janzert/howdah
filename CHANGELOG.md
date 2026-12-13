@@ -7,6 +7,15 @@ young).
 
 ## [Unreleased]
 
+### Changed
+
+- The chat room can show several live games small beside its log, not
+  just one: each row's board button adds or hides its game, the boards
+  keep the live list's order, and they scroll on their own when they
+  don't fit. Dragging the divider between the log and the boards (or
+  its arrow keys) sets their width, kept for next time; wide enough,
+  two boards sit side by side.
+
 ## [0.11.0] - 2026-12-12
 
 ### Added

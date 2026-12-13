@@ -36,7 +36,7 @@
   import GameroomScreen from './lib/gameroom/GameroomScreen.svelte';
   import NewGameroomGameDialog from './lib/gameroom/NewGameDialog.svelte';
   import { chatroom } from './lib/gameroom/chatroom.svelte';
-  import { livePreview } from './lib/gameroom/livePreview.svelte';
+  import { livePreviews } from './lib/gameroom/livePreview.svelte';
   import { playerPages } from './lib/gameroom/player.svelte';
   import {
     GAMEROOM_PANELS,
@@ -236,18 +236,18 @@
   $effect(() => update.follow(settings.checkForUpdates));
   $effect(() => followBaseUpdates(settings.autoUpdateGames));
 
-  // The live game beside the chat goes when the user leaves the room or
+  // The live games beside the chat go when the user leaves the room or
   // logs out.
   $effect(() => {
     const out = (chatroom.view?.state ?? 'out') === 'out' || gameroom.user === null;
-    if (out && livePreview.gid) untrack(() => void livePreview.close());
+    if (out && livePreviews.items.length > 0) untrack(() => void livePreviews.closeAll());
   });
   // A finished game goes once arimaa.com's list no longer has it.
   $effect(() => {
-    const gid = livePreview.gid;
     const live = gameroom.games?.live;
-    if (gid && livePreview.view?.result && live && !live.some((g) => g.gid === gid))
-      untrack(() => void livePreview.close());
+    if (!live) return;
+    for (const p of livePreviews.items)
+      if (p.view?.result && !live.some((g) => g.gid === p.gid)) untrack(() => void livePreviews.close(p.gid));
   });
 
   // Clocks tick while any game's runs.
@@ -344,11 +344,11 @@
     what?: string,
   ): Promise<string | null> {
     const id = game ? await api.gameroomGameSession(game.gid).catch(() => null) : null;
-    if (id != null && id === livePreview.ownSession) {
+    if (id != null && livePreviews.owns(id)) {
       // Shown small beside the chat: its session becomes the board.
       try {
         if (game?.play) await start(apiFor(id));
-        livePreview.release(id);
+        livePreviews.release(id);
         if (settings.boardsInWindows) await openWindowFor(id);
         else await api.setSessionDocked(id, true);
         return null;
@@ -496,7 +496,7 @@
     // The store passes on the lobby poll's lists (`lobbyGames`).
     const stopGameroom = gameroom.start(lobbyGames);
     const stopChatroom = chatroom.start();
-    livePreview.start();
+    livePreviews.start();
     const stopFrames = serveFrames(
       () => games.docked.filter((id) => frames[id]).map((id) => ({ session: id, frame: frames[id] })),
       frameRequest,
@@ -568,10 +568,10 @@
   }
 
   /** The open boards, those waiting on the user's move first (not the
-   * live game shown small beside the chat, which has no board). */
+   * live games shown small beside the chat, which have no board). */
   const listed = $derived(
     games.ids
-      .filter((id) => games.views[id] && id !== livePreview.ownSession)
+      .filter((id) => games.views[id] && !livePreviews.owns(id))
       .map((id) => listWindow(id, games.views[id], games.watches[id], now, boardsLoading[id] ?? null))
       .sort((a, b) => Number(b.yourMove) - Number(a.yourMove)),
   );

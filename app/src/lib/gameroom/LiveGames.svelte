@@ -1,11 +1,11 @@
 <script lang="ts">
   // The games being played on arimaa.com, a line each above the chat
   // room's log, from the lobby's lists (no requests of their own). Board
-  // shows one small beside the log (`livePreview`), Watch on a board.
+  // shows it small beside the log (`livePreviews`), Watch on a board.
   import type { LiveGameView } from '../bindings/LiveGameView';
   import Icon from '../Icon.svelte';
   import { gameMeta, liveMoveLabel, pliesThrough } from './format';
-  import { livePreview } from './livePreview.svelte';
+  import { livePreviews } from './livePreview.svelte';
   import Matchup from './Matchup.svelte';
   import { gameroom } from './store.svelte';
 
@@ -16,7 +16,7 @@
    * move numbers arimaa.com can leave behind), or else the later of the
    * list's and the one last seen that way, so closing it doesn't go back. */
   function moveLabel(g: LiveGameView): string | null {
-    const preview = livePreview.gid === g.gid ? livePreview.view : null;
+    const preview = livePreviews.get(g.gid)?.view;
     const views = [...(preview ? [preview] : []), ...gameroom.boardViews(g.gid)].filter((v) => !v.result);
     const plies = views.map((v) => (v.liveMove ? (pliesThrough(v.liveMove) ?? v.moves.length) : v.moves.length));
     const followed = plies.length ? Math.max(...plies) : undefined;
@@ -31,7 +31,7 @@
     {:else}
       <ul>
         {#each live as g (g.gid)}
-          {@const shown = livePreview.gid === g.gid}
+          {@const shown = livePreviews.get(g.gid) != null}
           {@const label = moveLabel(g)}
           <li class:shown>
             <span class="matchup">
@@ -48,7 +48,7 @@
             <button
               class="bare toggle"
               aria-pressed={shown}
-              onclick={() => livePreview.toggle(g.gid)}
+              onclick={() => livePreviews.toggle(g.gid)}
               title={shown ? 'Hide the board' : 'Show the game on a small board beside the chat'}
               aria-label={shown ? `Hide game ${g.gid}'s board` : `Show game ${g.gid} beside the chat`}
               ><Icon name="board" size={16} /></button

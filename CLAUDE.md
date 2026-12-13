@@ -1273,17 +1273,23 @@ plans the engine test and tournament runner.
     follows the game, `gameroom.boardViews` over the lobby's
     `OpenGames` given by `setBoards`, since arimaa.com's `plycount`
     lags; once none does, the later of the list's and the last seen,
-    `gameroom.seenPlies`) and `LiveGameBoard` beside it: one live game shown
-    small (`MiniBoard` given the store's own `BoardModel`, so moves
+    `gameroom.seenPlies`) and a `LiveGameBoard` beside it for each live game shown
+    small (`MiniBoard` given the preview's own `BoardModel`, so moves
     slide as on a board, jumping instead while the lobby is hidden;
-    players and clocks), from `livePreview.svelte.ts`,
-    which follows it on a session of its own with no board (or a board's
+    players and clocks), in a column that scrolls on its own, sorted by
+    the live list's order (`shownGames`), its width set by dragging the
+    divider (a `separator` that takes the arrow keys, Home and End;
+    `chat.boardsWidth` in localStorage) and laid out as a grid, two
+    boards or more across when wide enough. `livePreview.svelte.ts`'s
+    `livePreviews` holds a `GamePreview` per game, each following it on
+    a session of its own with no board (or a board's
     session already on that game, until that board closes: then on its
-    own again, the position kept meanwhile); the lobby leaves that session out of
-    its boards (`ownSession`), Watch hands it over as the board
-    (`release`), and it's closed when hidden, on leaving the room or
-    logging out, and once the game has ended and left the list; a lobby
-    that reloads closes the one it left (`chat.previewSession`). The
+    own again, the position kept meanwhile); the lobby leaves those sessions out of
+    its boards (`owns`), Watch hands one over as the board
+    (`release`), and a preview is closed when hidden, all of them on
+    leaving the room or logging out (`closeAll`), and each once its game
+    has ended and left the list; a lobby that reloads closes the ones it
+    left (`chat.previewSession`, a JSON list of ids). The
     chat room's store is `chatroom.svelte.ts` (the
     backend's view, unread count for the sidebar's badge, the earlier
     log (`older`, `loadEarlier`, keeping what the room drops once it's
