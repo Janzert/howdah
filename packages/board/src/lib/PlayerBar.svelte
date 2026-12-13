@@ -55,10 +55,20 @@
     }
     return groups;
   });
-  // The tooltip names only the pieces, since the bar says whose they are;
-  // the screen reader's label spells it all out.
+  // The words count every kind ("2 dogs"), not only rabbits. The tooltip
+  // names only the pieces, since the bar says whose they are; the screen
+  // reader's label spells it all out.
+  const counted = $derived.by(() => {
+    const groups: { kind: PieceKind; n: number }[] = [];
+    for (const kind of lost) {
+      const last = groups[groups.length - 1];
+      if (last?.kind === kind) last.n++;
+      else groups.push({ kind, n: 1 });
+    }
+    return groups;
+  });
   const capturedNames = (color: string) =>
-    captured.map((g) => (g.n > 1 ? `${g.n} ${color}${g.kind}s` : `${color}${g.kind}`)).join(', ');
+    counted.map((g) => (g.n > 1 ? `${g.n} ${color}${g.kind}s` : `${color}${g.kind}`)).join(', ');
   const capturedLabel = $derived(`captured: ${capturedNames(`${opponent} `)}`);
   const capturedTitle = $derived.by(() => {
     const names = capturedNames('');
