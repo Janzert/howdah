@@ -12,7 +12,9 @@
 
   let botSet = $state<'ladder' | 'all'>(pref('gameroom.botSet') === 'all' ? 'all' : 'ladder');
   let filter = $state('');
-  let order = $state<'ladder' | 'rating' | 'name'>('ladder');
+  type Order = 'ladder' | 'rating' | 'name';
+  const savedOrder = pref('gameroom.botOrder');
+  let order = $state<Order>(savedOrder === 'rating' || savedOrder === 'name' ? savedOrder : 'ladder');
   /** The user's side against it. */
   let userSide = $state<Color | 'random'>((pref('gameroom.botSide') as Color | 'random') || 'random');
   /** Whether to sit as soon as the bot's game opens (4steps's "Join game
@@ -80,7 +82,7 @@
           <option value="all">All bots</option>
         </select>
         <input bind:value={filter} placeholder="Filter by name" aria-label="Filter bots" autocomplete="off" />
-        <select bind:value={order} aria-label="Order bots">
+        <select bind:value={order} onchange={() => savePref('gameroom.botOrder', order)} aria-label="Order bots">
           <option value="ladder">Ladder order</option>
           <option value="rating">By rating</option>
           <option value="name">By name</option>

@@ -21,6 +21,8 @@ young).
 
 ### Fixed
 
+- The arimaa.com bots list keeps its sort order (ladder, rating or
+  name) after leaving the page, and for next time.
 - A board at an arimaa.com table still waiting for an opponent no
   longer says "Your move" (in the board list, on Home, in the window
   title or for Next game).
