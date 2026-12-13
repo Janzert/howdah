@@ -3,7 +3,8 @@
   // who's in. The name opens their page, with their rating after it (unless
   // `rating` is off: the chat room leaves it out to save space), and
   // Invite (+) beside it when they take invitations. Bots are shaded, and
-  // the user's own name is bold, as in the chat room's log.
+  // the user's own name is bold, as in the chat room's log, in a dashed
+  // border.
   import Icon from '../Icon.svelte';
   import type { OnlinePlayerView } from '../bindings/OnlinePlayerView';
   import { showPlayerPage } from './player.svelte';
@@ -54,7 +55,9 @@
     display: inline-flex;
     align-items: stretch;
     font-size: 12px;
-    border: 1px solid var(--border);
+    /* A little stronger than other borders, so a chip without Invite isn't
+     * so faint beside one with it. */
+    border: 1px solid color-mix(in srgb, var(--border), var(--text) 20%);
     border-radius: 12px;
     overflow: hidden;
   }
@@ -77,6 +80,9 @@
     padding: 2px 6px;
     border-left: 1px solid var(--accent) !important;
     color: var(--accent);
+  }
+  .chip.me {
+    border-style: dashed;
   }
   .chip.me .chip-name {
     font-weight: 600;
