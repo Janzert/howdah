@@ -15,6 +15,9 @@ young).
   don't fit. Dragging the divider between the log and the boards (or
   its arrow keys) sets their width, kept for next time; wide enough,
   two boards sit side by side.
+- The tooltip on a player bar's captured pieces names only the pieces
+  ("Horse, 2 rabbits"), since the bar says whose they are; screen
+  readers still hear "captured: silver horse, 2 silver rabbits".
 
 ### Fixed
 

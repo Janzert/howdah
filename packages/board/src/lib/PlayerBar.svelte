@@ -55,9 +55,15 @@
     }
     return groups;
   });
-  const capturedLabel = $derived(
-    captured.map((g) => (g.n > 1 ? `${g.n} ${opponent} ${g.kind}s` : `${opponent} ${g.kind}`)).join(', '),
-  );
+  // The tooltip names only the pieces, since the bar says whose they are;
+  // the screen reader's label spells it all out.
+  const capturedNames = (color: string) =>
+    captured.map((g) => (g.n > 1 ? `${g.n} ${color}${g.kind}s` : `${color}${g.kind}`)).join(', ');
+  const capturedLabel = $derived(`captured: ${capturedNames(`${opponent} `)}`);
+  const capturedTitle = $derived.by(() => {
+    const names = capturedNames('');
+    return names.charAt(0).toUpperCase() + names.slice(1);
+  });
 
   // Colored by the time left for the turn, reserve included: counting
   // down while running, otherwise what the side's next turn will have.
@@ -84,7 +90,7 @@
   </span>
   {#if thinking}<span class="thinking">thinking…</span>{/if}
   {#if captured.length > 0}
-    <span class="captured" role="img" aria-label="captured: {capturedLabel}" title="Captured: {capturedLabel}">
+    <span class="captured" role="img" aria-label={capturedLabel} title={capturedTitle}>
       {#each captured as g, i (i)}
         <span class="cap">
           <!-- base down whichever side: a silver piece drawn as on a
