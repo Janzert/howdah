@@ -35,6 +35,10 @@ young).
   below it), the moves at its bottom stay in view, the move being
   played and the game's result among them, rather than only the
   shown move.
+- Scrolling up the move list during a game no longer jumps back to the
+  end when the next move comes in; scrolled back to the end, it
+  follows the game again, and a game's result and times show under
+  its last move without scrolling down to them.
 - On Linux, an engine test's top finished game no longer sometimes
   shows half of the row before it drawn over it as a game ends.
 - The arimaa.com bots list keeps its sort order (ladder, rating or

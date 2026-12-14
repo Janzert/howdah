@@ -24,21 +24,46 @@
 
   let list: HTMLOListElement;
   let lastCursor = -1;
+  let lastLive: SessionView['live'] = null;
+  /** The shown move's row as last scrolled to, to tell whether the user
+   * has scrolled away from it. */
+  let shownRow: Element | null = null;
+  /** The list's bottom edge in its content and the content's height, as
+   * of its last scroll or change. */
+  let bottom = 0;
+  let height = 0;
+  /** Whether the list was scrolled to its end. */
+  const pinned = () => height - bottom < 2;
+
+  function inView(el: Element | null): boolean {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    const b = list.getBoundingClientRect();
+    return r.bottom > b.top && r.top < b.bottom;
+  }
 
   // Keep the shown move (or the move being entered) in view as it changes.
+  // When it changes only because the board follows a match's new move, it
+  // is kept in view only if it was: a user who scrolled away to read
+  // earlier moves stays there.
   $effect(() => {
     const cursor = view.cursor;
+    const live = view.live;
     void view.tree.length;
     const steps = view.turn?.steps.length ?? 0;
     tick().then(() => {
       if (!list) return;
       const moved = cursor !== lastCursor;
+      const followed = moved && cursor === live && lastCursor === lastLive && live !== lastLive;
+      const wasInView = pinned() || inView(shownRow);
       lastCursor = cursor;
+      lastLive = live;
       // At the live move, the row of the move being played below it too.
       const target =
-        list.querySelector(steps > 0 ? '.pending' : cursor === view.live ? '.in-progress' : '.current') ??
+        list.querySelector(steps > 0 ? '.pending' : cursor === live ? '.in-progress' : '.current') ??
         list.querySelector('.current');
-      if (moved || steps > 0) target?.scrollIntoView({ block: 'nearest' });
+      if (steps > 0 || (moved && (!followed || wasInView))) target?.scrollIntoView({ block: 'nearest' });
+      shownRow = list.querySelector('.current');
       // The list is one tab stop, the shown move: focus follows it there.
       if (moved && list.contains(document.activeElement)) {
         list.querySelector<HTMLElement>('button.move.current')?.focus({ preventScroll: true });
@@ -50,22 +75,33 @@
   // bottom edge where it was, so the last rows in view (the move being
   // played, the game's end) stay in view. The edge is recorded at each
   // scroll, which also catches the browser pulling the list down when it
-  // grows at the bottom of its scroll.
+  // grows at the bottom of its scroll. A list scrolled to its end stays
+  // there as rows are added below, such as a game's result.
   $effect(() => {
-    let bottom = list.scrollTop + list.clientHeight;
     const record = () => {
-      if (list.clientHeight > 0) bottom = list.scrollTop + list.clientHeight;
+      if (list.clientHeight === 0) return;
+      bottom = list.scrollTop + list.clientHeight;
+      height = list.scrollHeight;
     };
-    const observer = new ResizeObserver(() => {
+    record();
+    const resized = new ResizeObserver(() => {
       // Hidden (a closed tab) it has no height to keep anything in.
       if (list.clientHeight === 0) return;
       list.scrollTop = bottom - list.clientHeight;
       record();
     });
+    const changed = new MutationObserver(() => {
+      if (list.clientHeight === 0) return;
+      const end = list.scrollHeight - list.clientHeight;
+      if (pinned() && list.scrollTop < end) list.scrollTop = end;
+      record();
+    });
     list.addEventListener('scroll', record, { passive: true });
-    observer.observe(list);
+    resized.observe(list);
+    changed.observe(list, { childList: true, subtree: true, characterData: true });
     return () => {
-      observer.disconnect();
+      resized.disconnect();
+      changed.disconnect();
       list.removeEventListener('scroll', record);
     };
   });
