@@ -132,6 +132,12 @@ clock: ClockView | null,
  */
 shownClock: ClockView | null, 
 /**
+ * Move times show fractions of a second under 10 s, as the clocks
+ * do (`SideClockView.fractional`): a side's move time is under 10 s,
+ * and the game isn't arimaa.com's.
+ */
+fractionalTimes: boolean, 
+/**
  * The side whose engine is thinking.
  */
 thinking: Color | null, 

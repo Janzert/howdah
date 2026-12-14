@@ -52,8 +52,8 @@ plans the engine test and tournament runner.
     never added; `setup_allowance`, `reserve_after_setup`; pyrimaa
     doesn't charge setup overtime to the reserve. `reserve_after` takes
     a `Rounding` by how the time used was measured: `Gameroom` (whole
-    seconds charged, as arimaa.com does; `past_clock` for a whole-second
-    time control) rounds the addition up to a second, as the archive's
+    seconds charged, as arimaa.com does; `past_clock` for an arimaa.com
+    game, by its `Site`) rounds the addition up to a second, as the archive's
     game logs show, and `Exact` (games played here: matches, engine
     games) to the millisecond. A reserve over the limit is left as it
     is, and a time control of two fields (`2/2`) has a percent of 0, as
@@ -110,8 +110,8 @@ plans the engine test and tournament runner.
     commands (`[%emt 0:00:12]`): `comment_text` leaves them out, and
     `set_comment_text`/`set_command` change one part and keep the rest.
     `set_elapsed` writes `%emt` in whole seconds, `set_elapsed_ms` to the
-    millisecond (games with a fractional time control: the tourney
-    runner and `Match::record_move_time`).
+    millisecond (games played here: the tourney runner and
+    `Match::record_move_time`; a whole second has no fraction).
   - `record::GameRecord`: tags plus a `GameTree`, read from and written to
     the PGN-style record format (`parse`, `parse_all`, `to_record`). The
     reader is lenient (arimaa.com `Name: value` tags, `White`/`Black`
@@ -1170,7 +1170,9 @@ plans the engine test and tournament runner.
     label, problems and tool, while it's open). `idle()` also waits for pending hover arrows.
     Input goes through the board's own pointer handlers. Board pieces carry
     accessible names ("gold camel d5, frozen") and `data-square`.
-  - `MoveList.svelte` shows the whole game tree from `SessionView.tree`
+  - `MoveList.svelte` shows the whole game tree (move times with
+    fractions under 10 s by `SessionView.fractionalTimes`, the clocks'
+    rule) from `SessionView.tree`
     (display order, as the record format writes it: each move, then the
     variations replacing it, indented by `depth`). Moves off the shown line
     are dimmed. The list is one tab stop, the shown move (the others and
@@ -1503,8 +1505,9 @@ plans the engine test and tournament runner.
     `Date`, `Rated`, `GameId`) is the line above the move list
     (`lib/gameInfo.ts`), shown when no `WatchPanel` or puzzle is;
     finished arimaa.com games and watched ones get a `Rated` tag (`1`/`0`).
-    In a time control with fractions of a second
-    (`SideClockView.fractional`) the bar uses `formatFractional`: tenths
+    With a move time under 10 s, except in arimaa.com games (their
+    `Site`; times there are whole seconds), (`SideClockView.fractional`,
+    `Session::shows_fractions`) the bar uses `formatFractional`: tenths
     while running and milliseconds when stopped, under 10 s, with hidden
     `spare` digits so its width stays put; App ticks at 50 ms for them.
   - `lib/sound.ts`: Web Audio. Sounds are embedded (`?inline`), decoded

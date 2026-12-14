@@ -90,10 +90,18 @@
       list.scrollTop = bottom - list.clientHeight;
       record();
     });
+    // A change can land between the list changing height and the resize
+    // being seen (the live move's time changes every 50 ms): it keeps the
+    // recorded edge then, unless the list was at its end, for the resize
+    // to keep.
     const changed = new MutationObserver(() => {
       if (list.clientHeight === 0) return;
+      if (!pinned()) {
+        height = list.scrollHeight;
+        return;
+      }
       const end = list.scrollHeight - list.clientHeight;
-      if (pinned() && list.scrollTop < end) list.scrollTop = end;
+      if (list.scrollTop < end) list.scrollTop = end;
       record();
     });
     list.addEventListener('scroll', record, { passive: true });
@@ -106,8 +114,8 @@
     };
   });
 
-  // Only a time control with fractions of a second records them.
-  const fractional = $derived(view.tree.some((m) => (m.elapsedMs ?? 0) % 1000 !== 0));
+  // Fractions of a second under 10 s, as the clocks show them.
+  const fractional = $derived(view.fractionalTimes);
 
   /** The move's time in the chosen mode, or null when it isn't known. */
   function timeOf(m: MoveNodeView): number | null {

@@ -329,6 +329,10 @@ pub struct SessionView {
     /// goes on or at its live position, otherwise the clocks after the
     /// shown move, worked out from the move times (`ClockView.past`).
     pub shown_clock: Option<ClockView>,
+    /// Move times show fractions of a second under 10 s, as the clocks
+    /// do (`SideClockView.fractional`): a side's move time is under 10 s,
+    /// and the game isn't arimaa.com's.
+    pub fractional_times: bool,
     /// The side whose engine is thinking.
     pub thinking: Option<Color>,
     /// Whether board input is accepted now: any time outside a match; in a
@@ -598,7 +602,8 @@ pub struct PlayersView {
 #[ts(export)]
 pub struct SideClockView {
     pub time_control: String,
-    /// The time control has fractions of a second, so the clock shows them.
+    /// The clock shows fractions of a second under 10 s: a move time under
+    /// 10 s, and not an arimaa.com game.
     pub fractional: bool,
     #[ts(type = "number")]
     pub move_time_ms: u64,

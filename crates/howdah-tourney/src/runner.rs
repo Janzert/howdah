@@ -1301,17 +1301,13 @@ fn write_game(
     if let Some(detail) = &outcome.detail {
         record.set_tag("Termination", detail.as_str());
     }
-    // A time control with fractions of a second gets move times to the
-    // millisecond.
-    let precise =
-        tcs.iter().flatten().any(|tc| !tc.parse::<TimeControl>().expect("validated").is_whole_seconds());
     // `used` starts after a start position's moves, which have no times.
     let start = ctx.start_of((pair, game));
     let start_ply = start.map_or(0, |s| s.game.ply_count());
     let line = record.tree.main_line();
     for (node, time) in line.iter().skip(1 + start_ply).zip(used) {
         if let Ok(a) = record.tree.annotation_mut(*node) {
-            if precise { a.set_elapsed_ms(*time) } else { a.set_elapsed(*time) }
+            a.set_elapsed_ms(*time);
         }
     }
     // Where the engines took over from a start position: tags for

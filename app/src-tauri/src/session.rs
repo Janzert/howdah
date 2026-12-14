@@ -188,16 +188,10 @@ impl Match {
         self.players.iter().any(|p| matches!(p, Player::Remote { .. }))
     }
 
-    /// Puts the time a move took on it as `%emt`: to the millisecond when a
-    /// side's time control has fractions of a second, otherwise in whole
-    /// seconds.
+    /// Puts the time a move took on it as `%emt`, to the millisecond (a
+    /// server's whole seconds are written as whole seconds).
     fn record_move_time(&self, annotation: &mut Annotation, used: Duration) {
-        let tcs = self.clock.as_ref().map_or(&[None; 2], |c| &c.tcs);
-        if tcs.iter().flatten().any(|tc| !tc.is_whole_seconds()) {
-            annotation.set_elapsed_ms(used);
-        } else {
-            annotation.set_elapsed(used);
-        }
+        annotation.set_elapsed_ms(used);
     }
 
     fn turn_start(&self, now: Instant) -> TurnStart {
@@ -905,6 +899,21 @@ impl Session {
                 .tag("GameId")
                 .filter(|_| howdah_db::source_for_site(self.tag("Site").as_deref()) == howdah_db::ARIMAA_COM),
         }
+    }
+
+    /// Whether a side's clock shows fractions of a second (under 10 s):
+    /// when its move time is under 10 s, so every turn starts in that form
+    /// and the clock doesn't switch form partway through, and never in an
+    /// arimaa.com game (its `Site`), whose times are whole seconds.
+    fn shows_fractions(&self, tc: &TimeControl) -> bool {
+        tc.move_time() < Duration::from_secs(10) && !self.is_arimaa_com_game()
+    }
+
+    /// Whether the game is arimaa.com's, by its `Site`.
+    fn is_arimaa_com_game(&self) -> bool {
+        self.tag("Site")
+            .and_then(|s| howdah_db::site_host(&s))
+            .is_some_and(|h| howdah_db::ARIMAA_COM_SITES.contains(&h.as_str()))
     }
 
     /// Sets one tag, replacing any earlier value.
@@ -3722,6 +3731,7 @@ impl Session {
             game_info: self.game_info(),
             clock: self.clock_view(),
             shown_clock: self.shown_clock_view(),
+            fractional_times: self.time_controls().iter().flatten().any(|tc| self.shows_fractions(tc)),
             thinking: self.matchup.as_ref().and_then(|m| m.thinking),
             can_input: self.can_input(),
             plays_live: self.plays_live(),
@@ -3898,7 +3908,7 @@ impl Session {
         let side_view = |side: Color| {
             clock.tc(side).map(|tc| SideClockView {
                 time_control: tc.to_string(),
-                fractional: !tc.is_whole_seconds(),
+                fractional: self.shows_fractions(&tc),
                 move_time_ms: ms(if self.setup_pending(side) {
                     tc.setup_move_time()
                 } else {
@@ -3973,6 +3983,7 @@ impl Session {
             return None;
         }
         let mut reserves = tcs.map(|tc| tc.map_or(Duration::ZERO, |t| t.starting_reserve()));
+        let arimaa_com = self.is_arimaa_com_game();
         let mut mover = None;
         let mut used = Duration::ZERO;
         for &n in &self.tree.path(id)[1..] {
@@ -3986,9 +3997,9 @@ impl Session {
                 reserves[side.index()] = if Game::is_setup_ply(self.tree.start_ply() + node.ply() - 1) {
                     tc.reserve_after_setup(reserve, used)
                 } else {
-                    // Whole seconds were charged, as arimaa.com does, unless
-                    // the time control has fractions.
-                    let rounding = if tc.is_whole_seconds() { Rounding::Gameroom } else { Rounding::Exact };
+                    // arimaa.com charges whole seconds; games played here
+                    // are charged to the millisecond.
+                    let rounding = if arimaa_com { Rounding::Gameroom } else { Rounding::Exact };
                     tc.reserve_after(reserve, used, rounding)
                 };
             }
@@ -4000,7 +4011,7 @@ impl Session {
             let reserve = reserves[side.index()];
             tcs[side.index()].map(|tc| SideClockView {
                 time_control: tc.to_string(),
-                fractional: !tc.is_whole_seconds(),
+                fractional: self.shows_fractions(&tc),
                 move_time_ms: ms(if setup { tc.setup_move_time() } else { tc.move_time() }),
                 reserve_ms: ms(reserve),
                 turn_allowance_ms: ms(if setup {
@@ -5648,6 +5659,42 @@ mod tests {
     }
 
     #[test]
+    fn clocks_show_fractions_with_a_short_move_time_off_arimaa_com() {
+        let mut s = Session::new();
+        let shows = |s: &Session, t: &str| s.shows_fractions(&t.parse().unwrap());
+        assert!(shows(&s, "2.5s/1m"));
+        assert!(shows(&s, "5s/1m"), "whole seconds");
+        assert!(!shows(&s, "30s/1m/100/0/0/1.5s"), "a long move time");
+        assert!(!shows(&s, "10s/1.5s"), "a move time of 10 s");
+        s.set_tag("Site", "arimaa.com");
+        assert!(!shows(&s, "5s/1m"), "arimaa.com's times are whole seconds");
+        s.set_tag("Site", "example.org");
+        assert!(shows(&s, "5s/1m"));
+
+        // The move list follows the same rule.
+        s.load("[TimeControl \"5s/1m\"]\n\n").unwrap();
+        assert!(s.view().fractional_times);
+        s.load("[TimeControl \"30s/1m\"]\n\n").unwrap();
+        assert!(!s.view().fractional_times);
+        s.load("[Site \"arimaa.com\"]\n[TimeControl \"5s/1m\"]\n\n").unwrap();
+        assert!(!s.view().fractional_times);
+        s.load("").unwrap();
+        assert!(!s.view().fractional_times, "no time control");
+    }
+
+    #[test]
+    fn a_whole_second_time_control_records_milliseconds_too() {
+        let mut s = Session::new();
+        let tc: TimeControl = "5s/1m".parse().unwrap();
+        s.start_match([engine("a"), engine("b")], [Some(tc); 2], false);
+        assert!(s.view().fractional_times);
+        s.matchup.as_mut().unwrap().turn_started = Instant::now() - Duration::from_millis(1_250);
+        s.apply_engine_move(s.generation(), Color::Gold, 0, &setup_text(Color::Gold)).unwrap();
+        let used = s.view().tree[0].elapsed_ms.unwrap();
+        assert!((1_250..1_300).contains(&used), "{used}");
+    }
+
+    #[test]
     fn a_finished_games_times_fill_in_the_line() {
         let mut s = Session::new();
         s.start_match([remote("a"), remote("b")], [None, None], false);
@@ -5702,6 +5749,20 @@ mod tests {
         assert!(s.view().shown_clock.is_none());
         s.load(&format!("[TimeControl \"0/0/0/0/0\"]\n\n{moves}")).unwrap();
         assert!(s.view().shown_clock.is_none());
+    }
+
+    #[test]
+    fn past_clocks_round_to_whole_seconds_only_for_arimaa_com() {
+        let mut s = Session::new();
+        // Gold's 10.4 s move leaves 19.6 s of its 30 s, all added.
+        let moves = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 {[%emt 0:00:20]}\n\
+                     1s ra7 rb7 rc7 rd7 re7 rf7 rg7 rh7 ha8 db8 cc8 ed8 me8 cf8 dg8 hh8 {[%emt 0:00:20]}\n\
+                     2g Ee2n {[%emt 0:00:10.4]}\n";
+        let gold_reserve = |s: &Session| s.view().shown_clock.unwrap().gold.unwrap().reserve_ms;
+        s.load(&format!("[TimeControl \"30s/2m/100\"]\n\n{moves}")).unwrap();
+        assert_eq!(gold_reserve(&s), 139_600, "charged to the millisecond");
+        s.load(&format!("[Site \"arimaa.com\"]\n[TimeControl \"30s/2m/100\"]\n\n{moves}")).unwrap();
+        assert_eq!(gold_reserve(&s), 140_000, "the addition rounded up to a second");
     }
 
     #[test]

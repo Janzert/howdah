@@ -19,6 +19,16 @@ young).
 
 ### Changed
 
+- Clocks and move times show fractions of a second under 10 s whenever
+  the move time is under 10 s, whole-second time controls included, and
+  never otherwise, so each turn starts in the form it ends in rather
+  than switching to tenths partway through. arimaa.com games, whose
+  times are whole seconds, never show them. The move list follows the
+  same rule, the move being played included.
+- Games played here and engine tests record move times to the
+  millisecond whatever the time control (`[%emt 0:00:04.37]`), and a
+  finished game's clocks are worked out to the millisecond, as they ran;
+  only arimaa.com games round to whole seconds.
 - The chat room can show several live games small beside its log, not
   just one: each row's board button adds or hides its game, the boards
   keep the live list's order, and they scroll on their own when they

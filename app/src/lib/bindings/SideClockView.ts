@@ -5,7 +5,8 @@
  */
 export type SideClockView = { timeControl: string, 
 /**
- * The time control has fractions of a second, so the clock shows them.
+ * The clock shows fractions of a second under 10 s: a move time under
+ * 10 s, and not an arimaa.com game.
  */
 fractional: boolean, moveTimeMs: number, reserveMs: number, 
 /**
