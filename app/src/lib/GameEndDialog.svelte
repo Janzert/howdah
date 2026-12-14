@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { SessionView } from './bindings/SessionView';
-  import { describeResult } from './result';
+  import { describeResult, scoreLimit } from './result';
 
   interface Props {
     view: SessionView;
@@ -41,7 +41,7 @@
     return () => clearInterval(timer);
   });
 
-  const text = $derived(view.result ? describeResult(view.result) : null);
+  const text = $derived(view.result ? describeResult(view.result, scoreLimit(view.gameInfo.timeControls)) : null);
   // The winner's name, when it tells the players apart (not "Human" vs "Human").
   const winnerName = $derived.by(() => {
     const p = view.players;

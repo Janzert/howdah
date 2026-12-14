@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameResult } from './bindings/GameResult';
 import type { SessionView } from './bindings/SessionView';
 import type { MoveNodeView } from './bindings/MoveNodeView';
-import { describeResult, justEnded, lineEnd } from './result';
+import { describeResult, justEnded, lineEnd, scoreLimit } from './result';
 
 function view(notations: string[], ply = notations.length, result: GameResult | null = null): SessionView {
   return {
@@ -25,6 +25,23 @@ describe('describeResult', () => {
     expect(describeResult(goal)).toEqual({ title: 'Gold wins', reason: 'A gold rabbit reached the goal.' });
     expect(describeResult({ winner: 'silver', reason: 'timeout' }).reason).toBe('Gold ran out of time.');
     expect(describeResult({ winner: 'gold', reason: 'elimination' }).reason).toBe('All silver rabbits were captured.');
+  });
+
+  it('names the limit a win on score came from', () => {
+    const score: GameResult = { winner: 'silver', reason: 'score' };
+    expect(describeResult(score, 'turns').reason).toBe('The turn limit was reached; Silver wins on score.');
+    expect(describeResult(score, 'time').reason).toBe('The game time limit ran out; Silver wins on score.');
+    expect(describeResult(score).reason).toBe('The game reached its limit; Silver wins on score.');
+  });
+});
+
+describe('scoreLimit', () => {
+  it("reads the limit from the sides' time controls", () => {
+    expect(scoreLimit(['30s/0/100/0/10t', '30s/0/100/0/10t'])).toBe('turns');
+    expect(scoreLimit(['30s/5m/100/0/2h', null])).toBe('time');
+    expect(scoreLimit(['30s/0/100/0/10t', '30s/5m/100/0/2h'])).toBeNull();
+    expect(scoreLimit(['30s/5m', null])).toBeNull();
+    expect(scoreLimit([null, 'nonsense'])).toBeNull();
   });
 });
 

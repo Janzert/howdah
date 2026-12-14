@@ -41,6 +41,8 @@ young).
 
 ### Fixed
 
+- A game ended by its turn limit says so in the game-end dialog and
+  under its last move, rather than that the game time limit ran out.
 - When the move list gets shorter or taller (a panel opening or closing
   below it), the moves at its bottom stay in view, the move being
   played and the game's result among them, rather than only the

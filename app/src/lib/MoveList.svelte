@@ -3,7 +3,7 @@
   import { evalTitle, markTitle, shortEval } from './analysis';
   import { api } from './api';
   import { formatClock, formatShort } from '@howdah/board/clock';
-  import { describeResult, lineEnd } from './result';
+  import { describeResult, lineEnd, scoreLimit } from './result';
   import { settings } from './settings.svelte';
   import type { MoveNodeView } from './bindings/MoveNodeView';
   import type { NodeId } from './bindings/NodeId';
@@ -316,7 +316,7 @@
         </div>
       {/if}
       {#if m.id === end?.node.id}
-        {@const said = describeResult(end.result)}
+        {@const said = describeResult(end.result, scoreLimit(view.gameInfo.timeControls))}
         <div class="marker result">{said.title}. {said.reason}</div>
         {#if end.times}
           <div class="marker" title="The game's length and each side's time, setups included">

@@ -3,13 +3,34 @@ import type { Color } from './bindings/Color';
 import type { GameResult } from './bindings/GameResult';
 import type { MoveNodeView } from './bindings/MoveNodeView';
 import type { SessionView } from './bindings/SessionView';
+import { parseTimeControl } from './timeControl';
 
 function sideWord(c: Color): string {
   return c === 'gold' ? 'Gold' : 'Silver';
 }
 
-/** The result in words, e.g. "Gold wins" and "A gold rabbit reached the goal." */
-export function describeResult(r: GameResult): { title: string; reason: string } {
+/** The limit that ends a game on score, from the sides' time controls
+ * (the record's, `GameInfoView.timeControls`): a turn limit or a game time
+ * limit, or null when they don't say or name different ones. */
+export function scoreLimit(timeControls: readonly (string | null)[]): 'turns' | 'time' | null {
+  const kinds = new Set<'turns' | 'time'>();
+  for (const text of timeControls) {
+    if (!text) continue;
+    const parsed = parseTimeControl(text);
+    if (!('tc' in parsed)) continue;
+    if (parsed.tc.turnLimit) kinds.add('turns');
+    else if (parsed.tc.gameMs) kinds.add('time');
+  }
+  return kinds.size === 1 ? [...kinds][0] : null;
+}
+
+/** The result in words, e.g. "Gold wins" and "A gold rabbit reached the
+ * goal." `limit` is what a win on score came from (`scoreLimit`). */
+export function describeResult(
+  r: GameResult,
+  limit: 'turns' | 'time' | null = null,
+): { title: string; reason: string } {
+  const ended = { turns: 'The turn limit was reached', time: 'The game time limit ran out' };
   const winner = sideWord(r.winner);
   const loser = sideWord(r.winner === 'gold' ? 'silver' : 'gold');
   const reason = {
@@ -19,7 +40,7 @@ export function describeResult(r: GameResult): { title: string; reason: string }
     timeout: `${loser} ran out of time.`,
     resignation: `${loser} resigned.`,
     illegalMove: `${loser} played an illegal move.`,
-    score: `The game time limit ran out; ${winner} wins on score.`,
+    score: `${limit ? ended[limit] : 'The game reached its limit'}; ${winner} wins on score.`,
     forfeit: `${loser} forfeited.`,
   }[r.reason];
   return { title: `${winner} wins`, reason };
