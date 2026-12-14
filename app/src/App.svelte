@@ -20,7 +20,8 @@
   import { nextTick, turnTimeLeft } from '@howdah/board/clock';
   import { ticksFor } from './lib/clockTicks';
   import { barProps } from './lib/playerBar';
-  import { gameInfoText, gameLink } from './lib/gameInfo';
+  import { gameInfoParts, gameLink } from './lib/gameInfo';
+  import MetaLine from './lib/MetaLine.svelte';
   import EnginePanel from './lib/EnginePanel.svelte';
   import EnginesDialog from './lib/EnginesDialog.svelte';
   import EvalBar from './lib/EvalBar.svelte';
@@ -1118,8 +1119,8 @@
         {#if view.puzzle}
           <PuzzlePanel {view} {run} next={nextPuzzleId} onNext={openPuzzle} />
         {/if}
-        {#if !view.puzzle && !watch && gameInfoText(view.gameInfo)}
-          <div class="game-info" title="From the game's record">{gameInfoText(view.gameInfo)}</div>
+        {#if !view.puzzle && !watch && gameInfoParts(view.gameInfo).length}
+          <div class="game-info" title="From the game's record"><MetaLine parts={gameInfoParts(view.gameInfo)} /></div>
         {/if}
         <MoveList {view} {receivedAt} {now} onGoto={goto} onGotoNode={(id) => run(api.gotoNode(id))} {run} />
         <CommentBox {view} {run} />

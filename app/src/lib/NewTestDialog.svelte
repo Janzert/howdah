@@ -6,6 +6,7 @@
   // limit), taking more engines as it goes. The daemon copies the engines,
   // so rebuilding one doesn't change the test.
   import { api, errorMessage } from './api';
+  import TimeControlWords from './TimeControlWords.svelte';
   import type { EngineSpec } from './bindings/EngineSpec';
   import type { TestView } from './bindings/TestView';
   import { pairCount, percentCutoff, TEST_TIME_CONTROLS, UNDECIDED_PERCENT } from './tests';
@@ -135,10 +136,14 @@
       list="nt-tcs"
       autocomplete="off"
       title="Per move / reserve / percent added / reserve limit / game or turn limit (100t: 100 turns)"
+      aria-describedby="nt-tc-words"
     />
     <datalist id="nt-tcs">
       {#each TEST_TIME_CONTROLS as [tc, label] (tc)}<option value={tc} {label}></option>{/each}
     </datalist>
+    {#if timeControl.trim()}<div class="second-column">
+        <TimeControlWords value={timeControl} id="nt-tc-words" />
+      </div>{/if}
     {#if !isPool}
       <span class="label">Stop</span>
       <div class="stop">
@@ -221,6 +226,10 @@
     gap: 2px;
     max-height: 12em;
     overflow-y: auto;
+  }
+  .second-column {
+    grid-column: 2;
+    margin-top: -4px;
   }
   .stop {
     display: flex;

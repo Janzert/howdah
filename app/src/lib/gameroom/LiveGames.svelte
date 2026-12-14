@@ -5,6 +5,7 @@
   import type { LiveGameView } from '../bindings/LiveGameView';
   import Icon from '../Icon.svelte';
   import { gameMeta, liveMoveLabel, pliesThrough } from './format';
+  import MetaLine from '../MetaLine.svelte';
   import { livePreviews } from './livePreview.svelte';
   import Matchup from './Matchup.svelte';
   import { gameroom } from './store.svelte';
@@ -44,7 +45,7 @@
                 silverId={g.silverId}
               />
             </span>
-            <span class="meta">{[label, gameMeta(g)].filter(Boolean).join(' · ')}</span>
+            <span class="meta"><MetaLine parts={label ? [label, ...gameMeta(g)] : gameMeta(g)} /></span>
             <button
               class="bare toggle"
               aria-pressed={shown}

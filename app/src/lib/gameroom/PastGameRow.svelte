@@ -2,6 +2,7 @@
   // A game from a page of finished games, with Open.
   import type { PastGameView } from '../bindings/PastGameView';
   import { pastMeta } from './format';
+  import MetaLine from '../MetaLine.svelte';
   import Matchup from './Matchup.svelte';
   import { gameroom } from './store.svelte';
 
@@ -20,7 +21,7 @@
         silverId={g.silverId}
       />
     </span>
-    <span class="meta">{pastMeta(g)}</span>
+    <span class="meta"><MetaLine parts={pastMeta(g)} /></span>
   </span>
   <button
     class="open"

@@ -7,6 +7,16 @@ young).
 
 ## [Unreleased]
 
+### Added
+
+- Time controls explain themselves: hovering over a field of one
+  (`15s/2m30s/100/0/1h/2m30s`) in the game lists, the line above the
+  move list, a watched game or an engine test says what it means ("15
+  seconds given for each move", "2 minutes 30 seconds of starting
+  reserve"), and the time control fields of New game, arimaa.com's New
+  game and New test spell out the one being typed, or what's wrong
+  with it.
+
 ### Changed
 
 - The chat room can show several live games small beside its log, not

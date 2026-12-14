@@ -11,6 +11,7 @@
   import Announcement from './Announcement.svelte';
   import { announcementKey } from '../gameroom';
   import { gameMeta, invitationMeta } from './format';
+  import MetaLine from '../MetaLine.svelte';
   import LiveGameRow from './LiveGameRow.svelte';
   import Matchup from './Matchup.svelte';
   import PlayerChip from './PlayerChip.svelte';
@@ -93,7 +94,7 @@
                   <span class="name">{i.opponent ?? '?'}</span>
                   {#if i.opponentRating}<span class="rating">{i.opponentRating}</span>{/if}
                 </span>
-                <span class="meta">{invitationMeta(i)}</span>
+                <span class="meta"><MetaLine parts={invitationMeta(i)} /></span>
                 {#if i.message}<span class="invite-message">“{i.message}”</span>{/if}
               </span>
               {#if declining === inviteKey(i)}
@@ -155,7 +156,7 @@
                     empty="open seat"
                   />
                 </span>
-                <span class="meta">{gameMeta(g)}</span>
+                <span class="meta"><MetaLine parts={gameMeta(g)} /></span>
               </span>
               {#if g.gold == null || g.silver == null}
                 <button
@@ -179,7 +180,7 @@
             <li>
               <span class="row-text">
                 <span class="row-line">Waiting for <span class="name">{i.opponent ?? '?'}</span> to answer</span>
-                <span class="meta">{invitationMeta(i)}</span>
+                <span class="meta"><MetaLine parts={invitationMeta(i)} /></span>
               </span>
               <button
                 class="subtle"
@@ -224,7 +225,7 @@
                   {/if}
                   <span class="vs">wants an opponent</span>
                 </span>
-                <span class="meta">{gameMeta(g)}</span>
+                <span class="meta"><MetaLine parts={gameMeta(g)} /></span>
               </span>
               <button
                 onclick={() => gameroom.play(g.gid, side)}

@@ -15,6 +15,7 @@
   import SetupDiagram from './SetupDiagram.svelte';
   import SetupExplorer from './SetupExplorer.svelte';
   import { EMPTY_FORM, ENDINGS, importWords, libraryMeta, sourceName, toFilter, type FilterForm } from './library';
+  import MetaLine from './MetaLine.svelte';
   import type { LibrarySourceView } from './bindings/LibrarySourceView';
   import ExportDialog from './ExportDialog.svelte';
   import SourcesDialog from './SourcesDialog.svelte';
@@ -575,7 +576,7 @@
                   <Matchup gold={g.gold} silver={g.silver} goldRating={g.goldRating} silverRating={g.silverRating} />
                   {#if g.event && !/^casual game$/i.test(g.event)}<span class="event">{g.event}</span>{/if}
                 </span>
-                <span class="meta">{libraryMeta(g)}</span>
+                <span class="meta"><MetaLine parts={libraryMeta(g)} /></span>
               </span>
               <span class="action">{opening === g.id ? 'Opening…' : 'Open'}</span>
             </button>

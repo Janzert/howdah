@@ -5,6 +5,7 @@ import type { LibraryImportView } from './bindings/LibraryImportView';
 import type { LibrarySourceView } from './bindings/LibrarySourceView';
 import type { Color } from './bindings/Color';
 import type { PieceKind } from './bindings/PieceKind';
+import { metaParts, tcPart, type MetaPart } from './meta';
 
 /** The endings by arimaa.com's letters (`docs/RESULT-CODES.md`), in the
  * order the filter offers them. */
@@ -40,20 +41,18 @@ export function resultWords(g: Pick<LibraryGameView, 'winner' | 'termination'>):
   }
 }
 
-const join = (parts: (string | null | undefined | false)[]) => parts.filter((s) => s).join(' · ');
-
 /** "Gold won by goal · 33 moves · 2014.01.04 · 2m/2m · rated · #93252" */
-export function libraryMeta(g: LibraryGameView): string {
+export function libraryMeta(g: LibraryGameView): MetaPart[] {
   const moves = g.headerOnly
     ? 'not fetched yet'
     : g.setPosition
       ? `${g.plies} ${g.plies === 1 ? 'move' : 'moves'} from a position`
       : g.plies > 0 && `${Math.ceil(g.plies / 2)} moves`;
-  return join([
+  return metaParts([
     g.winner || g.termination ? resultWords(g) : null,
     moves,
     g.date,
-    g.timeControl,
+    tcPart(g.timeControl),
     g.rated && 'rated',
     g.postal && 'postal',
     g.variations && 'with variations',

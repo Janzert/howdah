@@ -23,6 +23,8 @@
 </script>
 
 <script lang="ts">
+  import TimeControlWords from './TimeControlWords.svelte';
+
   interface Props {
     /** The time control text; `none.value` means no clock. */
     value: string;
@@ -55,11 +57,13 @@
   </select>
   <input
     {id}
+    aria-describedby={id ? `${id}-words` : undefined}
     bind:value
     placeholder={none.value === '' ? 'none (e.g. 30s/2m)' : 'e.g. 1m/4m/100/0/4h'}
     spellcheck="false"
     title="Per move / reserve / percent added / reserve limit / game limit / turn limit"
   />
+  <TimeControlWords {value} id={id ? `${id}-words` : undefined} />
 </div>
 
 <style>

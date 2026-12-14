@@ -7,6 +7,7 @@ import type { PastGameView } from '../bindings/PastGameView';
 import type { RecentGameView } from '../bindings/RecentGameView';
 import type { ServerBotView } from '../bindings/ServerBotView';
 import type { WinReason } from '../bindings/WinReason';
+import { metaParts, tcPart, type MetaPart } from '../meta';
 
 const join = (parts: (string | null | undefined | false)[]) => parts.filter((s) => s).join(' · ');
 
@@ -54,32 +55,36 @@ export function pliesThrough(label: string): number | null {
 }
 
 /** "2m/5m/100/0/30m · rated · postal" */
-export function gameMeta(g: LiveGameView): string {
-  return join([g.timeControl, g.rated && 'rated', g.postal && 'postal']);
+export function gameMeta(g: LiveGameView): MetaPart[] {
+  return metaParts([tcPart(g.timeControl), g.rated && 'rated', g.postal && 'postal']);
 }
 
 /** "as Gold · 2m/5m/100/0/30m · unrated" */
-export function invitationMeta(i: InvitationView): string {
-  return join([`as ${i.side === 'gold' ? 'Gold' : 'Silver'}`, i.timeControl, i.rated ? 'rated' : 'unrated']);
+export function invitationMeta(i: InvitationView): MetaPart[] {
+  return metaParts([
+    `as ${i.side === 'gold' ? 'Gold' : 'Silver'}`,
+    tcPart(i.timeControl),
+    i.rated ? 'rated' : 'unrated',
+  ]);
 }
 
 /** "2 comments" */
 export const commentCount = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
 /** "Gold won by goal · 33 moves · Jan 4, 2014 10:38 am · 2m/2m · rated · 2 comments" */
-export function pastMeta(g: PastGameView): string {
-  return join([
+export function pastMeta(g: PastGameView): MetaPart[] {
+  return metaParts([
     resultText(g.result),
     g.moves != null && `${g.moves} moves`,
     g.finished,
-    g.timeControl,
+    tcPart(g.timeControl),
     g.rated && 'rated',
     g.comments > 0 && commentCount(g.comments),
   ]);
 }
 
 /** "Gold won by goal · 33 moves · Oct 4, 10:23 · 2m/2m · rated" */
-export function recentMeta(g: RecentGameView, clock: Intl.DateTimeFormatOptions = {}): string {
+export function recentMeta(g: RecentGameView, clock: Intl.DateTimeFormatOptions = {}): MetaPart[] {
   const ended =
     g.endedMs != null &&
     new Date(g.endedMs).toLocaleString(undefined, {
@@ -89,7 +94,13 @@ export function recentMeta(g: RecentGameView, clock: Intl.DateTimeFormatOptions 
       minute: '2-digit',
       ...clock,
     });
-  return join([resultText(g.result), g.moves != null && `${g.moves} moves`, ended, g.timeControl, g.rated && 'rated']);
+  return metaParts([
+    resultText(g.result),
+    g.moves != null && `${g.moves} moves`,
+    ended,
+    tcPart(g.timeControl),
+    g.rated && 'rated',
+  ]);
 }
 
 /** "You: 6 games, won 1, lost 5 · not beaten yet" */

@@ -8,6 +8,8 @@
   import type { ServerBotView } from '../bindings/ServerBotView';
   import SidePicker from '../SidePicker.svelte';
   import { botRecord } from './format';
+  import MetaLine from '../MetaLine.svelte';
+  import { metaParts, tcPart } from '../meta';
   import { gameroom, pref, savePref } from './store.svelte';
 
   let botSet = $state<'ladder' | 'all'>(pref('gameroom.botSet') === 'all' ? 'all' : 'ladder');
@@ -130,9 +132,12 @@
         </div>
         {#if info}
           <p class="meta">
-            {[info.timeControl ?? '', info.rated == null ? '' : info.rated ? 'rated' : 'unrated']
-              .filter((s) => s)
-              .join(' · ')}
+            <MetaLine
+              parts={metaParts([
+                tcPart(info.timeControl),
+                info.rated == null ? null : info.rated ? 'rated' : 'unrated',
+              ])}
+            />
           </p>
           {#if info.about}<p class="about">{info.about}</p>{/if}
           {#if info.status}<p class="meta">{info.status}</p>{/if}

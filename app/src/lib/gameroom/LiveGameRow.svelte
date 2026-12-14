@@ -2,6 +2,7 @@
   // A game being played, with Watch.
   import type { LiveGameView } from '../bindings/LiveGameView';
   import { gameMeta } from './format';
+  import MetaLine from '../MetaLine.svelte';
   import Matchup from './Matchup.svelte';
   import { gameroom } from './store.svelte';
 
@@ -20,7 +21,7 @@
         silverId={g.silverId}
       />
     </span>
-    <span class="meta">{gameMeta(g)}</span>
+    <span class="meta"><MetaLine parts={gameMeta(g)} /></span>
   </span>
   <button class="open" onclick={() => gameroom.open(g.gid)} disabled={gameroom.busy} title="Watch game {g.gid}"
     >Watch</button

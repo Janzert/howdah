@@ -3,6 +3,7 @@
   import { turnTimeLeft } from '@howdah/board/clock';
   import type { SessionView } from './bindings/SessionView';
   import type { WatchView } from './bindings/WatchView';
+  import TimeControl from './TimeControl.svelte';
 
   interface Props {
     watch: WatchView;
@@ -60,7 +61,7 @@
     </span>
   </div>
   <div class="note">
-    {watch.rated ? 'Rated' : 'Unrated'}{#if watch.timeControl}&nbsp;· {watch.timeControl}{/if}
+    {watch.rated ? 'Rated' : 'Unrated'}{#if watch.timeControl}&nbsp;· <TimeControl tc={watch.timeControl} />{/if}
   </div>
   {#if watch.detail}<div class="note">{watch.detail}</div>{/if}
   {#if playing && watch.side && watch.away[watch.side === 'gold' ? 1 : 0]}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameInfoView } from './bindings/GameInfoView';
-import { gameInfoText, gameLink, recordDate, timeControlsText } from './gameInfo';
+import { gameInfoText, gameLink, recordDate, timeControlsParts } from './gameInfo';
+import { metaText } from './meta';
 
 const none: GameInfoView = { timeControls: [null, null], event: null, date: null, rated: null, gameId: null };
 
@@ -15,8 +16,8 @@ describe('gameInfoText', () => {
   });
 
   it("names each side's time control when they differ", () => {
-    expect(timeControlsText(['2m/2m', '30s/5m'])).toBe('Gold 2m/2m · Silver 30s/5m');
-    expect(timeControlsText([null, '30s/5m'])).toBe('Silver 30s/5m');
+    expect(metaText(timeControlsParts(['2m/2m', '30s/5m']))).toBe('Gold 2m/2m · Silver 30s/5m');
+    expect(metaText(timeControlsParts([null, '30s/5m']))).toBe('Silver 30s/5m');
   });
 
   it('keeps a date with unknown parts as written', () => {

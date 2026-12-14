@@ -4,6 +4,7 @@
   // tab first opens).
   import { onMount } from 'svelte';
   import { gameMeta } from './format';
+  import MetaLine from '../MetaLine.svelte';
   import LiveGameRow from './LiveGameRow.svelte';
   import Matchup from './Matchup.svelte';
   import { gameroom } from './store.svelte';
@@ -77,7 +78,9 @@
                   silverId={g.silverId}
                 />
               </span>
-              <span class="meta">{gameMeta({ ...g, postal: false, turn: null, moveNumber: null })}</span>
+              <span class="meta"
+                ><MetaLine parts={gameMeta({ ...g, postal: false, turn: null, moveNumber: null })} /></span
+              >
             </span>
             <button
               class="open"

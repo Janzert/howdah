@@ -15,6 +15,7 @@
   import SpsaPanel from './SpsaPanel.svelte';
   import SprtFunnel from './SprtFunnel.svelte';
   import TestSettingsDialog from './TestSettingsDialog.svelte';
+  import TimeControl from './TimeControl.svelte';
   import {
     colorRecords,
     cutoffPercent,
@@ -164,7 +165,7 @@
             A pool of {test.pool.engines.length} engines, {test.games} games
           {:else}
             <strong>{test.engines[0]}</strong> (tested) vs {test.engines[1]}
-          {/if}{test.timeControl ? `, ${test.timeControl}` : ', no clock'}
+          {/if}{#if test.timeControl}, <TimeControl tc={test.timeControl} />{:else}, no clock{/if}
         </p>
         <span class="spacer"></span>
         {#if test.status === 'active'}

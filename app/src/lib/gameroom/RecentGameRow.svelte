@@ -3,6 +3,7 @@
   import { clock } from '../clock.svelte';
   import type { RecentGameView } from '../bindings/RecentGameView';
   import { recentMeta } from './format';
+  import MetaLine from '../MetaLine.svelte';
   import Matchup from './Matchup.svelte';
   import { gameroom } from './store.svelte';
 
@@ -21,7 +22,7 @@
         silverId={g.silverId}
       />
     </span>
-    <span class="meta">{recentMeta(g, clock.options)}</span>
+    <span class="meta"><MetaLine parts={recentMeta(g, clock.options)} /></span>
   </span>
   <button class="open" onclick={() => gameroom.openFinished(g.gid)} disabled={gameroom.busy} title="Open game {g.gid}"
     >Open</button

@@ -1420,6 +1420,12 @@ plans the engine test and tournament runner.
     main button, and Load waits for an edit, since loading the export
     back would only put the commands into the game's comments; without
     `onExport` it only opens one (the lobby's Open record).
+  - Time controls in words: `lib/timeControl.ts` reads `M/R/P/L/G/T` as
+    `howdah_arimaa::timecontrol` does (keep the two in step) and words
+    each field; `TimeControl.svelte` shows one with a tooltip per field,
+    `TimeControlWords.svelte` the whole under a time control's field.
+    Meta lines (`lib/meta.ts`'s `MetaPart`s: text, or a time control)
+    go through `MetaLine.svelte`, so a list's time control gets them.
   - `lib/events.ts`: typed `on()`. It drops events from other sessions;
     `onEvery()` (the lobby's) passes every session's, with its id.
   - `lib/board/`: SVG board. `BoardModel` plays `AnimStep`s: slide, then
