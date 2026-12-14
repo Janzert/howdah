@@ -46,14 +46,28 @@
     });
   });
 
-  // The list gets shorter when panels open below it: keep the shown move
-  // in view then too.
+  // The list changes height when panels open or close below it: keep its
+  // bottom edge where it was, so the last rows in view (the move being
+  // played, the game's end) stay in view. The edge is recorded at each
+  // scroll, which also catches the browser pulling the list down when it
+  // grows at the bottom of its scroll.
   $effect(() => {
+    let bottom = list.scrollTop + list.clientHeight;
+    const record = () => {
+      if (list.clientHeight > 0) bottom = list.scrollTop + list.clientHeight;
+    };
     const observer = new ResizeObserver(() => {
-      list?.querySelector('.pending, .current')?.scrollIntoView({ block: 'nearest' });
+      // Hidden (a closed tab) it has no height to keep anything in.
+      if (list.clientHeight === 0) return;
+      list.scrollTop = bottom - list.clientHeight;
+      record();
     });
+    list.addEventListener('scroll', record, { passive: true });
     observer.observe(list);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('scroll', record);
+    };
   });
 
   // Only a time control with fractions of a second records them.

@@ -31,6 +31,10 @@ young).
 
 ### Fixed
 
+- When the move list gets shorter or taller (a panel opening or closing
+  below it), the moves at its bottom stay in view, the move being
+  played and the game's result among them, rather than only the
+  shown move.
 - On Linux, an engine test's top finished game no longer sometimes
   shows half of the row before it drawn over it as a game ends.
 - The arimaa.com bots list keeps its sort order (ladder, rating or
