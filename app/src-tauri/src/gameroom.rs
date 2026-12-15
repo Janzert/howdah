@@ -55,18 +55,18 @@ use howdah_gameroom::{
 };
 use tokio::sync::Notify;
 
-use crate::backend::{Events, emit, emit_session};
+use crate::backend::{Events, emit, emit_moves, emit_session};
 use crate::chat_archive::{ChatArchive, SharedArchive, chat_base};
 use crate::chatroom::ChatRoom;
 use crate::controller::{Controller, SharedSession};
 use crate::dto::{
-    AnimStep, AnnouncementBlock, AnnouncementSpan, AnnouncementView, ApiError, BotInfoView, ChatLineView,
-    ChatRoomView, ErrorKind, GameCommentView, GameroomGames, GameroomStatus, InvitationAnswer,
-    InvitationOutcome, InvitationView, LiveGameView, OnlinePlayerView, PastGameView, PlayerGamesView,
-    PlayerMatchView, PlayerProfileView, PlayerRecordView, PostalGameView, RatingPointView, RecentGameView,
-    RecordLineView, ServerBotView, ServerBotsView, StartedBotView, TallyView, WatchState, WatchView,
+    AnnouncementBlock, AnnouncementSpan, AnnouncementView, ApiError, BotInfoView, ChatLineView, ChatRoomView,
+    ErrorKind, GameCommentView, GameroomGames, GameroomStatus, InvitationAnswer, InvitationOutcome,
+    InvitationView, LiveGameView, OnlinePlayerView, PastGameView, PlayerGamesView, PlayerMatchView,
+    PlayerProfileView, PlayerRecordView, PostalGameView, RatingPointView, RecentGameView, RecordLineView,
+    ServerBotView, ServerBotsView, StartedBotView, TallyView, WatchState, WatchView,
 };
-use crate::session::{OutgoingMove, Player, RemoteClock, Session, TakebackAction, TakebackEnd};
+use crate::session::{OutgoingMove, Player, RemoteClock, RemoteMoves, Session, TakebackAction, TakebackEnd};
 
 /// Event carrying a [`WatchView`].
 pub const WATCH_UPDATE: &str = "gameroom://watch";
@@ -1330,8 +1330,8 @@ fn no_winner(code: &str) -> bool {
 
 /// What a server state did to the session.
 struct Applied {
-    /// The animation for a single new move.
-    animation: Vec<AnimStep>,
+    /// The animation of the new moves.
+    animation: RemoteMoves,
     outcome: Outcome,
     /// What came of a takeback request the server stopped showing.
     takeback: Option<TakebackEnd>,
@@ -1342,7 +1342,7 @@ struct Applied {
 fn apply(s: &mut Session, generation: u64, state: &GameState) -> Applied {
     let (animation, mut outcome) = match s.sync_remote(generation, &state.moves, state.last_move_used) {
         Ok(a) => (a, Outcome::Playing),
-        Err(e) => (Vec::new(), Outcome::Failed(e.message)),
+        Err(e) => (RemoteMoves::default(), Outcome::Failed(e.message)),
     };
     let takeback = s.sync_takeback(generation, state.takeback).ok().flatten();
     // An opponent who sat down after the game was opened.
@@ -1413,7 +1413,7 @@ fn update(target: &Target, generation: u64, state: &GameState, view: &Mutex<Watc
             return Next::Stop;
         }
         let Applied { animation, outcome, takeback } = apply(&mut s, generation, state);
-        emit_session(&target.events, &s, animation, None);
+        emit_moves(&target.events, &s, animation.earlier, animation.animation, None);
         (outcome, takeback)
     };
     target.controller.poke();
@@ -1791,11 +1791,11 @@ fn complete_moves(target: &Target, generation: u64, game: &FinishedGame) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("gameroom: game {} not completed from its record: {}", game.id, e.message);
-            Vec::new()
+            RemoteMoves::default()
         }
     };
     if s.view().live_ply != before {
-        emit_session(&target.events, &s, animation, None);
+        emit_moves(&target.events, &s, animation.earlier, animation.animation, None);
     }
 }
 
@@ -2280,8 +2280,8 @@ mod tests {
         // A new move animates; the same state again changes nothing.
         let next = state("2w Ee2n%132b ed7s", "");
         let Applied { animation, outcome, .. } = apply(&mut s, g, &next);
-        assert!(!animation.is_empty() && outcome == Outcome::Playing);
-        assert!(apply(&mut s, g, &next).animation.is_empty());
+        assert!(!animation.is_snap() && outcome == Outcome::Playing);
+        assert!(apply(&mut s, g, &next).animation.is_snap());
     }
 
     #[test]

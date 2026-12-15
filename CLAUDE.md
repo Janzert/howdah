@@ -542,7 +542,12 @@ plans the engine test and tournament runner.
     - A `Player::Remote` plays elsewhere (a gameroom game). Its moves
       arrive through `sync_remote`, the full list the server reports: new
       moves are played, and a shorter or different list moves the live node
-      back (a takeback on the server). With a remote side the server keeps
+      back (a takeback on the server). Several new turns at once (a long
+      poll bringing a move and a quick reply, a reconnect) come back as
+      `RemoteMoves` (`catch_up`): the last one's animation, and the ones
+      before it as `SessionUpdate.earlier` (`QueuedMove`s, each with the
+      pieces after it), which the board queues first, so they play as any
+      backlog does; a setup among them (joining the game) snaps. With a remote side the server keeps
       the clock (`Match::server_clock`): `set_remote_clock` sets it,
       `finish_remote` ends the game, and the session never flags time or
       the turn limit itself. A human's move at the live node in such a
@@ -1443,7 +1448,8 @@ plans the engine test and tournament runner.
       takes a shortest route. A piece dropped one step away stays where it
       was dropped; after a longer route it jumps back and replays the steps
       at `ROUTE_STEP_MS` each (`BoardModel.dropAt`).
-    - Animated updates are queued and played in order. Duration per step is
+    - Animated updates are queued and played in order (an update's
+      `earlier` moves first, each its own entry). Duration per step is
       the base speed (`setBaseSpeed`; default `STEP_MS`, 220 ms), made
       faster for each move waiting behind the current one.
     - Once a later move waits behind it, the rest of a live move's

@@ -48,8 +48,8 @@ use crate::dto::{
     AnalysisLine, AnalysisMode, AnalysisSourceView, AnimPiece, AnimStep, ApiError, CapturedView, ClockView,
     EVAL_BAR_SCALE, EngineOption, EngineOutput, Eval, GameInfoView, LastMoveView, LastStepView, MoveMark,
     MoveNodeView, MoveReplay, MoveView, Phase, PieceAt, PieceId, PieceView, PlayerKind, PlayerView,
-    PlayersView, PositionView, PriorAnalysis, PuzzleStatus, PuzzleView, PvTurn, RunEnd, SessionView,
-    SideClockView, StartSetupView, StepTarget, SweepPhase, SweepView, TakebackView, TestGameTag,
+    PlayersView, PositionView, PriorAnalysis, PuzzleStatus, PuzzleView, PvTurn, QueuedMove, RunEnd,
+    SessionView, SideClockView, StartSetupView, StepTarget, SweepPhase, SweepView, TakebackView, TestGameTag,
     TurnStepView, TurnView,
 };
 use crate::library::StoredEval;
@@ -314,6 +314,22 @@ impl AnalysisTarget {
     pub fn same(&self, other: &AnalysisTarget) -> bool {
         (self.generation, self.node, self.time, self.added)
             == (other.generation, other.node, other.time, other.added)
+    }
+}
+
+/// What the board animates of a server's new moves
+/// ([`Session::sync_remote`]): the last one's steps, after the moves that
+/// came with it (`SessionUpdate.earlier`). Nothing in either: a snap.
+#[derive(Debug, Default)]
+pub struct RemoteMoves {
+    pub earlier: Vec<QueuedMove>,
+    pub animation: Vec<AnimStep>,
+}
+
+impl RemoteMoves {
+    /// Whether the board snaps to the new position.
+    pub fn is_snap(&self) -> bool {
+        self.earlier.is_empty() && self.animation.is_empty()
     }
 }
 
@@ -1610,7 +1626,10 @@ impl Session {
     /// is shorter or differs (a takeback), the live node goes back to where
     /// they agree first, and the moves dropped stay as the continuation, as
     /// with [`Session::take_back`]. The board follows if the user was
-    /// watching the live position, animating a single new move.
+    /// watching the live position, animating the new moves one after
+    /// another (a long poll can bring a move and a quick reply together,
+    /// and a reconnect what was missed), unless a setup is among them
+    /// (joining the game).
     ///
     /// A move the rules refuse is an error; the moves before it are still
     /// played.
@@ -1623,7 +1642,7 @@ impl Session {
         generation: u64,
         moves: &[String],
         last_used: Option<Duration>,
-    ) -> Result<Vec<AnimStep>, ApiError> {
+    ) -> Result<RemoteMoves, ApiError> {
         let Some(m) = self.matchup.as_ref().filter(|m| m.server_clock()) else {
             return Err(ApiError::state("no game with a remote player"));
         };
@@ -1646,7 +1665,7 @@ impl Session {
             agree += 1;
         }
         if agree + 1 == path.len() && agree == moves.len() {
-            return Ok(Vec::new());
+            return Ok(RemoteMoves::default());
         }
         if self.live_result().is_some() {
             return Err(ApiError::state("the server's moves changed after the game ended"));
@@ -1696,15 +1715,15 @@ impl Session {
         {
             m.outgoing = None;
         }
-        let mut anim = Vec::new();
+        let mut anim = RemoteMoves::default();
         if following && live == shown {
             // The user's own move came back: the board already shows it.
             self.refresh();
         } else if following {
             self.turn = None;
             self.show(live);
-            if self.tree[live].parent() == Some(shown) && added > 0 && refused.is_none() {
-                anim = self.move_animation(self.tree[live].ply() - 1);
+            if added > 0 && refused.is_none() {
+                anim = self.catch_up(shown, live);
             }
         } else {
             self.refresh();
@@ -1838,7 +1857,7 @@ impl Session {
     /// its last moves (bots move fast), and the game was ended where it
     /// stood. Returns the animation, as [`Session::sync_remote`] does; a
     /// list that doesn't continue the played line changes nothing.
-    pub fn complete_remote(&mut self, generation: u64, moves: &[String]) -> Result<Vec<AnimStep>, ApiError> {
+    pub fn complete_remote(&mut self, generation: u64, moves: &[String]) -> Result<RemoteMoves, ApiError> {
         if generation != self.generation || !self.server_game() {
             return Err(ApiError::state("no game with a remote player"));
         }
@@ -1847,7 +1866,7 @@ impl Session {
         };
         let path = self.tree.path(self.live());
         if moves.len() < path.len() {
-            return Ok(Vec::new());
+            return Ok(RemoteMoves::default());
         }
         // Only a continuation of the line played (checked on a copy, so a
         // different move leaves no variation).
@@ -1855,12 +1874,12 @@ impl Session {
         let continues =
             path.windows(2).zip(moves).all(|(pair, text)| probe.add_notation(pair[0], text) == Ok(pair[1]));
         if !continues {
-            return Ok(Vec::new());
+            return Ok(RemoteMoves::default());
         }
         let live = self.live();
         if self.tree.unend_line(live).is_err() {
             // The rules ended the game there: nothing can follow.
-            return Ok(Vec::new());
+            return Ok(RemoteMoves::default());
         }
         let detail = self.end_detail.take();
         let played = self.sync_remote(generation, moves, None);
@@ -3144,6 +3163,27 @@ impl Session {
     }
 
     /// Forward animation of the move made from `ply`.
+    /// The animation of the shown line's moves from `from` to `to`, its
+    /// descendant, one move after another: none (a snap) if a setup is
+    /// among them.
+    fn catch_up(&self, from: NodeId, to: NodeId) -> RemoteMoves {
+        let (start, end) = (self.tree[from].ply(), self.tree[to].ply());
+        if end <= start
+            || self.line.get(start) != Some(&from)
+            || (start..end).any(|ply| !matches!(self.game.moves()[ply], Move::Steps(_)))
+        {
+            return RemoteMoves::default();
+        }
+        let earlier = (start..end - 1)
+            .filter_map(|ply| {
+                let after = self.game.position_at(ply + 1)?;
+                let pieces = position_view(after, &self.ids[ply + 1]).pieces;
+                Some(QueuedMove { pieces, animation: self.move_animation(ply) })
+            })
+            .collect();
+        RemoteMoves { earlier, animation: self.move_animation(end - 1) }
+    }
+
     fn move_animation(&self, ply: usize) -> Vec<AnimStep> {
         match &self.game.moves()[ply] {
             Move::Steps(effects) => {
@@ -4898,13 +4938,13 @@ mod tests {
         assert!(!s.can_input(), "no setup draft for a remote side");
         assert_eq!(s.engine_turn(), None);
         // Joining a game in progress: no animation for a batch.
-        assert!(s.sync_remote(g, &sample_moves(3), None).unwrap().is_empty());
+        assert!(s.sync_remote(g, &sample_moves(3), None).unwrap().is_snap());
         let v = s.view();
         assert_eq!((v.ply, v.moves.len()), (3, 3));
         assert_eq!(v.players.unwrap().gold.kind, PlayerKind::Remote);
-        assert!(s.sync_remote(g, &sample_moves(3), None).unwrap().is_empty(), "nothing new");
+        assert!(s.sync_remote(g, &sample_moves(3), None).unwrap().is_snap(), "nothing new");
         // One new move while watching live is animated.
-        assert_eq!(s.sync_remote(g, &sample_moves(4), None).unwrap().len(), 3);
+        assert_eq!(s.sync_remote(g, &sample_moves(4), None).unwrap().animation.len(), 3);
         assert_eq!(s.view().ply, 4);
         // Only the move seen arriving has a time; the batch's are unknown.
         let times: Vec<_> = s.view().tree.iter().map(|m| m.elapsed_ms.is_some()).collect();
@@ -4912,13 +4952,41 @@ mod tests {
         assert!(s.sync_remote(g + 1, &sample_moves(5), None).is_err(), "old game");
         // Browsing: the move is played but the cursor stays.
         s.goto(2).unwrap();
-        assert!(s.sync_remote(g, &sample_moves(5), None).unwrap().is_empty());
+        assert!(s.sync_remote(g, &sample_moves(5), None).unwrap().is_snap());
         let v = s.view();
         assert_eq!((v.ply, v.live_ply), (2, Some(5)));
         // The server's time for its last move wins, even in a batch.
         s.sync_remote(g, &sample_moves(7), Some(Duration::from_secs(42))).unwrap();
         let times: Vec<_> = s.view().tree.iter().map(|m| m.elapsed_ms).collect();
         assert_eq!(times[5..], [None, Some(42_000)]);
+    }
+
+    #[test]
+    fn remote_moves_arriving_together_animate_one_after_another() {
+        let mut s = Session::new();
+        s.start_match([remote("a"), remote("b")], [None, None], false);
+        let g = s.generation();
+        s.sync_remote(g, &sample_moves(4), None).unwrap();
+        // 3g and 3s in one reply: gold's four steps (a pull is two) queued
+        // with the position after them, then silver's three.
+        let anim = s.sync_remote(g, &sample_moves(6), None).unwrap();
+        assert_eq!(anim.earlier.len(), 1);
+        let gold = &anim.earlier[0];
+        assert!(gold.animation.len() == 4 && gold.animation.iter().all(|a| a.mover == Color::Gold));
+        assert!(anim.animation.len() == 3 && anim.animation.iter().all(|a| a.mover == Color::Silver));
+        let gold_pieces = gold.pieces.clone();
+        assert_eq!(s.view().ply, 6);
+        s.goto(5).unwrap();
+        assert_eq!(gold_pieces, s.view().position.pieces, "the position after gold's move");
+        s.goto(6).unwrap();
+        // A reconnect's four: three queued, then the last.
+        let anim = s.sync_remote(g, &sample_moves(10), None).unwrap();
+        assert_eq!((anim.earlier.len(), s.view().ply), (3, 10));
+        // The setups and a first move together (joining at the start): a snap.
+        let mut s = Session::new();
+        s.start_match([remote("a"), remote("b")], [None, None], false);
+        let g = s.generation();
+        assert!(s.sync_remote(g, &sample_moves(3), None).unwrap().is_snap());
     }
 
     #[test]
@@ -5068,7 +5136,7 @@ mod tests {
         assert_eq!((v.sent, v.live_ply, v.ply), (Some(out.node), Some(0), 1));
         assert!(!s.plays_live(), "one move on its way at a time");
         // The server's list has it: played, and nothing to animate.
-        assert!(s.sync_remote(g, &[out.text], None).unwrap().is_empty());
+        assert!(s.sync_remote(g, &[out.text], None).unwrap().is_snap());
         let v = s.view();
         assert_eq!((v.sent, v.live_ply, v.ply), (None, Some(1), 1));
         assert_eq!(s.outgoing_move(), None);
@@ -5083,11 +5151,11 @@ mod tests {
         let v = s.view();
         assert_eq!((v.live_ply, v.ply, v.sent), (Some(2), 3, Some(out.node)));
         assert_eq!(v.moves.len(), 3, "the sent move shows on the main line");
-        assert!(s.sync_remote(g, &sample_moves(2), None).unwrap().is_empty(), "not yet");
+        assert!(s.sync_remote(g, &sample_moves(2), None).unwrap().is_snap(), "not yet");
         assert_eq!(s.view().sent, Some(out.node));
         // It comes back together with the reply: only the reply animates.
         let anim = s.sync_remote(g, &sample_moves(4), None).unwrap();
-        assert_eq!(anim.len(), 3, "silver's three steps");
+        assert_eq!((anim.earlier.len(), anim.animation.len()), (0, 3), "silver's three steps");
         let v = s.view();
         assert_eq!((v.live_ply, v.ply, v.sent), (Some(4), 4, None));
     }
@@ -5299,15 +5367,15 @@ mod tests {
         // A record that doesn't continue the line changes nothing.
         let mut other = sample_moves(5);
         other[2] = sample_moves(4)[3].clone();
-        assert!(s.complete_remote(g, &other).unwrap().is_empty());
-        assert!(s.complete_remote(g, &sample_moves(2)).unwrap().is_empty());
+        assert!(s.complete_remote(g, &other).unwrap().is_snap());
+        assert!(s.complete_remote(g, &sample_moves(2)).unwrap().is_snap());
         assert_eq!(s.view().live_ply, Some(3));
         s.complete_remote(g, &sample_moves(5)).unwrap();
         let v = s.view();
         assert_eq!((v.live_ply, v.ply, v.result), (Some(5), 5, Some(result)));
         assert_eq!(s.tree[s.live()].result(), Some(result), "ended after the last move");
         assert!(s.tree[s.tree.path(s.live())[3]].result().is_none(), "and not before it");
-        assert!(s.complete_remote(g, &sample_moves(5)).unwrap().is_empty(), "nothing more");
+        assert!(s.complete_remote(g, &sample_moves(5)).unwrap().is_snap(), "nothing more");
     }
 
     /// A human (gold) against an engine, with both setups played.

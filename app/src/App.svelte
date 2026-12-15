@@ -374,7 +374,11 @@
       const setupCommitted =
         view != null && view.phase === 'setup' && u.view.ply > view.ply && u.animation.length === 0;
       setView(u.view);
-      model.apply(u.view.position.pieces, u.animation, animHooks(u.view.turn != null), u.animationBudgetMs);
+      // Moves that came in together queue up one after another, as moves
+      // the board falls behind on do.
+      const hooks = animHooks(u.view.turn != null);
+      for (const m of u.earlier) model.apply(m.pieces, m.animation, hooks);
+      model.apply(u.view.position.pieces, u.animation, hooks, u.animationBudgetMs);
       if (ended) {
         // Whose result it is: the lone human's, or a test's engine under test.
         const side = loneHuman(u.view) ?? u.view.testGame?.tested;

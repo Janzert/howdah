@@ -37,9 +37,9 @@ use crate::dto::{
     EngineOutput, EngineSpec, ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter,
     LibraryPageView, MatchSpec, MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView,
     PlayerProfileView, PlayerRecordView, PlayerSpec, PositionCheck, PositionProblemView, PositionSpec,
-    PositionView, PostalGameView, PuzzleGroupView, RatingPointView, ServerBotsView, SessionId, SessionUpdate,
-    SessionView, SessionsChanged, SetupStatsView, ShowBoard, SpsaStepView, StartedBotView, StepTarget,
-    SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView, WatchView,
+    PositionView, PostalGameView, PuzzleGroupView, QueuedMove, RatingPointView, ServerBotsView, SessionId,
+    SessionUpdate, SessionView, SessionsChanged, SetupStatsView, ShowBoard, SpsaStepView, StartedBotView,
+    StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView, WatchView,
 };
 use crate::engine_install::{self, EngineCatalog};
 use crate::engines::{self, EngineRegistry};
@@ -112,8 +112,21 @@ fn spawn_saver(library: Arc<Library>, handle: std::sync::Weak<SessionHandle>) {
 }
 
 pub fn emit_session(events: &Events, session: &Session, animation: Vec<AnimStep>, budget: Option<Duration>) {
+    emit_moves(events, session, Vec::new(), animation, budget);
+}
+
+/// [`emit_session`] with moves to animate before `animation`
+/// (`SessionUpdate.earlier`).
+pub fn emit_moves(
+    events: &Events,
+    session: &Session,
+    earlier: Vec<QueuedMove>,
+    animation: Vec<AnimStep>,
+    budget: Option<Duration>,
+) {
     let update = SessionUpdate {
         view: session.view(),
+        earlier,
         animation,
         animation_budget_ms: budget.map(|d| d.as_millis() as u64),
     };

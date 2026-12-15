@@ -210,6 +210,15 @@ pub struct CapturedView {
     pub silver: Vec<PieceKind>,
 }
 
+/// A move for the board to animate, with the pieces after it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QueuedMove {
+    pub pieces: Vec<PieceView>,
+    pub animation: Vec<AnimStep>,
+}
+
 /// What the board needs to replay the move that produced the shown position.
 #[derive(Clone, Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1032,6 +1041,10 @@ impl AnimStep {
 #[ts(export)]
 pub struct SessionUpdate {
     pub view: SessionView,
+    /// Moves that came in together before the last, to animate first, one
+    /// after another, as the board's queue does any moves it falls behind
+    /// on (a server's moves arriving together).
+    pub earlier: Vec<QueuedMove>,
     pub animation: Vec<AnimStep>,
     /// For a live move: how long it took off the clock. Once a later move
     /// waits behind it, the rest of its animation fits into this.

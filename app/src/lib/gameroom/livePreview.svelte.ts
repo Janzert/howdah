@@ -122,7 +122,10 @@ export class GamePreview {
     this.at = performance.now();
     const pieces = u.view.position.pieces;
     if (first || document.hidden) this.model.jump(pieces);
-    else this.model.apply(pieces, u.animation, {}, u.animationBudgetMs);
+    else {
+      for (const m of u.earlier) this.model.apply(m.pieces, m.animation);
+      this.model.apply(pieces, u.animation, {}, u.animationBudgetMs);
+    }
   }
 
   /** The sessions open now are `open`: if the board it was shown from

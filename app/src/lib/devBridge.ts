@@ -56,7 +56,7 @@ export function installDevBridge(): void {
   source.addEventListener('open', () => {
     if (session == null) return;
     void invoke('get_state', { session }).then((view) =>
-      emit('game://changed', { session, view, animation: [], animationBudgetMs: null }),
+      emit('game://changed', { session, view, earlier: [], animation: [], animationBudgetMs: null }),
     );
   });
   source.addEventListener('error', () => console.warn('dev bridge: event stream lost, retrying'));

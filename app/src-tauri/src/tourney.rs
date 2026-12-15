@@ -21,7 +21,7 @@ use howdah_tourney::{
     RunEnd, SprtSpec, TestInfo, TestSpec, TestStatus, time_control_tags,
 };
 
-use crate::backend::{Events, emit, emit_session};
+use crate::backend::{Events, emit, emit_moves, emit_session};
 use crate::controller::{Controller, ENGINE_OUTPUT, SharedSession, engine_output};
 use crate::dto::{
     ApiError, ArchivedTestView, EngineOutput, EngineSpec, MatchupView, NewTestSpec, PoolEngineView, PoolView,
@@ -631,7 +631,7 @@ impl Follow {
                     if let Some(r) = reserves_ms {
                         let _ = s.set_remote_clock(self.generation, clock(r, Duration::ZERO));
                     }
-                    emit_session(&self.events, &s, animation, None);
+                    emit_moves(&self.events, &s, animation.earlier, animation.animation, None);
                     drop(s);
                     self.controller.poke();
                 }
