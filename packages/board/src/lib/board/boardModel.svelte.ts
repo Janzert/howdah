@@ -109,7 +109,7 @@ export class BoardModel {
   /** Slide duration per step at normal speed. */
   baseStepMs = $state(STEP_MS);
   /** Current slide and fade durations: the base speed, shortened when moves
-   * queue up or a move's time budget is short. */
+   * queue up, and to a move's time budget once another waits behind it. */
   stepMs = $state(STEP_MS);
   fadeMs = $state(Math.round(STEP_MS * FADE_RATIO));
   private generation = 0;
@@ -151,7 +151,10 @@ export class BoardModel {
    * faster the further behind the display is. An update without animation
    * either leaves the board alone (same position: e.g. a clock or "thinking"
    * change) or cancels everything and jumps (a real jump in the game).
-   * `budgetMs` caps how long this move's animation may take.
+   * `budgetMs` is the time the move took to play. Once a later move is
+   * waiting, the rest of this one's animation is fitted into it, so the
+   * display keeps up with play; until then it plays at the usual speed,
+   * however quick the move was (the next may be a while coming).
    */
   apply(final: PieceView[], anim: AnimStep[], hooks: AnimHooks = {}, budgetMs: number | null = null) {
     if (anim.length === 0) {
@@ -246,18 +249,19 @@ export class BoardModel {
     this.fadeMs = Math.round(this.baseStepMs * FADE_RATIO * backlog * budgetScale);
   }
 
-  /** Factor that fits the move's animation into its time budget (≤ 1). */
-  private budgetScale({ anim, budgetMs }: QueuedUpdate): number {
-    if (budgetMs == null) return 1;
+  /** Factor that fits the move's steps from `from` on into its time
+   * budget (≤ 1), applied only while a later move waits behind it. */
+  private budgetScale({ anim, budgetMs }: QueuedUpdate, from: number): number {
+    if (budgetMs == null || this.queue.length === 0) return 1;
     this.updateSpeed(1);
-    const fades = anim.filter((a) => a.captured || a.restored).length;
-    const planned = anim.length * this.stepMs + fades * this.fadeMs;
+    const rest = anim.slice(from);
+    const fades = rest.filter((a) => a.captured || a.restored).length;
+    const planned = rest.length * this.stepMs + fades * this.fadeMs;
     return planned > budgetMs ? budgetMs / planned : 1;
   }
 
   private async play(item: QueuedUpdate, gen: number) {
     const { anim, hooks } = item;
-    const scale = this.budgetScale(item);
     const dropped = this.dropped;
     const route = anim.filter((a) => a.id === dropped);
     for (const p of this.pieces) p.instant = false;
@@ -269,7 +273,7 @@ export class BoardModel {
     let frozen = new Map<number, boolean>();
     for (const [i, a] of anim.entries()) {
       if (gen !== this.generation) return;
-      this.updateSpeed(scale);
+      this.updateSpeed(this.budgetScale(item, i));
       if (route.length > 1) this.stepMs = Math.min(this.stepMs, ROUTE_STEP_MS);
       // Frozen marks change with the step (or push or pull) that changes
       // them, and stay on pieces whose status it doesn't change.

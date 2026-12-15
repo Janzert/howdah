@@ -8,7 +8,7 @@ import type { SessionView } from "./SessionView";
  */
 export type SessionUpdate = { view: SessionView, animation: Array<AnimStep>, 
 /**
- * For a live move: how long it took off the clock. Its animation
- * shouldn't take longer than this.
+ * For a live move: how long it took off the clock. Once a later move
+ * waits behind it, the rest of its animation fits into this.
  */
 animationBudgetMs: number | null, };

@@ -1524,8 +1524,8 @@ impl Session {
         true
     }
 
-    /// How long the most recent move in the match took. Live animations of
-    /// that move shouldn't take longer than this.
+    /// How long the most recent move in the match took. Once a later move
+    /// waits behind its live animation, the rest fits into this.
     pub fn last_move_time(&self) -> Option<Duration> {
         self.matchup.as_ref().and_then(|m| m.last_move_time)
     }

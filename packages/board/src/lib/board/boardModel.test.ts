@@ -222,17 +222,26 @@ describe('BoardModel', () => {
     expect(m.animating).toBe(false);
   });
 
-  it("fits a move's animation into its time budget", async () => {
+  it("fits a move's animation into its time budget once the next move waits", async () => {
     const m = new BoardModel();
     m.snap(rabbit(0));
-    // Two steps at 220 ms would take 440 ms; the move only took 100 ms.
-    const anim = [...step(0, 8), ...step(8, 16)];
-    m.apply(rabbit(16), anim, {}, 100);
-    expect(m.stepMs).toBeLessThanOrEqual(50);
-    await vi.advanceTimersByTimeAsync(110);
-    expect(m.animating).toBe(false);
+    // A quick move with nothing after it yet plays at the usual speed.
+    m.apply(rabbit(24), [...step(0, 8), ...step(8, 16), ...step(16, 24)], {}, 10);
+    expect(m.stepMs).toBe(STEP_MS);
+    // The next move arrives during its first step: the two steps left
+    // (440 ms) fit into its 10 ms.
+    await vi.advanceTimersByTimeAsync(100);
+    m.apply(rabbit(32), step(24, 32), {}, 5_000);
+    await vi.advanceTimersByTimeAsync(STEP_MS - 100 + 1);
+    expect(m.stepMs).toBeLessThanOrEqual(5);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(m.pieces[0].square).toBe(32);
+    // The last move, with nothing behind it, takes the usual time.
+    expect(m.stepMs).toBe(STEP_MS);
     // A generous budget doesn't slow anything down.
-    m.apply(rabbit(24), step(16, 24), {}, 10_000);
+    await vi.advanceTimersByTimeAsync(STEP_MS + 5);
+    m.apply(rabbit(40), step(32, 40), {}, 10_000);
+    m.apply(rabbit(48), step(40, 48), {}, 10_000);
     expect(m.stepMs).toBe(STEP_MS);
   });
 

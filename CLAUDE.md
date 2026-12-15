@@ -1446,8 +1446,11 @@ plans the engine test and tournament runner.
     - Animated updates are queued and played in order. Duration per step is
       the base speed (`setBaseSpeed`; default `STEP_MS`, 220 ms), made
       faster for each move waiting behind the current one.
-    - A live move's animation is also capped at the time the move took off
-      the clock (`SessionUpdate.animationBudgetMs`).
+    - Once a later move waits behind it, the rest of a live move's
+      animation is also fitted into the time the move took off the clock
+      (`SessionUpdate.animationBudgetMs`). Until then it plays at the base
+      speed, so an engine's instant reply to a human or a slow engine
+      isn't rushed.
     - With more than `MAX_BEHIND` (6) moves waiting, each is shown instantly,
       `INSTANT_GAP_MS` apart, until it catches up.
     - An update without animation that doesn't change the position (a clock
