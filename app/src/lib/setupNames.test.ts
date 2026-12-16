@@ -17,8 +17,8 @@ describe('setup names', () => {
     expect(parsePattern('RRRRRRRRXHCMECHD')).toBeNull();
   });
 
-  it('names each main setup by its own name', () => {
-    for (const n of SETUP_NAMES.filter((n) => n.main)) expect(named(n.pattern)).toBe(n.name);
+  it('names each single setup by its own name', () => {
+    for (const n of SETUP_NAMES.filter((n) => isSetupKey(n.pattern))) expect(named(n.pattern)).toBe(nameText(n));
   });
 
   it('names mirror images and arimaa.com’s default for either color', () => {
@@ -32,7 +32,8 @@ describe('setup names', () => {
     expect(named('RRRCCRRRRHDMEDHR')).toBe('99of9 (dogs behind the traps)');
     expect(named('RRRCDRRRRHDMECHR')).toBe('99of9 (cats and dogs moved)');
     expect(named('RDRCCRDRRHRMERHR')).toBe('Fritzlein (cats and dogs moved)');
-    expect(named('RRRRDRRRRHCDECMH')).toBe('browni (cats and dogs moved)');
+    expect(named('RRRRRCRRRHCDEDMH')).toBe('Browni');
+    expect(named('RRRRDRRRRHCDECMH')).toBe('Browni (cats and dogs moved)');
   });
 
   it('leaves other setups and bad keys unnamed', () => {
@@ -41,10 +42,8 @@ describe('setup names', () => {
     expect(named('not a setup')).toBeNull();
   });
 
-  it('lists the main setups once each, Omar first', () => {
-    const names = mainSetups().map((n) => n.name);
-    expect(names[0]).toBe('Omar');
-    expect(new Set(names).size).toBe(names.length);
+  it('lists Omar, 99of9 and Fritzlein for the menu', () => {
+    expect(mainSetups().map((n) => n.name)).toEqual(['Omar', '99of9', 'Fritzlein']);
   });
 
   it('knows its names, ignoring case and spaces', () => {

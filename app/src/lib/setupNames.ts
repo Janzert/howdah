@@ -15,8 +15,9 @@ export interface SetupName {
   pattern: string;
   /** A sentence on it, for tooltips. */
   note: string;
-  /** The arrangement the Setups menu puts on the board, when this is a
-   * single setup rather than a family. */
+  /** A single setup (not a family) still played as such, which the
+   * Setups menu puts on the board and Settings offers as the default.
+   * Names without it still name setups in the explorer and the menu. */
   main?: boolean;
 }
 
@@ -59,22 +60,20 @@ export const SETUP_NAMES: SetupName[] = [
     note: 'Fritzlein with its cats and dogs in other places.',
   },
   {
-    name: 'browni',
+    name: 'Browni',
     pattern: 'RRRRRCRRRHCDEDMH',
     note: 'Camel and a horse on the wing beside the elephant.',
-    main: true,
   },
   {
-    name: 'browni',
+    name: 'Browni',
     variant: 'cats and dogs moved',
     pattern: 'RRRR[RCD][RCD]RRRHCDE[CD]MH',
-    note: 'browni with a cat or dog moved.',
+    note: 'Browni with a cat or dog moved.',
   },
   {
     name: 'Old default',
     pattern: 'RRRRRRRRHDCMECDH',
     note: 'The gameroom\'s default before its JavaScript client, called the "standard setup" in 2008.',
-    main: true,
   },
 ];
 

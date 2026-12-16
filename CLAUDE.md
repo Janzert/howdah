@@ -1425,8 +1425,8 @@ plans the engine test and tournament runner.
     names players used (research in the parent repo; add names as
     players ask, never crowd-sourced), each a 16-square `pattern` (a
     letter, `?` or a set such as `[CD]`), most specific first, mirror
-    images matching (`setupName`); `main` ones are single setups the
-    menu's Named section puts on the board (Omar, `BUILT_IN_SETUP`, as
+    images matching (`setupName`); `main` ones are single setups still
+    played as such, which the menu's Named section puts on the board (Omar, `BUILT_IN_SETUP`, as
     `ARIMAA_COM_SETUPS` by color) and Settings offers as defaults. The
     setup explorer shows a row's name, and presets can't take a named
     setup's name (`isNamedSetup`).
