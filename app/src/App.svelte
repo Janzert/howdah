@@ -379,7 +379,7 @@
       // the board falls behind on do.
       const hooks = animHooks(u.view.turn != null);
       for (const m of u.earlier) model.apply(m.pieces, m.animation, hooks);
-      model.apply(u.view.position.pieces, u.animation, hooks, u.animationBudgetMs);
+      model.apply(u.view.position.pieces, u.animation, hooks, u.animationBudgetMs, u.animationTogether);
       if (ended) {
         // Whose result it is: the lone human's, or a test's engine under test.
         const side = loneHuman(u.view) ?? u.view.testGame?.tested;

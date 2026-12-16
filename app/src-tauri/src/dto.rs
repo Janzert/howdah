@@ -1050,6 +1050,9 @@ pub struct SessionUpdate {
     /// waits behind it, the rest of its animation fits into this.
     #[ts(type = "number | null")]
     pub animation_budget_ms: Option<u64>,
+    /// Slide every piece of `animation` at once rather than one after
+    /// another: a setup rearranged in one go (`setup_set`).
+    pub animation_together: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, TS)]

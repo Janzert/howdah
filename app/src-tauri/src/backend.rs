@@ -129,6 +129,20 @@ pub fn emit_moves(
         earlier,
         animation,
         animation_budget_ms: budget.map(|d| d.as_millis() as u64),
+        animation_together: false,
+    };
+    emit(events, GAME_CHANGED, update);
+}
+
+/// [`emit_session`] for an animation whose pieces all slide at once
+/// (`SessionUpdate.animation_together`).
+fn emit_together(events: &Events, session: &Session, animation: Vec<AnimStep>) {
+    let update = SessionUpdate {
+        view: session.view(),
+        earlier: Vec::new(),
+        animation,
+        animation_budget_ms: None,
+        animation_together: true,
     };
     emit(events, GAME_CHANGED, update);
 }
@@ -560,7 +574,14 @@ impl Backend {
     }
 
     pub fn setup_set(&self, id: SessionId, key: &str) -> Result<(), ApiError> {
-        self.mutate(id, |s| s.setup_set(key))
+        let handle = self.handle(id)?;
+        {
+            let mut session = handle.lock();
+            let animation = session.setup_set(key)?;
+            emit_together(&handle.events, &session, animation);
+        }
+        handle.controller.poke();
+        Ok(())
     }
 
     pub fn commit_setup(&self, id: SessionId) -> Result<(), ApiError> {

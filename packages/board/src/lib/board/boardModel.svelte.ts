@@ -32,6 +32,8 @@ export const MAX_BEHIND = 6;
 export const INSTANT_GAP_MS = 150;
 /** Slide duration per step when replaying the route of a dropped piece. */
 export const ROUTE_STEP_MS = 110;
+/** A slide of every piece at once takes this many steps' time. */
+export const TOGETHER_STEPS = 2;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
@@ -42,6 +44,8 @@ interface QueuedUpdate {
   hooks: AnimHooks;
   /** Longest the animation may take (the move's time off the clock). */
   budgetMs: number | null;
+  /** Slide every piece at once (a setup rearranged in one go). */
+  together: boolean;
 }
 
 const STRENGTH: PieceKind[] = ['rabbit', 'cat', 'dog', 'horse', 'camel', 'elephant'];
@@ -155,8 +159,10 @@ export class BoardModel {
    * waiting, the rest of this one's animation is fitted into it, so the
    * display keeps up with play; until then it plays at the usual speed,
    * however quick the move was (the next may be a while coming).
+   * With `together`, every piece slides at once (a setup rearranged in one
+   * go), taking `TOGETHER_STEPS` steps' time; it has no captures.
    */
-  apply(final: PieceView[], anim: AnimStep[], hooks: AnimHooks = {}, budgetMs: number | null = null) {
+  apply(final: PieceView[], anim: AnimStep[], hooks: AnimHooks = {}, budgetMs: number | null = null, together = false) {
     if (anim.length === 0) {
       if (samePosition(final, this.target)) {
         this.target = final;
@@ -167,7 +173,7 @@ export class BoardModel {
       return;
     }
     this.target = final;
-    this.queue.push({ final, anim, hooks, budgetMs });
+    this.queue.push({ final, anim, hooks, budgetMs, together });
     if (!this.animating) this.drain();
   }
 
@@ -269,6 +275,17 @@ export class BoardModel {
     const colors = new Map(
       [...this.pieces, ...anim.flatMap((a) => a.restored ?? [])].map((p) => [p.id, p.piece.color]),
     );
+    if (item.together) {
+      this.updateSpeed(1);
+      this.stepMs *= TOGETHER_STEPS;
+      hooks.onSlide?.(true);
+      for (const a of anim) {
+        const p = this.find(a.id);
+        if (p) p.square = a.to;
+      }
+      await sleep(this.stepMs);
+      return;
+    }
     const units = frozenUnits(anim, colors);
     let frozen = new Map<number, boolean>();
     for (const [i, a] of anim.entries()) {

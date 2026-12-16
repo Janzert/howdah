@@ -18,4 +18,9 @@ earlier: Array<QueuedMove>, animation: Array<AnimStep>,
  * For a live move: how long it took off the clock. Once a later move
  * waits behind it, the rest of its animation fits into this.
  */
-animationBudgetMs: number | null, };
+animationBudgetMs: number | null, 
+/**
+ * Slide every piece of `animation` at once rather than one after
+ * another: a setup rearranged in one go (`setup_set`).
+ */
+animationTogether: boolean, };

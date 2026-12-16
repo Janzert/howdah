@@ -14,7 +14,8 @@ young).
   mirror image or the starting arrangement, and pieces can still be
   swapped before confirming. Save the arrangement on the board under a
   name; presets can be renamed, replaced and deleted there, and one
-  preset sets up either color.
+  preset sets up either color. A setup picked there slides all its
+  pieces at once.
 - Time controls explain themselves: hovering over a field of one
   (`15s/2m30s/100/0/1h/2m30s`) in the game lists, the line above the
   move list, a watched game or an engine test says what it means ("15

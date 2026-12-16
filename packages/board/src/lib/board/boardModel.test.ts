@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnimStep, Color, PieceKind, PieceView } from '../types';
-import { BoardModel, INSTANT_GAP_MS, MAX_BEHIND, ROUTE_STEP_MS, STEP_MS } from './boardModel.svelte';
+import { BoardModel, INSTANT_GAP_MS, MAX_BEHIND, ROUTE_STEP_MS, STEP_MS, TOGETHER_STEPS } from './boardModel.svelte';
 
 // One gold rabbit, id 1, walking up the a-file one square per "move".
 const rabbit = (square: number): PieceView[] => [
@@ -128,6 +128,35 @@ describe('BoardModel', () => {
       [slide(1, 35, 34), slide(2, 43, 35)],
     );
     expect(rabbitFrozen()).toBe(false);
+  });
+
+  it('slides every piece at once when asked to, with one sound', async () => {
+    const pv = (id: number, kind: PieceKind, square: number): PieceView => ({
+      id,
+      piece: { color: 'gold', kind },
+      square,
+      frozen: false,
+    });
+    const slide = (id: number, from: number, to: number): AnimStep => ({
+      id,
+      from,
+      to,
+      captured: null,
+      restored: null,
+      mover: 'gold',
+    });
+    const m = new BoardModel();
+    m.snap([pv(1, 'horse', 8), pv(2, 'rabbit', 0), pv(3, 'dog', 9), pv(4, 'rabbit', 1)]);
+    const onSlide = vi.fn();
+    const after = [pv(1, 'horse', 0), pv(2, 'rabbit', 8), pv(3, 'dog', 1), pv(4, 'rabbit', 9)];
+    m.apply(after, [slide(1, 8, 0), slide(2, 0, 8), slide(3, 9, 1), slide(4, 1, 9)], { onSlide }, null, true);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(m.pieces.map((p) => p.square)).toEqual([0, 8, 1, 9]);
+    expect(m.stepMs).toBe(TOGETHER_STEPS * STEP_MS);
+    expect(onSlide.mock.calls).toEqual([[true]]);
+    expect(m.animating).toBe(true);
+    await vi.advanceTimersByTimeAsync(TOGETHER_STEPS * STEP_MS);
+    expect(m.animating).toBe(false);
   });
 
   it('animates a move and settles on the final position', async () => {

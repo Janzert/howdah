@@ -1408,8 +1408,10 @@ plans the engine test and tournament runner.
     preset serves both colors; `setupKey` reads a side's from the
     view). Picking one calls `setup_set` (`Session::setup_set`, via
     `howdah_arimaa::parse_setup_key`), which slides the draft's pieces
-    to the new squares, keeping ids; App's `commit` remembers the
-    setup confirmed.
+    to the new squares, keeping ids, and sends the update with
+    `SessionUpdate.animationTogether`, which `BoardModel.apply`'s
+    `together` slides all at once in `TOGETHER_STEPS` steps' time with
+    one sound; App's `commit` remembers the setup confirmed.
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box
