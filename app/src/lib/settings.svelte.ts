@@ -6,6 +6,7 @@ import { findBoardTheme, findPieceSet, splitThemeId } from '@howdah/board/theme'
 import type { Coordinates, HoverInput } from '@howdah/board/types';
 import type { AnalysisMode } from './bindings/AnalysisMode';
 import type { ChatPresence } from './chatroom';
+import { isSetupKey } from './setupPresets';
 
 export type { Coordinates, HoverInput };
 /** Times in the move list: none, each move's time, or the time from the
@@ -50,6 +51,9 @@ export interface SettingsData {
   /** After a turn's fourth step, keep entering steps for the other side
    * (the turn is finished, as a plan when it's your move in a match). */
   continueTurns: boolean;
+  /** The setup a setup being entered starts from (a key,
+   * `lib/setupPresets.ts`); null for arimaa.com's default. */
+  defaultSetup: string | null;
   /** Turn the board so a lone human player is at the bottom when a game starts. */
   humanAtBottom: boolean;
   /** Open new boards in windows of their own rather than as panels in
@@ -98,6 +102,7 @@ export const DEFAULTS: SettingsData = {
   stepMs: STEP_MS,
   hoverInput: 'off',
   continueTurns: true,
+  defaultSetup: null,
   humanAtBottom: true,
   boardsInWindows: false,
   analysisEngine: null,
@@ -161,6 +166,7 @@ export function parse(stored: string | null, legacy: { theme: string | null; mut
     s.stepMs = Math.round(Math.min(MAX_STEP_MS, Math.max(0, raw.stepMs)));
   }
   if (typeof raw.continueTurns === 'boolean') s.continueTurns = raw.continueTurns;
+  if (typeof raw.defaultSetup === 'string' && isSetupKey(raw.defaultSetup)) s.defaultSetup = raw.defaultSetup;
   if (typeof raw.humanAtBottom === 'boolean') s.humanAtBottom = raw.humanAtBottom;
   if (typeof raw.boardsInWindows === 'boolean') s.boardsInWindows = raw.boardsInWindows;
   if (typeof raw.analysisEngine === 'string') s.analysisEngine = raw.analysisEngine;
@@ -270,6 +276,13 @@ class Settings {
   }
   set continueTurns(v: boolean) {
     this.update({ continueTurns: v });
+  }
+
+  get defaultSetup() {
+    return this.#data.defaultSetup;
+  }
+  set defaultSetup(v: string | null) {
+    this.update({ defaultSetup: v });
   }
 
   get humanAtBottom() {

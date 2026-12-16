@@ -202,6 +202,9 @@ pub struct Backend {
     /// Held while a session picks and opens a test game to follow, so
     /// sessions following one test pick different games.
     following: tokio::sync::Mutex<()>,
+    /// The setup drafts start from, as the frontend's setting has it (a
+    /// key; `None`, arimaa.com's default): given to every session.
+    default_setup: Mutex<Option<String>>,
     /// The game database.
     library: Arc<Library>,
     /// Analysis files imported from chat links whose runs go on.
@@ -233,6 +236,7 @@ impl Backend {
             puzzles: PuzzleBook::new(),
             tourney: Arc::new(Tourney::new(howdah_tourney::default_data_dir(), events.clone())),
             following: tokio::sync::Mutex::new(()),
+            default_setup: Mutex::new(None),
             library: Arc::new(Library::open(None)),
             links: Arc::new(crate::analysis_link::LinkStore::load(None)),
             base: crate::base::Base::default(),
@@ -346,7 +350,11 @@ impl Backend {
     /// Starts session `id` with an empty game.
     fn start_session(&self, id: SessionId) {
         let events: Events = Arc::new(SessionEvents { id, inner: self.events.clone() });
-        let session = Arc::new(Mutex::new(Session::new()));
+        let mut session = Session::new();
+        let default = self.default_setup.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // The key was checked as it was set.
+        let _ = session.set_default_setup(default);
+        let session = Arc::new(Mutex::new(session));
         let controller = controller::spawn(events.clone(), session.clone(), self.engines.clone());
         let handle = Arc::new(SessionHandle {
             session,
@@ -1017,6 +1025,24 @@ impl Backend {
     /// Whether the chat room's panel is in view (it's asked more often).
     pub fn set_chatroom_active(&self, active: bool) {
         self.gameroom.chat.set_active(active);
+    }
+
+    /// Sets the setup every session's drafts start from (a key, as
+    /// `parse_setup_key` reads it; `None` for arimaa.com's default). Drafts
+    /// still as they started take it at once.
+    pub fn set_default_setup(&self, key: Option<String>) -> Result<(), ApiError> {
+        if let Some(key) = &key {
+            crate::session::check_setup_key(key)?;
+        }
+        *self.default_setup.lock().unwrap_or_else(|e| e.into_inner()) = key.clone();
+        let handles: Vec<_> = self.sessions().values().cloned().collect();
+        for handle in handles {
+            let mut session = handle.lock();
+            if session.set_default_setup(key.clone())? {
+                emit_session(&handle.events, &session, Vec::new(), None);
+            }
+        }
+        Ok(())
     }
 
     pub fn set_chatroom_auto_leave(&self, on: bool) {
@@ -1986,6 +2012,7 @@ impl Backend {
                 self.set_chatroom_active(arg(args, "active")?);
                 ok(())
             }
+            "set_default_setup" => ok(self.set_default_setup(arg(args, "key")?)?),
             "set_chatroom_auto_leave" => {
                 self.set_chatroom_auto_leave(arg(args, "on")?);
                 ok(())

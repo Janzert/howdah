@@ -1,10 +1,12 @@
 <script lang="ts">
   // The Setups menu beside Confirm setup: put a saved preset, the setup
-  // last confirmed with this color, its mirror image or the starting
-  // arrangement on the board, then keep swapping pieces before
+  // last confirmed with this color, its mirror image or the default setup
+  // (Settings) on the board, then keep swapping pieces before
   // confirming; and save the arrangement on the board as a preset.
   import type { SessionView } from './bindings/SessionView';
+  import { settings } from './settings.svelte';
   import {
+    ARIMAA_COM_SETUPS,
     deletePreset,
     lastSetup,
     mirrorKey,
@@ -22,10 +24,9 @@
   }
   let { view, onPick }: Props = $props();
 
-  /** Howdah's starting arrangement (`default_setup`). */
-  const STARTING = 'RRRRRRRRHDCMECDH';
-
   const color = $derived(view.position.sideToMove);
+  /** The setup setups start from: the setting's, else arimaa.com's. */
+  const defaultKey = $derived(settings.defaultSetup ?? ARIMAA_COM_SETUPS[color]);
   const current = $derived(setupKey(view.position.pieces, color));
 
   let open = $state(false);
@@ -155,8 +156,14 @@
         </button>
       {/if}
       <button role="menuitem" disabled={!current} onclick={() => current && pick(mirrorKey(current))}> Mirror </button>
-      <button role="menuitem" disabled={current === STARTING} onclick={() => pick(STARTING)}>
-        Starting arrangement
+      <button
+        role="menuitem"
+        disabled={current === defaultKey}
+        onclick={() => pick(defaultKey)}
+        aria-label="Default setup"
+        title="The setup boards start from (chosen in Settings)"
+      >
+        Default setup
       </button>
       <hr />
       <form class="save" onsubmit={save}>

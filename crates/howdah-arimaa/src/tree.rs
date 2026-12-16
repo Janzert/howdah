@@ -1148,13 +1148,13 @@ mod tests {
         }
     }
     use crate::WinReason;
-    use crate::setup::default_setup;
+    use crate::setup::standard_setup;
 
     /// A tree with both default setups played; returns the node after them.
     fn started() -> (GameTree, NodeId) {
         let mut t = GameTree::new();
-        let g = t.add_setup(GameTree::ROOT, default_setup(Color::Gold)).unwrap();
-        let s = t.add_setup(g, default_setup(Color::Silver)).unwrap();
+        let g = t.add_setup(GameTree::ROOT, standard_setup(Color::Gold)).unwrap();
+        let s = t.add_setup(g, standard_setup(Color::Silver)).unwrap();
         (t, s)
     }
 
@@ -1191,7 +1191,7 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(t.len(), 5);
         // A setup in another order is the same setup.
-        let mut reversed = default_setup(Color::Gold);
+        let mut reversed = standard_setup(Color::Gold);
         reversed.reverse();
         let g = t.add_setup(GameTree::ROOT, reversed).unwrap();
         assert_eq!(t[GameTree::ROOT].children(), &[g]);
@@ -1291,8 +1291,8 @@ mod tests {
     #[test]
     fn game_round_trip() {
         let mut g = Game::new();
-        g.play_setup(default_setup(Color::Gold)).unwrap();
-        g.play_setup(default_setup(Color::Silver)).unwrap();
+        g.play_setup(standard_setup(Color::Gold)).unwrap();
+        g.play_setup(standard_setup(Color::Silver)).unwrap();
         g.play_notation("Ee2n Ee3n").unwrap();
         g.end_game(GameResult { winner: Color::Gold, reason: WinReason::Timeout }).unwrap();
         let (mut t, last) = GameTree::from_game(&g);
@@ -1315,12 +1315,12 @@ mod tests {
             t.add_notation(GameTree::ROOT, "Ra7 Eb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Mb2 Cc2 Dd2 Re2 Cf2 Dg2 Hh2");
         assert!(g.is_err(), "a7 isn't a home square");
         let g = t
-            .add_notation(GameTree::ROOT, &notation::format_placements(&default_setup(Color::Gold)))
+            .add_notation(GameTree::ROOT, &notation::format_placements(&standard_setup(Color::Gold)))
             .unwrap();
-        let s = t.add_notation(g, &notation::format_placements(&default_setup(Color::Silver))).unwrap();
+        let s = t.add_notation(g, &notation::format_placements(&standard_setup(Color::Silver))).unwrap();
         assert_eq!(t[s].result(), None);
         assert_eq!(t.begin_turn(GameTree::ROOT).err(), Some(GameError::ExpectedSetup));
-        assert_eq!(t.add_setup(s, default_setup(Color::Gold)), Err(GameError::ExpectedTurn));
+        assert_eq!(t.add_setup(s, standard_setup(Color::Gold)), Err(GameError::ExpectedTurn));
     }
 
     #[test]

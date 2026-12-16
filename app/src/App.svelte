@@ -321,6 +321,9 @@
     api.setContinueTurns(settings.continueTurns).catch(() => {});
   });
   $effect(() => {
+    api.setDefaultSetup(settings.defaultSetup).catch(() => {});
+  });
+  $effect(() => {
     const engine = analysisEngine(engines, settings.analysisEngine)?.id ?? null;
     api.setAnalysisSource(settings.analysisSource, engine).catch(() => {});
   });

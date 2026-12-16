@@ -795,13 +795,13 @@ fn parse_games(text: &str) -> Result<Vec<(usize, GameRecord)>, RecordError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::setup::default_setup;
+    use crate::setup::standard_setup;
 
     fn setups() -> String {
         format!(
             "1g {}\n1s {}\n",
-            notation::format_placements(&default_setup(Color::Gold)),
-            notation::format_placements(&default_setup(Color::Silver))
+            notation::format_placements(&standard_setup(Color::Gold)),
+            notation::format_placements(&standard_setup(Color::Silver))
         )
     }
 

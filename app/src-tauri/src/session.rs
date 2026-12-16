@@ -35,8 +35,8 @@ use std::time::{Duration, Instant};
 use howdah_arimaa::{
     Annotation, Color, DEFAULT_SETUP_MINIMUM, Game, GameError, GameRecord, GameResult, GameTree, Glyph, Move,
     NodeId, Placement, Position, Rounding, Route, SETUP_MINIMUM_TAG, Square, StartPosition, Step, StepEffect,
-    StepKind, TimeControl, Turn, TurnBuilder, ViewerGame, WinReason, check_start_position, default_setup,
-    is_viewer_vars, parse_setup_key, validate_setup,
+    StepKind, TimeControl, Turn, TurnBuilder, ViewerGame, WinReason, check_start_position, is_viewer_vars,
+    parse_setup_key, starting_setup, validate_setup,
 };
 
 use howdah_arimaa::notation;
@@ -574,6 +574,9 @@ pub struct Session {
     turn: Option<TurnBuilder>,
     /// Setup being arranged, present when `cursor` is the last ply and a setup is due.
     setup_draft: Option<Vec<Placement>>,
+    /// The setup a draft starts from (a key, `parse_setup_key`), the
+    /// user's choice; `None` is arimaa.com's default (`starting_setup`).
+    default_setup: Option<String>,
     ids: Vec<IdMap>,
     matchup: Option<Match>,
     end_detail: Option<String>,
@@ -697,6 +700,7 @@ impl Session {
             cursor,
             turn: None,
             setup_draft: None,
+            default_setup: None,
             ids: Vec::new(),
             matchup: None,
             end_detail: None,
@@ -734,6 +738,7 @@ impl Session {
         let engine_authors = std::mem::take(&mut self.engine_authors);
         let preferred = (self.preferred_source.take(), self.preferred_engine.take());
         let (mode, budget) = (self.analysis_mode, self.analysis_budget);
+        let default_setup = self.default_setup.take();
         // In a server's game, the server's results are the game's.
         let mut tree = tree;
         tree.set_repetition_immobilization(!matchup.as_ref().is_some_and(Match::server_clock));
@@ -747,6 +752,8 @@ impl Session {
         (self.preferred_source, self.preferred_engine) = preferred;
         (self.analysis_mode, self.analysis_budget) = (mode, budget);
         self.matchup = matchup;
+        self.default_setup = default_setup;
+        self.setup_draft = None;
         self.refresh();
         // A run over the game ends with its game; the new game gets one
         // of its own (not into an online game the user plays, where
@@ -1071,7 +1078,7 @@ impl Session {
             self.setup_draft = None;
         } else if self.setup_draft.is_none() {
             let side = self.game.current_position().side_to_move();
-            self.setup_draft = Some(default_setup(side));
+            self.setup_draft = Some(self.draft_start(side));
         }
     }
 
@@ -3562,6 +3569,36 @@ impl Session {
         Ok(())
     }
 
+    /// Where a setup draft for `side` starts: the chosen default, else
+    /// arimaa.com's.
+    fn draft_start(&self, side: Color) -> Vec<Placement> {
+        self.default_setup
+            .as_deref()
+            .and_then(|key| parse_setup_key(side, key))
+            .filter(|p| validate_setup(side, p).is_ok())
+            .unwrap_or_else(|| starting_setup(side))
+    }
+
+    /// Sets the setup drafts start from (`None`: arimaa.com's default). A
+    /// draft still as it started takes the new one; gives whether it did.
+    pub fn set_default_setup(&mut self, key: Option<String>) -> Result<bool, ApiError> {
+        if let Some(key) = &key {
+            check_setup_key(key)?;
+        }
+        let untouched = self.setup_draft.as_ref().and_then(|d| {
+            let side = d.first()?.piece.color;
+            same_placements(d, &self.draft_start(side)).then_some(side)
+        });
+        self.default_setup = key;
+        match untouched {
+            Some(side) => {
+                self.setup_draft = Some(self.draft_start(side));
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
     /// Swaps two pieces in the setup draft.
     pub fn setup_swap(&mut self, a: Square, b: Square) -> Result<Vec<AnimStep>, ApiError> {
         self.require_input()?;
@@ -4159,9 +4196,57 @@ pub(crate) fn position_view(pos: &Position, ids: &IdMap) -> PositionView {
     PositionView { side_to_move: pos.side_to_move(), pieces, short: pos.to_short_string() }
 }
 
+/// Refuses a setup key (`parse_setup_key`) that isn't a whole side's setup.
+pub fn check_setup_key(key: &str) -> Result<(), ApiError> {
+    let placements = parse_setup_key(Color::Gold, key)
+        .ok_or_else(|| ApiError::illegal(format!("not a setup: {key:?}")))?;
+    validate_setup(Color::Gold, &placements).map_err(ApiError::illegal)
+}
+
+/// Whether two setups put the same pieces on the same squares, in any order.
+fn same_placements(a: &[Placement], b: &[Placement]) -> bool {
+    a.len() == b.len() && a.iter().all(|p| b.contains(p))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A session whose setups start as the tests were written: the
+    /// standard setup, elephants on e2 and e7.
+    fn test_session() -> Session {
+        let mut s = Session::new();
+        s.set_default_setup(Some(STANDARD.into())).unwrap();
+        s
+    }
+
+    const STANDARD: &str = "RRRRRRRRHDCMECDH";
+
+    #[test]
+    fn setups_start_from_arimaa_coms_default_or_the_chosen_one() {
+        let kind_at = |s: &Session, at: &str| {
+            s.view().position.pieces.iter().find(|p| p.square == sq(at)).map(|p| p.piece.kind)
+        };
+        let mut s = Session::new();
+        assert_eq!(kind_at(&s, "d2"), Some(howdah_arimaa::PieceKind::Elephant));
+        assert_eq!(kind_at(&s, "e2"), Some(howdah_arimaa::PieceKind::Camel));
+        // An untouched draft takes a new default at once.
+        assert!(s.set_default_setup(Some("RRRDDRRRRHCMECHR".into())).unwrap());
+        assert_eq!(kind_at(&s, "d1"), Some(howdah_arimaa::PieceKind::Dog));
+        // One the user has changed keeps their changes.
+        s.setup_swap(sq("a1"), sq("b2")).unwrap();
+        assert!(!s.set_default_setup(None).unwrap());
+        assert_eq!(kind_at(&s, "a1"), Some(howdah_arimaa::PieceKind::Horse));
+        assert!(s.set_default_setup(Some("RRRR".into())).is_err());
+        // Silver's draft reads the key from its own side, and a new game
+        // keeps the choice.
+        s.commit_setup().unwrap();
+        assert_eq!(kind_at(&s, "d7"), Some(howdah_arimaa::PieceKind::Camel), "arimaa.com's silver default");
+        s.set_default_setup(Some("RRRDDRRRRHCMECHR".into())).unwrap();
+        assert_eq!(kind_at(&s, "d8"), Some(howdah_arimaa::PieceKind::Dog));
+        s.new_game();
+        assert_eq!(kind_at(&s, "d1"), Some(howdah_arimaa::PieceKind::Dog));
+    }
     use crate::dto::PvTurn;
 
     #[test]
@@ -4180,7 +4265,7 @@ mod tests {
 
     #[test]
     fn a_set_position_lists_its_setups() {
-        let mut s = Session::new();
+        let mut s = test_session();
         assert!(s.view().start_setups.is_empty());
         s.load("[Position \"s [    e          r                                R           E   ]\"]\n\n")
             .unwrap();
@@ -4202,7 +4287,7 @@ mod tests {
 
     #[test]
     fn a_pass_is_only_for_analysis() {
-        let mut s = Session::new();
+        let mut s = test_session();
         assert!(!s.view().can_pass, "not during the setups");
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
@@ -4224,7 +4309,7 @@ mod tests {
 
     #[test]
     fn new_session_starts_with_gold_setup_draft() {
-        let s = Session::new();
+        let s = test_session();
         let v = s.view();
         assert_eq!(v.phase, Phase::Setup);
         assert_eq!(v.position.pieces.len(), 16);
@@ -4232,7 +4317,7 @@ mod tests {
 
     #[test]
     fn setup_swap_and_commit() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let e = id_at(&s.view(), "e2");
         let anim = s.setup_swap(sq("e2"), sq("a1")).unwrap();
         assert_eq!(anim[0].id, e);
@@ -4248,7 +4333,7 @@ mod tests {
 
     #[test]
     fn setup_set_rearranges_the_draft() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let e = id_at(&s.view(), "e2");
         let a1 = id_at(&s.view(), "a1");
         let anim = s.setup_set("RRRDDRRRRHCMECHR").unwrap();
@@ -4273,7 +4358,7 @@ mod tests {
 
     #[test]
     fn steps_keep_ids_and_commit() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         let e = id_at(&s.view(), "e2");
@@ -4299,7 +4384,7 @@ mod tests {
 
     #[test]
     fn route_follows_the_dragged_path() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         let squares = |v: Vec<Square>| v.iter().map(|q| q.to_string()).collect::<Vec<_>>().join(" ");
@@ -4322,7 +4407,7 @@ mod tests {
 
     #[test]
     fn enemy_drop_two_away_flips_through_the_vacated_square() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.new_game_from(&set_start("Ed4 Ra1 cd5 rh8", Color::Gold, 2)).unwrap();
         s.try_step(sq("d4"), sq("d3")).unwrap();
         let c4 = s.legal_targets(sq("d5")).into_iter().find(|t| t.to == sq("c4")).unwrap();
@@ -4338,7 +4423,7 @@ mod tests {
 
     #[test]
     fn multi_step_targets_have_distances() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         let targets = s.legal_targets(sq("e2"));
@@ -4350,7 +4435,7 @@ mod tests {
 
     #[test]
     fn a_third_repetition_names_the_earlier_moves() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         // Horses shuffle back to the position after the setups twice.
@@ -4373,7 +4458,7 @@ mod tests {
 
     #[test]
     fn games_from_a_set_position() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let bad = set_start("Ra2 Dc3 rh7", Color::Gold, 2);
         let err = s.new_game_from(&bad).unwrap_err();
         assert!(err.message.contains("Gold dog alone on trap c3"), "{}", err.message);
@@ -4407,7 +4492,7 @@ mod tests {
             Some("the move repeats a position for the third time (as after the start and 14g)")
         );
         // Records from a set position load and open at the start.
-        let mut t = Session::new();
+        let mut t = test_session();
         t.load_record_from_start(GameRecord::parse(&s.export(false)).unwrap());
         assert_eq!((t.view().ply, t.view().moves.len()), (0, s.tree.main_line().len() - 1));
     }
@@ -4429,7 +4514,7 @@ mod tests {
 
     #[test]
     fn solving_a_puzzle() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(PUZZLE).unwrap();
         let p = puzzle(&s);
         assert_eq!(
@@ -4467,13 +4552,13 @@ mod tests {
 
     #[test]
     fn a_win_solves_a_puzzle_and_the_answer_can_be_shown() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(PUZZLE).unwrap();
         // Goal at once, faster than the solution.
         play(&mut s, &[("a5", "a6"), ("a6", "a7"), ("a7", "a8")]);
         assert_eq!(puzzle(&s).status, PuzzleStatus::Solved);
 
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(PUZZLE).unwrap();
         play(&mut s, &[("a5", "b5")]);
         s.show_puzzle_answer().unwrap();
@@ -4491,7 +4576,7 @@ mod tests {
 
     #[test]
     fn a_puzzle_without_its_answer_is_open() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load("&movelist=1w Ra5 Ee1%0d1b rh7 eh8%0d2w \n&side=w\n").unwrap();
         let p = puzzle(&s);
         assert_eq!((p.status, p.has_solution), (PuzzleStatus::Open, false));
@@ -4504,7 +4589,7 @@ mod tests {
 
     #[test]
     fn a_match_from_a_set_position() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let start = set_start("Ra2 Hb2 hg7 rh7", Color::Gold, 2);
         s.start_match_from([Player::Human, engine("e")], [None, None], false, Some(&start)).unwrap();
         assert_eq!(s.engine_turn(), None, "gold, a human, moves first");
@@ -4520,7 +4605,7 @@ mod tests {
 
     #[test]
     fn net_null_turn_cannot_commit() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         s.try_step(sq("e2"), sq("e3")).unwrap();
@@ -4536,7 +4621,7 @@ mod tests {
 
     #[test]
     fn navigation_animates_single_moves() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         assert_eq!(s.view().ply, 10);
         // 4g hg3w hf3x Eg4s Eg3n: the horse is captured on f3.
@@ -4554,7 +4639,7 @@ mod tests {
 
     #[test]
     fn move_from_earlier_ply_adds_a_branch() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(2).unwrap();
         assert_eq!(s.view().moves_after_cursor, 8);
@@ -4580,7 +4665,7 @@ mod tests {
 
     /// The sample game with a variation for 2g (Ha2n) and one inside it.
     fn with_variations() -> Session {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(2).unwrap();
         s.try_step(sq("a2"), sq("a3")).unwrap();
@@ -4764,7 +4849,7 @@ mod tests {
 
     #[test]
     fn loaded_games_name_their_players() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load("[Gold \"alice\"]\n\n1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2\n")
             .unwrap();
         assert_eq!(s.view().tag_names, [Some("alice".to_string()), None]);
@@ -4776,7 +4861,7 @@ mod tests {
 
     #[test]
     fn loaded_games_describe_themselves() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let setup = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2\n";
         s.load(&format!(
             "[Event \"Casual game\"]\n[Date \"2014.01.04\"]\n[TimeControl \"2m/2m/100\"]\n\
@@ -4800,12 +4885,12 @@ mod tests {
 
     #[test]
     fn records_can_open_at_the_start() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load_record_from_start(GameRecord::parse(SAMPLE).unwrap());
         let v = s.view();
         assert_eq!(v.ply, 2, "after both setups");
         assert!(s.line.len() > 3, "the whole game is on the line");
-        let mut s = Session::new();
+        let mut s = test_session();
         let setup = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2\n";
         s.load_record_from_start(GameRecord::parse(setup).unwrap());
         assert_eq!(s.view().ply, 1, "a game shorter than its setups shows its end");
@@ -4813,19 +4898,19 @@ mod tests {
 
     #[test]
     fn loaded_variations_export_in_full() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let mut text = SAMPLE.lines().take(3).collect::<Vec<_>>().join("\n");
         text.push_str(" {first} !?\n");
         s.load(&text).unwrap();
         assert!(s.export(false).contains("{first}"));
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         assert_eq!(s.export(false), Game::parse(SAMPLE).unwrap().to_record(), "a plain game stays plain");
     }
 
     #[test]
     fn capture_during_turn_entry() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(6).unwrap(); // gold to move: E on g4, silver horse on g3
         let anim = s.try_step(sq("g3"), sq("f3")).unwrap();
@@ -4836,7 +4921,7 @@ mod tests {
     #[test]
     fn last_move_and_captures() {
         use howdah_arimaa::PieceKind;
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(2).unwrap();
         assert_eq!(s.view().last_move, None, "setups have no last move");
@@ -4865,7 +4950,7 @@ mod tests {
 
     #[test]
     fn move_replay_animates_the_shown_move() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(2).unwrap();
         assert!(s.move_replay().is_none(), "setups aren't replayed");
@@ -4888,7 +4973,7 @@ mod tests {
 
     #[test]
     fn legal_targets_include_pushes() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(6).unwrap(); // gold to move: E on g4, silver horse on g3
         let targets: Vec<Square> = s.legal_targets(sq("g3")).into_iter().map(|t| t.to).collect();
@@ -4901,12 +4986,12 @@ mod tests {
     }
 
     fn setup_text(color: Color) -> String {
-        howdah_arimaa::notation::format_placements(&default_setup(color))
+        howdah_arimaa::notation::format_placements(&parse_setup_key(color, STANDARD).unwrap())
     }
 
     #[test]
     fn human_vs_engine_turn_taking() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("bot")], [None, None], false);
         let g = s.generation();
         let v = s.view();
@@ -4931,7 +5016,7 @@ mod tests {
 
     #[test]
     fn engine_vs_engine_has_no_draft() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         assert_eq!(s.view().position.pieces.len(), 0);
         assert!(!s.can_input());
@@ -4941,7 +5026,7 @@ mod tests {
 
     #[test]
     fn an_engines_options_for_the_game_can_change_mid_game() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("b")], [None, None], false);
         let g = s.generation();
         let hash = vec![EngineOption { name: "hash".into(), value: "64".into() }];
@@ -4954,7 +5039,7 @@ mod tests {
 
     #[test]
     fn stale_and_illegal_engine_moves() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         let g = s.generation();
         assert!(s.apply_engine_move(g + 1, Color::Gold, 0, &setup_text(Color::Gold)).is_err(), "old game");
@@ -4971,7 +5056,7 @@ mod tests {
 
     #[test]
     fn engine_moves_follow_only_when_watching_live() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         let g = s.generation();
         s.apply_engine_move(g, Color::Gold, 0, &setup_text(Color::Gold)).unwrap();
@@ -4997,7 +5082,7 @@ mod tests {
 
     #[test]
     fn remote_moves_are_played_from_the_servers_list() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         assert!(!s.can_input(), "no setup draft for a remote side");
@@ -5028,7 +5113,7 @@ mod tests {
 
     #[test]
     fn remote_moves_arriving_together_animate_one_after_another() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(4), None).unwrap();
@@ -5048,7 +5133,7 @@ mod tests {
         let anim = s.sync_remote(g, &sample_moves(10), None).unwrap();
         assert_eq!((anim.earlier.len(), s.view().ply), (3, 10));
         // The setups and a first move together (joining at the start): a snap.
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         assert!(s.sync_remote(g, &sample_moves(3), None).unwrap().is_snap());
@@ -5056,7 +5141,7 @@ mod tests {
 
     #[test]
     fn a_shorter_remote_list_takes_moves_back() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(5), None).unwrap();
@@ -5074,7 +5159,7 @@ mod tests {
 
     #[test]
     fn an_illegal_remote_move_is_refused() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         let mut moves = sample_moves(2);
@@ -5087,7 +5172,7 @@ mod tests {
 
     #[test]
     fn a_remote_turn_shows_the_whole_reserve_the_server_capped() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let tc: TimeControl = "2m/6m/100/0/8h/6m".parse().unwrap();
         s.start_match([remote("a"), remote("b")], [Some(tc); 2], false);
         let g = s.generation();
@@ -5117,7 +5202,7 @@ mod tests {
 
     #[test]
     fn the_server_keeps_a_remote_games_clock() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let tc: TimeControl = "1s/0".parse().unwrap();
         s.start_match([remote("a"), remote("b")], [Some(tc); 2], false);
         let g = s.generation();
@@ -5155,7 +5240,7 @@ mod tests {
     /// A human (gold) against a remote opponent, with the sample game's
     /// setups played.
     fn human_vs_remote() -> (Session, u64) {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, remote("opponent")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(2), None).unwrap();
@@ -5172,7 +5257,7 @@ mod tests {
 
     #[test]
     fn the_move_being_played_is_labelled() {
-        let mut s = Session::new();
+        let mut s = test_session();
         assert_eq!(s.view().live_label, None, "no match");
         s.start_match([Player::Human, remote("opponent")], [None, None], false);
         let g = s.generation();
@@ -5189,7 +5274,7 @@ mod tests {
 
     #[test]
     fn a_humans_setup_is_sent() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, remote("opponent")], [None, None], false);
         let g = s.generation();
         assert!(s.plays_live() && s.can_input(), "gold's setup is the human's");
@@ -5377,7 +5462,7 @@ mod tests {
 
     #[test]
     fn spectators_see_takeback_requests_but_dont_answer() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(4), None).unwrap();
@@ -5388,14 +5473,14 @@ mod tests {
         assert!(s.answer_takeback(true).is_err());
         assert_eq!(s.sync_takeback(g, None).unwrap(), None, "not the user's request");
         // And a local game has none.
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, Player::Human], [None, None], true);
         assert!(s.sync_takeback(s.generation(), None).is_err());
     }
 
     #[test]
     fn nothing_played_here_enters_a_watched_game() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(2), None).unwrap();
@@ -5403,14 +5488,14 @@ mod tests {
         s.commit_turn(false).unwrap();
         let v = s.view();
         assert_eq!((v.live_ply, v.sent), (Some(2), None), "the move is a plan");
-        let mut e = Session::new();
+        let mut e = test_session();
         e.start_match([engine("bot"), remote("opponent")], [None, None], false);
         assert_eq!(e.engine_turn(), None, "no engine moves without the server");
     }
 
     #[test]
     fn remote_calls_need_a_remote_game() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("bot")], [None, None], false);
         let g = s.generation();
         assert!(s.sync_remote(g, &sample_moves(1), None).is_err());
@@ -5421,7 +5506,7 @@ mod tests {
 
     #[test]
     fn an_ended_game_gets_the_moves_the_server_reported_late() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(3), None).unwrap();
@@ -5445,7 +5530,7 @@ mod tests {
 
     /// A human (gold) against an engine, with both setups played.
     fn human_vs_engine_started() -> Session {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("bot")], [None, None], false);
         s.commit_setup().unwrap();
         s.apply_engine_move(s.generation(), Color::Silver, 1, &setup_text(Color::Silver)).unwrap();
@@ -5487,7 +5572,7 @@ mod tests {
 
     #[test]
     fn a_step_after_a_full_turn_starts_the_next() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         full_gold_turn(&mut s);
@@ -5538,7 +5623,7 @@ mod tests {
 
     #[test]
     fn backspace_reopens_the_previous_move() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.commit_setup().unwrap();
         s.commit_setup().unwrap();
         full_gold_turn(&mut s);
@@ -5557,7 +5642,7 @@ mod tests {
     /// A human (gold) against an engine with takebacks, after gold's
     /// elephant move and the engine's reply.
     fn takeback_game() -> Session {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("bot")], [None, None], true);
         s.commit_setup().unwrap();
         s.apply_engine_move(s.generation(), Color::Silver, 1, &setup_text(Color::Silver)).unwrap();
@@ -5604,7 +5689,7 @@ mod tests {
 
     #[test]
     fn takebacks_between_engines_undo_one_ply() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], true);
         let g = s.generation();
         s.apply_engine_move(g, Color::Gold, 0, &setup_text(Color::Gold)).unwrap();
@@ -5618,7 +5703,7 @@ mod tests {
 
     #[test]
     fn a_takeback_restores_the_clocks() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("bot")], [Some("30s/2m".parse().unwrap()); 2], true);
         s.commit_setup().unwrap();
         s.apply_engine_move(s.generation(), Color::Silver, 1, &setup_text(Color::Silver)).unwrap();
@@ -5677,7 +5762,7 @@ mod tests {
 
     #[test]
     fn plans_stay_as_analysis_after_the_game_ends() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("b")], [Some("1s/0".parse().unwrap()); 2], false);
         s.commit_setup().unwrap();
         s.apply_engine_move(s.generation(), Color::Silver, 1, &setup_text(Color::Silver)).unwrap();
@@ -5716,7 +5801,7 @@ mod tests {
 
     #[test]
     fn timeouts_and_failures() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("b")], [Some("1s/0".parse().unwrap()); 2], false);
         let v = s.view();
         let clock = v.clock.unwrap();
@@ -5730,7 +5815,7 @@ mod tests {
         );
         assert!(s.view().clock.unwrap().running.is_none());
 
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         let g = s.generation();
         s.engine_failed(g, Color::Gold, "crashed".into());
@@ -5739,7 +5824,7 @@ mod tests {
 
     #[test]
     fn separate_time_controls_per_side() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let gold: TimeControl = "1s/0".parse().unwrap();
         s.start_match([engine("a"), engine("b")], [Some(gold), None], false);
         let clock = s.view().clock.unwrap();
@@ -5757,7 +5842,7 @@ mod tests {
 
     #[test]
     fn match_moves_record_their_times() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         let play = |s: &mut Session, side, ply, text: &str, secs| {
             s.matchup.as_mut().unwrap().turn_started = Instant::now() - Duration::from_secs(secs);
@@ -5777,7 +5862,7 @@ mod tests {
 
     #[test]
     fn a_fractional_time_control_records_milliseconds() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let tc: TimeControl = "2.5s/1m".parse().unwrap();
         s.start_match([engine("a"), engine("b")], [Some(tc); 2], false);
         s.matchup.as_mut().unwrap().turn_started = Instant::now() - Duration::from_millis(1_250);
@@ -5793,7 +5878,7 @@ mod tests {
 
     #[test]
     fn clocks_show_fractions_with_a_short_move_time_off_arimaa_com() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let shows = |s: &Session, t: &str| s.shows_fractions(&t.parse().unwrap());
         assert!(shows(&s, "2.5s/1m"));
         assert!(shows(&s, "5s/1m"), "whole seconds");
@@ -5817,7 +5902,7 @@ mod tests {
 
     #[test]
     fn a_whole_second_time_control_records_milliseconds_too() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let tc: TimeControl = "5s/1m".parse().unwrap();
         s.start_match([engine("a"), engine("b")], [Some(tc); 2], false);
         assert!(s.view().fractional_times);
@@ -5829,7 +5914,7 @@ mod tests {
 
     #[test]
     fn a_finished_games_times_fill_in_the_line() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(3), Some(Duration::from_secs(9))).unwrap();
@@ -5843,7 +5928,7 @@ mod tests {
 
     #[test]
     fn a_loaded_games_clocks_follow_the_shown_move() {
-        let mut s = Session::new();
+        let mut s = test_session();
         // 30 s a move, 2 min reserve, 50% of unused time added, 3 min cap,
         // and a 10 min game limit.
         let tc = "[TimeControl \"30s/2m/50/3m/10m\"]\n\n";
@@ -5886,7 +5971,7 @@ mod tests {
 
     #[test]
     fn past_clocks_round_to_whole_seconds_only_for_arimaa_com() {
-        let mut s = Session::new();
+        let mut s = test_session();
         // Gold's 10.4 s move leaves 19.6 s of its 30 s, all added.
         let moves = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 {[%emt 0:00:20]}\n\
                      1s ra7 rb7 rc7 rd7 re7 rf7 rg7 rh7 ha8 db8 cc8 ed8 me8 cf8 dg8 hh8 {[%emt 0:00:20]}\n\
@@ -5900,7 +5985,7 @@ mod tests {
 
     #[test]
     fn a_finished_matchs_clocks_follow_the_shown_move() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let tc: TimeControl = "1m/5m".parse().unwrap();
         s.start_match([engine("a"), engine("b")], [Some(tc); 2], false);
         let play = |s: &mut Session, side, ply, text: &str, secs| {
@@ -5928,7 +6013,7 @@ mod tests {
     #[test]
     fn the_setup_minute_is_for_humans() {
         let tc: TimeControl = "15s/1m".parse().unwrap();
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("b")], [Some(tc); 2], false);
         assert_eq!(s.view().clock.unwrap().gold.unwrap().move_time_ms, 60_000);
         assert!(!s.export(false).contains("SetupMinimum"), "{}", s.export(false));
@@ -5939,7 +6024,7 @@ mod tests {
         // one it's arimaa.com's minute.
         let setup = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 {[%emt 0:00:25]}\n";
         let reserve = |tags: &str| {
-            let mut s = Session::new();
+            let mut s = test_session();
             s.load(&format!("[TimeControl \"15s/1m\"]\n{tags}\n{setup}")).unwrap();
             s.view().shown_clock.unwrap().gold.unwrap().reserve_ms / 1000
         };
@@ -5955,12 +6040,12 @@ mod tests {
             s.apply_engine_move(s.generation(), side, ply, text).unwrap();
         };
         let reloaded = |tcs: [Option<&str>; 2]| {
-            let mut s = Session::new();
+            let mut s = test_session();
             s.start_match([engine("a"), engine("b")], tcs.map(|t| t.map(|t| t.parse().unwrap())), false);
             play(&mut s, Color::Gold, 0, &setup_text(Color::Gold), 70);
             play(&mut s, Color::Silver, 1, &setup_text(Color::Silver), 90);
             let record = s.export(false);
-            let mut loaded = Session::new();
+            let mut loaded = test_session();
             loaded.load(&record).unwrap();
             let clock = loaded.view().shown_clock.unwrap();
             let side = |v: Option<SideClockView>| v.map(|v| (v.time_control, v.reserve_ms / 1000));
@@ -5979,7 +6064,7 @@ mod tests {
         assert_eq!((gold, silver), (None, Some(("30s/2m".into(), 60))), "gold stays untimed");
 
         // A side's own tag wins over `TimeControl`.
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(
             "[TimeControl \"1m/5m\"]\n[SilverTimeControl \"30s/2m\"]\n\n\
              1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 {[%emt 0:00:05]}\n",
@@ -5992,7 +6077,7 @@ mod tests {
 
     #[test]
     fn game_time_limit_ends_by_score() {
-        let mut s = Session::new();
+        let mut s = test_session();
         // 1 h per move, but a 1 s game limit.
         let tc: TimeControl = "1h/0/100/0/1s".parse().unwrap();
         s.start_match([engine("a"), engine("b")], [Some(tc); 2], false);
@@ -6005,7 +6090,7 @@ mod tests {
 
     #[test]
     fn live_clock_shows_the_last_move_time_and_turns_left() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let tc: TimeControl = "1m/5m/100/0/3t".parse().unwrap();
         s.start_match([engine("a"), engine("b")], [Some(tc); 2], false);
         let clock = s.view().clock.unwrap();
@@ -6027,7 +6112,7 @@ mod tests {
 
     #[test]
     fn past_clock_counts_turns_left() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(
             "[TimeControl \"1m/5m/100/0/40t\"]\n\n\
              1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 {[%emt 0:00:05]}\n",
@@ -6039,7 +6124,7 @@ mod tests {
 
     #[test]
     fn moves_are_timed_without_a_clock() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         assert_eq!(s.last_move_time(), None);
         std::thread::sleep(Duration::from_millis(20));
@@ -6050,7 +6135,7 @@ mod tests {
 
     #[test]
     fn end_match_returns_to_free_play() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([engine("a"), engine("b")], [None, None], false);
         let g = s.generation();
         s.end_match();
@@ -6062,7 +6147,7 @@ mod tests {
 
     #[test]
     fn load_error_has_line() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let err = s.load("1g Ra1\n").unwrap_err();
         assert_eq!(err.line, Some(1));
     }
@@ -6073,7 +6158,7 @@ mod tests {
 
     #[test]
     fn analysis_options_stay_with_the_engine_chosen() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let hash = vec![EngineOption { name: "hash".into(), value: "64".into() }];
         assert!(s.set_analysis_options(hash.clone()).is_err(), "analysis is off");
         analysing(&mut s);
@@ -6095,7 +6180,7 @@ mod tests {
             time_ms: Some(1000),
             runner_up_lead: None,
         };
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, remote("opponent")], [None, None], false);
         let g = s.generation();
         let moves: Vec<String> = [
@@ -6121,7 +6206,7 @@ mod tests {
 
     #[test]
     fn no_analysis_while_playing_online() {
-        let mut s = Session::new();
+        let mut s = test_session();
         analysing(&mut s);
         // Watching an online game: analysis stays on.
         s.start_match([remote("a"), remote("b")], [None, None], false);
@@ -6134,7 +6219,7 @@ mod tests {
         assert!(s.set_analysis(Some(engine.clone())).is_err());
         assert!(s.set_analysis(None).is_ok());
         // Leaving it mid-game keeps analysis off until another game.
-        let mut left = Session::new();
+        let mut left = test_session();
         left.start_match([Player::Human, remote("opponent")], [None, None], false);
         left.end_match();
         assert!(!left.view().analysis_allowed);
@@ -6161,7 +6246,7 @@ mod tests {
 
     #[test]
     fn analysis_targets_the_shown_node() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         assert!(s.analysis_target().is_none(), "off");
         analysing(&mut s);
@@ -6180,7 +6265,7 @@ mod tests {
     }
 
     fn sample_to_sweep() -> Session {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         analysing(&mut s);
         s
@@ -6307,7 +6392,7 @@ mod tests {
 
     #[test]
     fn a_game_in_progress_is_paced_by_the_side_to_move() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         // Joining a game in progress: arimaa.com gives only the last
@@ -6347,7 +6432,7 @@ mod tests {
 
     #[test]
     fn a_sweep_of_a_game_in_progress_follows_its_new_moves() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([remote("a"), remote("b")], [None, None], false);
         let g = s.generation();
         s.sync_remote(g, &sample_moves(4), None).unwrap();
@@ -6688,7 +6773,7 @@ mod tests {
 
     #[test]
     fn analysis_goes_on_after_a_resignation_but_not_a_goal() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         analysing(&mut s);
         s.finish(GameResult { winner: Color::Silver, reason: WinReason::Resignation }, None);
@@ -6717,7 +6802,7 @@ mod tests {
             turns: None,
             pv: None,
         };
-        let mut s = Session::new();
+        let mut s = test_session();
         assert_eq!(s.record_engine_output(line(Color::Gold, "a")).seq, 1);
         s.record_engine_output(line(Color::Silver, "b"));
         for i in 0..OUTPUT_KEPT {
@@ -6738,7 +6823,7 @@ mod tests {
 
     #[test]
     fn a_game_with_no_moves_is_analysed_in_position_mode() {
-        let mut s = Session::new();
+        let mut s = test_session();
         let minute = Some(Duration::from_secs(60));
         s.set_analysis_mode(AnalysisMode::Game, minute, true);
         analysing(&mut s);
@@ -6755,7 +6840,7 @@ mod tests {
         s.set_analysis_mode(AnalysisMode::Game, minute, true);
         assert!(s.view().sweep.is_some());
         // A game in progress is run over from its start.
-        let mut s = Session::new();
+        let mut s = test_session();
         s.set_analysis_mode(AnalysisMode::Game, minute, true);
         s.start_match([remote("a"), remote("b")], [None, None], false);
         analysing(&mut s);
@@ -6805,7 +6890,7 @@ mod tests {
 
     #[test]
     fn analysis_stays_open_without_an_engine() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         let line = |s: &Session| AnalysisLine {
             node: s.cursor_node(),
@@ -6846,7 +6931,7 @@ mod tests {
 
     #[test]
     fn the_shown_source_falls_back_from_the_chosen_one_to_the_last_engine() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         let g = s.generation();
         let at = |s: &Session, depth: &str| AnalysisLine {
@@ -6892,7 +6977,7 @@ mod tests {
 
     #[test]
     fn stored_analysis_keeps_the_deepest_line() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         let node = s.cursor_node();
         let line = |depth: &str| AnalysisLine {
@@ -6939,7 +7024,7 @@ mod tests {
 
     #[test]
     fn add_line_adds_and_shows_a_variation() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(2).unwrap();
         let from = s.cursor_node();
@@ -6971,14 +7056,14 @@ mod tests {
         assert_eq!(s.matchup.as_ref().unwrap().live, live, "nothing played");
         assert_eq!(s.engine_turn(), None, "still the human's turn");
         assert_eq!(s.view().ply, 4);
-        let mut s = Session::new();
+        let mut s = test_session();
         s.start_match([Player::Human, engine("bot")], [None, None], false);
         assert!(s.add_line(GameTree::ROOT, &[setup_text(Color::Gold)]).is_err(), "setups aren't planned");
     }
 
     #[test]
     fn preview_line_shows_the_position_after_it() {
-        let mut s = Session::new();
+        let mut s = test_session();
         s.load(SAMPLE).unwrap();
         s.goto(2).unwrap();
         let from = s.cursor_node();

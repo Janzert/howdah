@@ -1412,6 +1412,15 @@ plans the engine test and tournament runner.
     `SessionUpdate.animationTogether`, which `BoardModel.apply`'s
     `together` slides all at once in `TOGETHER_STEPS` steps' time with
     one sound; App's `commit` remembers the setup confirmed.
+    Drafts start from `Session.default_setup` (a key; `None` is
+    arimaa.com's default, `howdah_arimaa::starting_setup`, from
+    `DEFAULT_SETUP_KEYS`; `standard_setup` is the older HDCMECDH layout
+    the core's tests use as a fixture, and the app's tests set it as the
+    default through `test_session`). The `defaultSetup` setting (Settings'
+    Board section; its preview shows both sides in it) goes to
+    `set_default_setup`, which `Backend` keeps for new sessions and
+    applies to every open one, replacing drafts still as they started;
+    the menu's Default setup item uses it, else `ARIMAA_COM_SETUPS`.
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box

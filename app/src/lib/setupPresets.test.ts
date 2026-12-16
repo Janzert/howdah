@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { PieceKind } from './bindings/PieceKind';
 import type { PieceView } from './bindings/PieceView';
 import {
+  ARIMAA_COM_SETUPS,
   deletePreset,
   isSetupKey,
   lastSetup,
@@ -69,6 +70,12 @@ describe('setup keys', () => {
     expect(setupKey(ps.slice(1), 'gold')).toBeNull();
     ps[0].square = 20;
     expect(setupKey(ps, 'gold')).toBeNull();
+  });
+
+  it("has arimaa.com's defaults, gold's elephant on d2 and silver's on e7", () => {
+    expect(isSetupKey(ARIMAA_COM_SETUPS.gold) && isSetupKey(ARIMAA_COM_SETUPS.silver)).toBe(true);
+    expect(ARIMAA_COM_SETUPS.gold[11]).toBe('E');
+    expect(ARIMAA_COM_SETUPS.silver[12]).toBe('E');
   });
 
   it('mirrors each row', () => {

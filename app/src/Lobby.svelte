@@ -115,6 +115,10 @@
     if (JSON.stringify(names) !== JSON.stringify(testNames)) testNames = names;
     savePref('lobby.testNames', JSON.stringify(names));
   });
+  // Boards the lobby opens start their setups from the chosen default.
+  $effect(() => {
+    api.setDefaultSetup(settings.defaultSetup).catch(() => {});
+  });
   $effect(() => savePref('lobby.gameroomPanels', JSON.stringify(gameroomOpen)));
   $effect(() => savePref('lobby.testPanels', JSON.stringify(testsOpen)));
 

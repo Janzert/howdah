@@ -13,32 +13,32 @@ const board = (page: Page) => page.getByRole('application', { name: 'Arimaa boar
 
 test('starts in gold setup with the gold pieces labelled', async ({ page }) => {
   await freshGame(page);
-  await expect(page.getByText('Gold setup')).toBeVisible();
+  await expect(page.getByText('Gold setup', { exact: true })).toBeVisible();
   // Silver's pieces appear once gold's setup is confirmed.
   await expect(board(page).getByRole('img')).toHaveCount(16);
-  await expect(board(page).getByRole('img', { name: 'gold elephant e2' })).toBeVisible();
+  await expect(board(page).getByRole('img', { name: 'gold elephant d2' })).toBeVisible();
 });
 
 test('setup swap with the real mouse, then a dragged route', async ({ page }) => {
   await freshGame(page);
-  // A real mouse drag: swap the a2 horse with the h1 rabbit.
+  // A real mouse drag: swap the a2 dog with the h1 rabbit.
   const from = await page.evaluate(() => window.__arimaa!.squareCenter('a2'));
   const to = await page.evaluate(() => window.__arimaa!.squareCenter('h1'));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 12 });
   await page.mouse.up();
-  await expect(board(page).getByRole('img', { name: 'gold horse h1' })).toBeVisible();
+  await expect(board(page).getByRole('img', { name: 'gold dog h1' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Confirm setup' }).click();
   await page.getByRole('button', { name: 'Confirm setup' }).click();
   await toMove(page, 'gold');
 
   // Drag the camel three squares up; the route fills in the steps.
-  await page.evaluate(() => window.__arimaa!.drag('d2', 'd5', ['d3', 'd4']));
-  await expect(board(page).getByRole('img', { name: 'gold camel d5' })).toBeVisible();
+  await page.evaluate(() => window.__arimaa!.drag('e2', 'e5', ['e3', 'e4']));
+  await expect(board(page).getByRole('img', { name: 'gold camel e5' })).toBeVisible();
   const steps = await page.evaluate(() => window.__arimaa!.state()!.turn!.steps.map((s) => s.notation));
-  expect(steps).toEqual(['Md2n', 'Md3n', 'Md4n']);
+  expect(steps).toEqual(['Me2n', 'Me3n', 'Me4n']);
 
   await page.getByRole('button', { name: 'Play', exact: false }).click();
   await toMove(page, 'silver');
@@ -55,7 +55,7 @@ test('an unreachable drop shows an error and puts the piece back', async ({ page
   // The silver elephant stands on e7.
   await page.evaluate(() => window.__arimaa!.drag('e2', 'e7'));
   await expect.poll(() => page.evaluate(() => window.__arimaa!.message())).not.toBeNull();
-  await expect(board(page).getByRole('img', { name: 'gold elephant e2' })).toBeVisible();
+  await expect(board(page).getByRole('img', { name: 'gold camel e2' })).toBeVisible();
 });
 
 test('engine vs engine match plays moves', async ({ page }) => {

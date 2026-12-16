@@ -16,9 +16,11 @@
   import { boardThemes, findBoardTheme, findPieceSet, findTheme, pieceSets } from '@howdah/board/theme';
   import MiniBoard from '@howdah/board/board/MiniBoard.svelte';
   import type { ChatPresence } from './chatroom';
-  import type { PieceKind, PositionView } from '@howdah/board/types';
+  import type { PositionView } from '@howdah/board/types';
   import { update } from './update.svelte';
   import { clock } from './clock.svelte';
+  import { ARIMAA_COM_SETUPS, presets, type SetupPreset } from './setupPresets';
+  import { setupPieces } from './library';
 
   const appearanceChoices: { value: Appearance; label: string }[] = [
     { value: 'system', label: 'System' },
@@ -57,22 +59,36 @@
       hint: 'Shows the step toward the edge of the square the pointer is near; click to take it.',
     },
   ];
+  // The saved setups, read again when a board saves one.
+  let setupChoices = $state<SetupPreset[]>(presets());
+  $effect(() => {
+    const reload = (e: StorageEvent) => {
+      if (e.key === null || e.key === 'setup.presets') setupChoices = presets();
+    };
+    window.addEventListener('storage', reload);
+    return () => window.removeEventListener('storage', reload);
+  });
+  const defaultSaved = $derived(setupChoices.some((p) => p.key === settings.defaultSetup));
+
   const hoverHint = $derived(hoverChoices.find((c) => c.value === settings.hoverInput)?.hint);
 
   const boardAttribution = $derived(findBoardTheme(settings.board).attribution);
   const piecesAttribution = $derived(findPieceSet(settings.pieces).attribution);
   const theme = $derived(findTheme(settings.board, settings.pieces));
 
-  // Every piece of each side on its second rank, leaving the traps clear.
-  const KINDS: PieceKind[] = ['rabbit', 'cat', 'dog', 'horse', 'camel', 'elephant', 'rabbit', 'rabbit'];
-  const sample: PositionView = {
+  // Both sides in the default setup they start from.
+  const sample: PositionView = $derived({
     sideToMove: 'gold',
     short: '',
-    pieces: KINDS.flatMap((kind, file) => [
-      { id: file, piece: { color: 'gold', kind }, square: 8 + file, frozen: false },
-      { id: 8 + file, piece: { color: 'silver', kind }, square: 48 + file, frozen: false },
-    ]),
-  };
+    pieces: (['gold', 'silver'] as const).flatMap((color, side) =>
+      setupPieces(settings.defaultSetup ?? ARIMAA_COM_SETUPS[color], color).map((p, i) => ({
+        id: side * 16 + i,
+        piece: { color, kind: p.kind },
+        square: (p.rank - 1) * 8 + p.file,
+        frozen: false,
+      })),
+    ),
+  });
 </script>
 
 <div class="screen">
@@ -127,8 +143,24 @@
             </select>
           </label>
           <p class="attribution">{piecesAttribution ?? ''}</p>
+          <label class="row">
+            <span>Default setup</span>
+            <select
+              value={settings.defaultSetup ?? ''}
+              onchange={(e) => (settings.defaultSetup = e.currentTarget.value || null)}
+            >
+              <option value="">arimaa.com's</option>
+              {#each setupChoices as p (p.name)}
+                <option value={p.key}>{p.name}</option>
+              {/each}
+              {#if settings.defaultSetup && !defaultSaved}
+                <option value={settings.defaultSetup}>Earlier choice (no longer saved)</option>
+              {/if}
+            </select>
+          </label>
+          <p class="attribution">Where setups start. Save more from the Setups button during a setup.</p>
         </div>
-        <div class="preview" aria-label="Preview of the board and pieces" role="img">
+        <div class="preview" aria-label="Preview of the board and pieces in the default setups" role="img">
           <MiniBoard position={sample} {theme} flipped={false} />
         </div>
       </div>
@@ -356,8 +388,8 @@
     min-width: 0;
   }
   .preview {
-    width: 120px;
-    height: 120px;
+    width: 144px;
+    height: 144px;
     flex: none;
   }
   .preview :global(svg) {
@@ -401,6 +433,7 @@
   .gap {
     margin-top: 10px;
   }
+
   .slider {
     margin-top: 10px;
   }

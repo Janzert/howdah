@@ -111,7 +111,7 @@ test('Position editor opens the shown position in a new window, and Play starts 
 
   const win = await opens(context, () => page.keyboard.press('e'));
   await expect.poll(async () => (await editor(win)).label).toBe('2s');
-  await expect(board(win).getByRole('img', { name: 'gold camel d3' })).toBeVisible();
+  await expect(board(win).getByRole('img', { name: 'gold elephant d3' })).toBeVisible();
 
   await win.getByRole('button', { name: 'Play…' }).click();
   const dialog = win.getByRole('dialog', { name: 'New game' });

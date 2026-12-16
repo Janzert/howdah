@@ -32,6 +32,7 @@ describe('settings parse', () => {
         chatPresence: 'hidden',
         stepMs: 120,
         continueTurns: false,
+        defaultSetup: 'RRRDDRRRRHCMECHR',
         moveTimes: 'game',
         leaveChatForGames: false,
         chatFontSize: 18,
@@ -62,6 +63,7 @@ describe('settings parse', () => {
       chatPresence: 'hidden',
       stepMs: 120,
       continueTurns: false,
+      defaultSetup: 'RRRDDRRRRHCMECHR',
       moveTimes: 'game',
       leaveChatForGames: false,
       chatFontSize: 18,
@@ -72,6 +74,7 @@ describe('settings parse', () => {
     const bad = parse(
       JSON.stringify({
         appearance: 'dim',
+        defaultSetup: 'RRRDDRRRRHCMECHH',
         coordinates: 'diagonal',
         lastMoveArrows: 'no',
         engineLineArrows: 0,

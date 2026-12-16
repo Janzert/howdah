@@ -28,6 +28,14 @@ const LETTERS: Record<PieceKind, string> = {
   elephant: 'E',
 };
 
+/** arimaa.com's default setups, which setups start from unless the
+ * `defaultSetup` setting names another: gold's elephant on d2, silver's
+ * on e7 (`howdah_arimaa::DEFAULT_SETUP_KEYS`). */
+export const ARIMAA_COM_SETUPS: Record<Color, string> = {
+  gold: 'RRRRRRRRDHCEMCHD',
+  silver: 'RRRRRRRRDHCMECHD',
+};
+
 /** The counts a setup's letters must have. */
 const COUNTS: Record<string, number> = { R: 8, C: 2, D: 2, H: 2, M: 1, E: 1 };
 

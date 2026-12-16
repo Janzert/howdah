@@ -571,6 +571,11 @@ pub fn set_chatroom_active(state: State<Backend>, active: bool) {
 }
 
 #[tauri::command]
+pub fn set_default_setup(state: State<Backend>, key: Option<String>) -> Result<(), ApiError> {
+    state.set_default_setup(key)
+}
+
+#[tauri::command]
 pub fn set_chatroom_auto_leave(state: State<Backend>, on: bool) {
     state.set_chatroom_auto_leave(on)
 }

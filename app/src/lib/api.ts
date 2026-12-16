@@ -348,6 +348,9 @@ function makeApi(sid: () => SessionId | null) {
     /** Whether to leave the chat room for rated games against people that
      * aren't postal, and for event games. */
     setChatroomAutoLeave: (on: boolean) => invoke<void>('set_chatroom_auto_leave', { on }),
+    /** The setup every board's setups start from (a key,
+     * `lib/setupPresets.ts`); null for arimaa.com's default. */
+    setDefaultSetup: (key: string | null) => invoke<void>('set_default_setup', { key }),
     /** The session following arimaa.com game `gid` (its gameroom id), if
      * one does: that game's window. */
     gameroomGameSession: (gid: string) => invoke<SessionId | null>('gameroom_game_session', { gid }),

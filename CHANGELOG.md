@@ -11,11 +11,13 @@ young).
 
 - Setup presets: a Setups menu beside Confirm setup puts a saved
   setup on the board, or the setup last confirmed with that color, its
-  mirror image or the starting arrangement, and pieces can still be
+  mirror image or the default setup, and pieces can still be
   swapped before confirming. Save the arrangement on the board under a
   name; presets can be renamed, replaced and deleted there, and one
   preset sets up either color. A setup picked there slides all its
   pieces at once.
+- A default setup to start from, chosen in Settings beside the board
+  and pieces, whose preview shows it: arimaa.com's, or a saved preset.
 - Time controls explain themselves: hovering over a field of one
   (`15s/2m30s/100/0/1h/2m30s`) in the game lists, the line above the
   move list, a watched game or an engine test says what it means ("15
@@ -25,6 +27,10 @@ young).
   with it.
 
 ### Changed
+
+- Setups start from arimaa.com's default arrangement (gold's elephant
+  on d2 and camel on e2, silver's the same turned round), and so does
+  the position editor's starting position.
 
 - Clocks and move times show fractions of a second under 10 s whenever
   the move time is under 10 s, whole-second time controls included, and

@@ -369,11 +369,12 @@ fn parse_board(side: Color, text: &str) -> Result<Position, ParseError> {
     Position::from_pieces(side, pieces)
 }
 
-/// The two default setups, gold to move: the editor's starting position.
+/// The two starting setups (arimaa.com's default), gold to move: the
+/// editor's starting position.
 pub fn default_start() -> Position {
-    use crate::setup::{apply_setup, default_setup};
-    let gold = apply_setup(&Position::empty(Color::Gold), &default_setup(Color::Gold)).expect("valid");
-    apply_setup(&gold, &default_setup(Color::Silver)).expect("valid")
+    use crate::setup::{apply_setup, starting_setup};
+    let gold = apply_setup(&Position::empty(Color::Gold), &starting_setup(Color::Gold)).expect("valid");
+    apply_setup(&gold, &starting_setup(Color::Silver)).expect("valid")
 }
 
 #[cfg(test)]

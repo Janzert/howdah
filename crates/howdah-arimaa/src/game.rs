@@ -317,12 +317,12 @@ pub(crate) fn build_turn(mut tb: TurnBuilder, steps: &[RecordStep]) -> Result<Tu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::setup::default_setup;
+    use crate::setup::standard_setup;
 
     fn started() -> Game {
         let mut g = Game::new();
-        g.play_setup(default_setup(Color::Gold)).unwrap();
-        g.play_setup(default_setup(Color::Silver)).unwrap();
+        g.play_setup(standard_setup(Color::Gold)).unwrap();
+        g.play_setup(standard_setup(Color::Silver)).unwrap();
         g
     }
 
@@ -345,7 +345,7 @@ mod tests {
     fn setup_then_turns() {
         let mut g = started();
         assert_eq!(g.ply_count(), 2);
-        assert!(matches!(g.play_setup(default_setup(Color::Gold)), Err(GameError::ExpectedTurn)));
+        assert!(matches!(g.play_setup(standard_setup(Color::Gold)), Err(GameError::ExpectedTurn)));
         let mut tb = g.begin_turn().unwrap();
         tb.try_move("e2".parse().unwrap(), "e3".parse().unwrap()).unwrap();
         g.play_turn(tb.finish().unwrap()).unwrap();
@@ -406,8 +406,8 @@ mod tests {
     #[test]
     fn play_notation_and_end_game() {
         let mut g = Game::new();
-        g.play_notation(&notation::format_placements(&default_setup(Color::Gold))).unwrap();
-        g.play_notation(&notation::format_placements(&default_setup(Color::Silver))).unwrap();
+        g.play_notation(&notation::format_placements(&standard_setup(Color::Gold))).unwrap();
+        g.play_notation(&notation::format_placements(&standard_setup(Color::Silver))).unwrap();
         assert!(matches!(g.play_notation("Ee2n Ee3x"), Err(GameError::CaptureMismatch(_))));
         assert!(matches!(g.play_notation("Ra1n"), Err(GameError::Step { .. })));
         assert_eq!(g.play_notation(""), Err(GameError::EmptyMove));

@@ -44,7 +44,10 @@ pub use outcome::{
 };
 pub use position::Position;
 pub use record::GameRecord;
-pub use setup::{Placement, apply_setup, default_setup, parse_setup_key, validate_setup};
+pub use setup::{
+    DEFAULT_SETUP_KEYS, Placement, apply_setup, parse_setup_key, standard_setup, starting_setup,
+    validate_setup,
+};
 pub use start::{PositionProblem, StartPosition, check_start_position, default_start};
 pub use step::{Capture, Step, StepEffect};
 pub use timecontrol::{DEFAULT_SETUP_MINIMUM, Rounding, SETUP_MINIMUM_TAG, TimeControl, format_seconds};

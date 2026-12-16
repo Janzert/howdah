@@ -64,9 +64,27 @@ pub fn apply_setup(pos: &Position, placements: &[Placement]) -> Result<Position,
     Ok(next)
 }
 
-/// A conventional starting arrangement: rabbits on the back rank, the other
-/// pieces in front, as a starting point for UIs to rearrange.
-pub fn default_setup(color: Color) -> Vec<Placement> {
+/// The default setups' keys ([`parse_setup_key`]), gold's then
+/// silver's: arimaa.com's, all rabbits back with `DHC` `EM` `CHD` in
+/// front, gold's elephant on d2 and silver's on e7, the same setup turned
+/// round (its client writes `rrrrrrrrdhcemchd`, in upper case for gold and
+/// reversed for silver).
+pub const DEFAULT_SETUP_KEYS: [&str; 2] = ["RRRRRRRRDHCEMCHD", "RRRRRRRRDHCMECHD"];
+
+/// arimaa.com's default setup for `color` ([`DEFAULT_SETUP_KEYS`]): where
+/// a setup being entered starts, and the position editor's start.
+pub fn starting_setup(color: Color) -> Vec<Placement> {
+    let key = match color {
+        Color::Gold => DEFAULT_SETUP_KEYS[0],
+        Color::Silver => DEFAULT_SETUP_KEYS[1],
+    };
+    parse_setup_key(color, key).expect("a valid key")
+}
+
+/// A fixed arrangement, rabbits back and `HDCMECDH` in front with the
+/// elephant on e2 and e7 (arimaa.com's default around 2008, its "standard
+/// setup"): the tests' and the test engine's setup.
+pub fn standard_setup(color: Color) -> Vec<Placement> {
     let [back, front] = match color {
         Color::Gold => [0, 1],
         Color::Silver => [7, 6],
@@ -117,31 +135,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_setups_are_valid() {
+    fn standard_setups_are_valid() {
         for c in Color::ALL {
-            validate_setup(c, &default_setup(c)).unwrap();
+            validate_setup(c, &standard_setup(c)).unwrap();
+        }
+    }
+
+    #[test]
+    fn starting_setups_are_arimaa_coms() {
+        let at = |c: Color, sq: &str| {
+            starting_setup(c).into_iter().find(|p| p.square == sq.parse().unwrap()).map(|p| p.piece.kind)
+        };
+        assert_eq!(at(Color::Gold, "d2"), Some(PieceKind::Elephant));
+        assert_eq!(at(Color::Gold, "e2"), Some(PieceKind::Camel));
+        assert_eq!(at(Color::Gold, "a2"), Some(PieceKind::Dog));
+        assert_eq!(at(Color::Silver, "e7"), Some(PieceKind::Elephant));
+        assert_eq!(at(Color::Silver, "d7"), Some(PieceKind::Camel));
+        assert_eq!(at(Color::Silver, "h8"), Some(PieceKind::Rabbit));
+        for c in Color::ALL {
+            validate_setup(c, &starting_setup(c)).unwrap();
         }
     }
 
     #[test]
     fn apply_both_setups() {
-        let p = apply_setup(&Position::empty(Color::Gold), &default_setup(Color::Gold)).unwrap();
+        let p = apply_setup(&Position::empty(Color::Gold), &standard_setup(Color::Gold)).unwrap();
         assert_eq!(p.side_to_move(), Color::Silver);
-        let p = apply_setup(&p, &default_setup(Color::Silver)).unwrap();
+        let p = apply_setup(&p, &standard_setup(Color::Silver)).unwrap();
         assert_eq!(p.side_to_move(), Color::Gold);
         assert_eq!(p.pieces().count(), 32);
     }
 
     #[test]
     fn wrong_side_setup() {
-        let err = apply_setup(&Position::empty(Color::Gold), &default_setup(Color::Silver));
+        let err = apply_setup(&Position::empty(Color::Gold), &standard_setup(Color::Silver));
         assert!(matches!(err, Err(SetupError::WrongColor(_))));
     }
 
     #[test]
     fn setup_keys() {
         let gold = parse_setup_key(Color::Gold, "RRRRRRRRHDCMECDH").unwrap();
-        let mut want = default_setup(Color::Gold);
+        let mut want = standard_setup(Color::Gold);
         let order = |s: &mut Vec<Placement>| s.sort_by_key(|p| p.square.index());
         order(&mut want);
         let mut got = gold.clone();
@@ -161,22 +195,22 @@ mod tests {
 
     #[test]
     fn setup_errors() {
-        let mut s = default_setup(Color::Gold);
+        let mut s = standard_setup(Color::Gold);
         s[0].square = "a3".parse().unwrap();
         assert!(matches!(validate_setup(Color::Gold, &s), Err(SetupError::NotHomeRank(_))));
 
-        let mut s = default_setup(Color::Gold);
+        let mut s = standard_setup(Color::Gold);
         s[1].square = s[0].square;
         assert!(matches!(validate_setup(Color::Gold, &s), Err(SetupError::DuplicateSquare(_))));
 
-        let mut s = default_setup(Color::Gold);
+        let mut s = standard_setup(Color::Gold);
         s[4].piece.kind = PieceKind::Rabbit; // elephant -> rabbit
         assert!(matches!(
             validate_setup(Color::Gold, &s),
             Err(SetupError::WrongCount { kind: PieceKind::Elephant, .. })
         ));
 
-        let s = &default_setup(Color::Gold)[..15];
+        let s = &standard_setup(Color::Gold)[..15];
         assert!(validate_setup(Color::Gold, s).is_err());
     }
 }

@@ -202,6 +202,7 @@ pub fn run() {
             commands::say_in_chatroom,
             commands::set_chatroom_active,
             commands::set_chatroom_auto_leave,
+            commands::set_default_setup,
             commands::gameroom_game_session,
             commands::gameroom_postal_games,
             commands::invite_gameroom_player,

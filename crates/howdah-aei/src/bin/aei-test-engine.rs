@@ -46,7 +46,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use howdah_arimaa::notation::{MoveBody, format_placements, format_steps, parse_move_body};
-use howdah_arimaa::{Color, Position, TurnBuilder, apply_setup, default_setup};
+use howdah_arimaa::{Color, Position, TurnBuilder, apply_setup, standard_setup};
 
 /// The log line for `setoption <rest>`: `log option NAME=VALUE`, or
 /// `log option NAME` for a button.
@@ -171,7 +171,7 @@ impl State {
 
     fn random_move(&self, rng: &mut Rng) -> Option<String> {
         if self.in_setup() {
-            return Some(format_placements(&default_setup(self.pos.side_to_move())));
+            return Some(format_placements(&standard_setup(self.pos.side_to_move())));
         }
         for _ in 0..200 {
             let mut tb = TurnBuilder::new(&self.pos);
