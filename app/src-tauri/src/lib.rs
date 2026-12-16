@@ -157,6 +157,7 @@ pub fn run() {
             commands::request_takeback,
             commands::answer_takeback,
             commands::setup_swap,
+            commands::setup_set,
             commands::commit_setup,
             commands::start_match,
             commands::end_match,

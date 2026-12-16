@@ -1401,6 +1401,15 @@ plans the engine test and tournament runner.
     turn or setup is being entered; the player bars show who's to move. Following the live game is the
     match's usual behaviour (the board follows at the live node, otherwise
     the missed-move alert).
+  - Setup presets: `SetupMenu.svelte` (the Setups button in
+    `TurnActions` during a setup) and `lib/setupPresets.ts` (named
+    presets and the last setup confirmed per color, in localStorage as
+    keys: the setup explorer's 16 letters from gold's side, so one
+    preset serves both colors; `setupKey` reads a side's from the
+    view). Picking one calls `setup_set` (`Session::setup_set`, via
+    `howdah_arimaa::parse_setup_key`), which slides the draft's pieces
+    to the new squares, keeping ids; App's `commit` remembers the
+    setup confirmed.
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box

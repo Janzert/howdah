@@ -59,6 +59,7 @@
   import { findTheme } from '@howdah/board/theme';
   import TurnBar from './lib/TurnBar.svelte';
   import TurnActions from './lib/TurnActions.svelte';
+  import { rememberSetup, setupKey } from './lib/setupPresets';
   import EvalGraph from './lib/EvalGraph.svelte';
   import type { GameroomGames } from './lib/bindings/GameroomGames';
   import type { WatchView } from './lib/bindings/WatchView';
@@ -792,8 +793,11 @@
 
   function commit() {
     if (!view) return;
-    if (view.phase === 'setup') run(api.commitSetup());
-    else if (view.turn) run(api.commitTurn()).then((ok) => ok && play('lastStep'));
+    if (view.phase === 'setup') {
+      const color = view.position.sideToMove;
+      const key = setupKey(view.position.pieces, color);
+      run(api.commitSetup()).then((ok) => ok && key && rememberSetup(color, key));
+    } else if (view.turn) run(api.commitTurn()).then((ok) => ok && play('lastStep'));
     else if (view.planMove) run(api.commitTurn());
   }
 
@@ -1075,6 +1079,7 @@
               onCommit={commit}
               onUndo={() => run(api.undoStep())}
               onCancel={() => run(api.cancelTurn())}
+              onSetup={(key) => run(api.setupSet(key))}
             />
           {/if}
         </div>

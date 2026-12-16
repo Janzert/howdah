@@ -559,6 +559,10 @@ impl Backend {
         self.mutate(id, |s| s.setup_swap(a, b))
     }
 
+    pub fn setup_set(&self, id: SessionId, key: &str) -> Result<(), ApiError> {
+        self.mutate(id, |s| s.setup_set(key))
+    }
+
     pub fn commit_setup(&self, id: SessionId) -> Result<(), ApiError> {
         self.mutate(id, |s| s.commit_setup().map(|_| Vec::new()))
     }
@@ -1875,6 +1879,7 @@ impl Backend {
                 ok(self.set_analysis_source(sid()?, arg(args, "source")?, arg(args, "engine")?)?)
             }
             "setup_swap" => ok(self.setup_swap(sid()?, arg(args, "a")?, arg(args, "b")?)?),
+            "setup_set" => ok(self.setup_set(sid()?, &arg::<String>(args, "key")?)?),
             "commit_setup" => ok(self.commit_setup(sid()?)?),
             "start_match" => ok(self.start_match(sid()?, &arg(args, "spec")?)?),
             "end_match" => ok(self.end_match(sid()?)?),

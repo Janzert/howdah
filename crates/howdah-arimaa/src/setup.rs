@@ -85,6 +85,33 @@ pub fn default_setup(color: Color) -> Vec<Placement> {
     out
 }
 
+/// Reads one side's setup written as 16 piece letters seen from gold's
+/// side, the way the setup explorer writes it: a1 … h1 then a2 … h2, and
+/// for silver rank 8 for the first row and rank 7 for the second, so the
+/// same letters set up the same arrangement for either color. Case and a
+/// `/` between the rows are ignored. Gives `None` unless every letter
+/// names a piece; [`validate_setup`] checks the counts.
+pub fn parse_setup_key(color: Color, key: &str) -> Option<Vec<Placement>> {
+    let letters: Vec<char> = key.chars().filter(|&c| c != '/').collect();
+    if letters.len() != 16 {
+        return None;
+    }
+    let [first, second] = match color {
+        Color::Gold => [0, 1],
+        Color::Silver => [7, 6],
+    };
+    letters
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let kind = Piece::from_letter(c)?.kind;
+            let rank = if i < 8 { first } else { second };
+            let square = Square::from_coords((i % 8) as u8, rank)?;
+            Some(Placement { piece: Piece::new(color, kind), square })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,6 +136,27 @@ mod tests {
     fn wrong_side_setup() {
         let err = apply_setup(&Position::empty(Color::Gold), &default_setup(Color::Silver));
         assert!(matches!(err, Err(SetupError::WrongColor(_))));
+    }
+
+    #[test]
+    fn setup_keys() {
+        let gold = parse_setup_key(Color::Gold, "RRRRRRRRHDCMECDH").unwrap();
+        let mut want = default_setup(Color::Gold);
+        let order = |s: &mut Vec<Placement>| s.sort_by_key(|p| p.square.index());
+        order(&mut want);
+        let mut got = gold.clone();
+        order(&mut got);
+        assert_eq!(got, want);
+        let silver = parse_setup_key(Color::Silver, "rrrrrrrr/hdcmecdh").unwrap();
+        validate_setup(Color::Silver, &silver).unwrap();
+        let at =
+            |s: &[Placement], sq: &str| s.iter().find(|p| p.square == sq.parse().unwrap()).unwrap().piece;
+        assert_eq!(at(&silver, "a8").kind, PieceKind::Rabbit);
+        assert_eq!(at(&silver, "d7").kind, PieceKind::Camel);
+        assert!(parse_setup_key(Color::Gold, "RRRRRRRRHDCMECD").is_none());
+        assert!(parse_setup_key(Color::Gold, "RRRRRRRRHDCMECDX").is_none());
+        let wrong = parse_setup_key(Color::Gold, "RRRRRRRRHDCMEEDH").unwrap();
+        assert!(validate_setup(Color::Gold, &wrong).is_err());
     }
 
     #[test]

@@ -9,6 +9,12 @@ young).
 
 ### Added
 
+- Setup presets: a Setups menu beside Confirm setup puts a saved
+  setup on the board, or the setup last confirmed with that color, its
+  mirror image or the starting arrangement, and pieces can still be
+  swapped before confirming. Save the arrangement on the board under a
+  name; presets can be renamed, replaced and deleted there, and one
+  preset sets up either color.
 - Time controls explain themselves: hovering over a field of one
   (`15s/2m30s/100/0/1h/2m30s`) in the game lists, the line above the
   move list, a watched game or an engine test says what it means ("15

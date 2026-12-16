@@ -2,14 +2,17 @@
   // The turn's buttons, beside the bottom player bar: shown only while a
   // turn or a setup is being entered, close to the board.
   import type { SessionView } from './bindings/SessionView';
+  import SetupMenu from './SetupMenu.svelte';
 
   interface Props {
     view: SessionView;
     onCommit: () => void;
     onUndo: () => void;
     onCancel: () => void;
+    /** Puts a setup (a preset's key) on the board. */
+    onSetup: (key: string) => void;
   }
-  let { view, onCommit, onUndo, onCancel }: Props = $props();
+  let { view, onCommit, onUndo, onCancel, onSetup }: Props = $props();
 
   const turn = $derived(view.turn);
   const inMatch = $derived(view.players != null);
@@ -19,6 +22,7 @@
 
 <div class="actions" role="toolbar" aria-label="Turn">
   {#if view.phase === 'setup'}
+    <SetupMenu {view} onPick={onSetup} />
     <button class="primary" onclick={onCommit} title="Confirm the setup (Enter)">Confirm setup</button>
   {:else if turn}
     <span class="steps">step {turn.steps.length}/4</span>

@@ -36,7 +36,7 @@ use howdah_arimaa::{
     Annotation, Color, DEFAULT_SETUP_MINIMUM, Game, GameError, GameRecord, GameResult, GameTree, Glyph, Move,
     NodeId, Placement, Position, Rounding, Route, SETUP_MINIMUM_TAG, Square, StartPosition, Step, StepEffect,
     StepKind, TimeControl, Turn, TurnBuilder, ViewerGame, WinReason, check_start_position, default_setup,
-    is_viewer_vars,
+    is_viewer_vars, parse_setup_key, validate_setup,
 };
 
 use howdah_arimaa::notation;
@@ -3590,6 +3590,46 @@ impl Session {
         Ok(vec![slide(ia, a, b), slide(ib, b, a)])
     }
 
+    /// Rearranges the setup draft as `key` (16 letters from gold's side,
+    /// as [`parse_setup_key`] reads them), for a preset. A piece already on
+    /// a square its kind keeps stays; the rest slide to their new squares,
+    /// keeping their ids.
+    pub fn setup_set(&mut self, key: &str) -> Result<Vec<AnimStep>, ApiError> {
+        self.require_input()?;
+        let Some(draft) = &mut self.setup_draft else {
+            return Err(ApiError::state("no setup is being arranged"));
+        };
+        let color = draft[0].piece.color;
+        let mut free =
+            parse_setup_key(color, key).ok_or_else(|| ApiError::illegal(format!("not a setup: {key:?}")))?;
+        validate_setup(color, &free).map_err(ApiError::illegal)?;
+        let mut moving = Vec::new();
+        for (i, p) in draft.iter().enumerate() {
+            match free.iter().position(|t| *t == *p) {
+                Some(j) => {
+                    free.swap_remove(j);
+                }
+                None => moving.push(i),
+            }
+        }
+        let base = id_base(color);
+        let mut anim = Vec::with_capacity(moving.len());
+        for i in moving {
+            let j = free.iter().position(|t| t.piece == draft[i].piece).expect("validated counts match");
+            let to = free.swap_remove(j).square;
+            anim.push(AnimStep {
+                id: base + i as PieceId,
+                from: draft[i].square,
+                to,
+                captured: None,
+                restored: None,
+                mover: color,
+            });
+            draft[i].square = to;
+        }
+        Ok(anim)
+    }
+
     pub fn commit_setup(&mut self) -> Result<(), ApiError> {
         self.require_input()?;
         let Some(draft) = self.setup_draft.take() else {
@@ -4204,6 +4244,31 @@ mod tests {
         assert_eq!(id_at(&s.view(), "a1"), e);
         s.commit_setup().unwrap();
         assert_eq!(s.view().phase, Phase::Play);
+    }
+
+    #[test]
+    fn setup_set_rearranges_the_draft() {
+        let mut s = Session::new();
+        let e = id_at(&s.view(), "e2");
+        let a1 = id_at(&s.view(), "a1");
+        let anim = s.setup_set("RRRDDRRRRHCMECHR").unwrap();
+        assert!(anim.iter().all(|a| a.from != a.to));
+        assert_eq!(id_at(&s.view(), "e2"), e, "the elephant stays put");
+        assert_eq!(id_at(&s.view(), "a1"), a1, "so does the a1 rabbit");
+        let at = |s: &Session, sq: &str| {
+            s.view().position.pieces.iter().find(|p| p.square == sq.parse().unwrap()).map(|p| p.piece.kind)
+        };
+        assert_eq!(at(&s, "d1"), Some(howdah_arimaa::PieceKind::Dog));
+        assert_eq!(at(&s, "a2"), Some(howdah_arimaa::PieceKind::Rabbit));
+        assert!(s.setup_set("RRRDDRRRRHCMECHH").is_err(), "wrong counts");
+        assert!(s.setup_set("nonsense").is_err());
+        s.commit_setup().unwrap();
+        // Silver reads the same letters from its own side.
+        s.setup_set("RRRDDRRRRHCMECHR").unwrap();
+        assert_eq!(at(&s, "d8"), Some(howdah_arimaa::PieceKind::Dog));
+        assert_eq!(at(&s, "h7"), Some(howdah_arimaa::PieceKind::Rabbit));
+        s.commit_setup().unwrap();
+        assert!(s.setup_set("RRRDDRRRRHCMECHR").is_err(), "no draft in play");
     }
 
     #[test]

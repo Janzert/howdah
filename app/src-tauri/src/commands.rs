@@ -299,6 +299,11 @@ pub fn setup_swap(state: State<Backend>, session: SessionId, a: Square, b: Squar
 }
 
 #[tauri::command]
+pub fn setup_set(state: State<Backend>, session: SessionId, key: String) -> Result<(), ApiError> {
+    state.setup_set(session, &key)
+}
+
+#[tauri::command]
 pub fn commit_setup(state: State<Backend>, session: SessionId) -> Result<(), ApiError> {
     state.commit_setup(session)
 }

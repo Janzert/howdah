@@ -236,6 +236,9 @@ function makeApi(sid: () => SessionId | null) {
     setAnalysisSource: (source: string | null, engine: string | null) =>
       invoke<void>('set_analysis_source', { session: sid(), source, engine }),
     setupSwap: (a: Square, b: Square) => invoke<void>('setup_swap', { session: sid(), a, b }),
+    /** Rearranges the setup being entered as `key` (16 letters seen from
+     * gold's side, `lib/setupPresets.ts`). */
+    setupSet: (key: string) => invoke<void>('setup_set', { session: sid(), key }),
     commitSetup: () => invoke<void>('commit_setup', { session: sid() }),
     startMatch: (spec: MatchSpec) => invoke<void>('start_match', { session: sid(), spec }),
     endMatch: () => invoke<void>('end_match', { session: sid() }),

@@ -93,7 +93,9 @@ cover it.
   It's also good for accessibility, and "play from clipboard" (4steps:
   middle-click pastes a move or sequence) can use the same path.
 - **[P2] Setup UX** (already a planned to-do). Add presets, "copy last
-  setup", mirroring, and click-to-swap. arimaa.com starts with a default
+  setup", mirroring, and click-to-swap. (Presets, the last setup per
+  color and Mirror are done, in the Setups menu beside Confirm setup;
+  named community setups and click-to-swap aren't.) arimaa.com starts with a default
   setup already placed (`rrrrrrrrdhcemchd`), and you click two pieces to
   swap them. 4steps also has a placement mode, where you click squares in
   strength order to place pieces.
