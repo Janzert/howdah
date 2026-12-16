@@ -18,6 +18,7 @@
   import MetaLine from './MetaLine.svelte';
   import type { LibrarySourceView } from './bindings/LibrarySourceView';
   import ExportDialog from './ExportDialog.svelte';
+  import SetupSearchDialog from './SetupSearchDialog.svelte';
   import SourcesDialog from './SourcesDialog.svelte';
   import { IMPORT_FILTERS, chooseOpenPath, nativeFiles } from './files';
   import { pref, savePref } from './gameroom/store.svelte';
@@ -27,6 +28,7 @@
   import { findTheme } from '@howdah/board/theme';
   import { settings } from './settings.svelte';
   import type { PositionSpec } from './bindings/PositionSpec';
+  import type { Color } from './bindings/Color';
 
   interface Props {
     /** Opens a game, at the position after `ply` moves if given; resolves
@@ -57,12 +59,32 @@
       ...form,
       goldSetup: '',
       silverSetup: '',
+      setupsAsPlaced: false,
       position: form.positionMatch === 'mirrored' ? '' : form.position,
     }),
   );
 
   function showSetupGames(gold: string | null, silver: string | null) {
-    form = { ...form, goldSetup: gold ?? '', silverSetup: silver ?? '' };
+    form = { ...form, goldSetup: gold ?? '', silverSetup: silver ?? '', setupsAsPlaced: false };
+    view = 'games';
+  }
+
+  // The setup search, a dialog over the panel.
+  let searchingSetup = $state(false);
+  /** The side and pattern it opens with: the setup filter's when it has
+   * one side's. */
+  const searchStart = $derived(
+    form.silverSetup && !form.goldSetup
+      ? { color: 'silver' as const, pattern: form.silverSetup }
+      : { color: 'gold' as const, pattern: form.goldSetup && !form.silverSetup ? form.goldSetup : '' },
+  );
+  function findSetups(color: Color, pattern: string, asPlaced: boolean) {
+    form = {
+      ...form,
+      goldSetup: color === 'gold' ? pattern : '',
+      silverSetup: color === 'silver' ? pattern : '',
+      setupsAsPlaced: asPlaced,
+    };
     view = 'games';
   }
   let games = $state<LibraryGameView[]>([]);
@@ -293,6 +315,16 @@
 {#if exporting}
   <ExportDialog filter={toFilter(form)} count={total} what={exportWhat} onClose={() => (exporting = false)} />
 {/if}
+{#if searchingSetup}
+  <SetupSearchDialog
+    color={searchStart.color}
+    pattern={searchStart.pattern}
+    asPlaced={form.setupsAsPlaced}
+    filter={explorerFilter}
+    onFind={findSetups}
+    onClose={() => (searchingSetup = false)}
+  />
+{/if}
 {#if showSources}
   <SourcesDialog
     {base}
@@ -511,8 +543,14 @@
           <SetupDiagram setup={form.silverSetup} color="silver" size={14} /></span
         >
       {/if}
+      {#if form.setupsAsPlaced}<span class="muted">as placed</span>{/if}
+      {#if !(form.goldSetup && form.silverSetup)}
+        <button type="button" onclick={() => (searchingSetup = true)}>Edit setup…</button>
+      {/if}
       <button type="button" onclick={() => (view = 'setups')}>Setups…</button>
-      <button type="button" onclick={() => (form = { ...form, goldSetup: '', silverSetup: '' })}>Any setups</button>
+      <button type="button" onclick={() => (form = { ...form, goldSetup: '', silverSetup: '', setupsAsPlaced: false })}
+        >Any setups</button
+      >
     </div>
   {/if}
 
@@ -535,6 +573,13 @@
         type="button"
         onclick={editPosition}
         title="Find the games reaching a position, or with some pieces on some squares">Position…</button
+      >
+    {/if}
+    {#if !form.goldSetup && !form.silverSetup}
+      <button
+        type="button"
+        onclick={() => (searchingSetup = true)}
+        title="Find the games with a setup, or with some pieces on some squares of one">Setup…</button
       >
     {/if}
   </div>
@@ -672,6 +717,9 @@
     align-items: center;
     gap: 8px 12px;
     margin: -6px 0 12px;
+  }
+  .setup-filter .muted {
+    color: var(--muted);
   }
   .chip {
     display: inline-flex;

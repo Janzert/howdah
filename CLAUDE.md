@@ -1073,14 +1073,21 @@ plans the engine test and tournament runner.
     (`SetupExplorer.svelte`, `library_setups`, over the same filter) lists
     gold's or silver's setups, or silver's replies to one gold setup,
     drawn by `SetupDiagram.svelte` (a pattern's open squares as dots);
-    with Group set to Rabbits first (`lobby.setupGroup`), gold's and
+    with Group set to Rabbits first (the default; `lobby.setupGroup`), gold's and
     silver's setups list by rabbit structure, then by the layout of
     elephant, camel and horses within one, then the setups within that
     (`library_setups`' `group` and `within`), each level's Games
     narrowing the list by the pattern; a reply opens the moves after the
     pair and each move the next (`library_line`, `place.reply` and
     `place.moves`, with a breadcrumb); a row's Games narrows the list to it
-    (the form's `goldSetup`/`silverSetup`). `library_games` and
+    (the form's `goldSetup`/`silverSetup`). The filter's Setup… (or Edit
+    setup… beside a setup filter) opens `SetupSearchDialog.svelte`, the
+    setup search: one side's home rows, each square a piece, several
+    (`[CD]`) or any piece (`lib/setupSearch.ts` reads and writes the
+    pattern), started from a named setup or rabbit structure, with a live
+    count, and Mirror images count too, off as the form's
+    `setupsAsPlaced` (`Filter::setups_as_placed`: `howdah_setup_like`'s
+    `gx`/`sx`, the setup as played). `library_games` and
     `library_setups` run on a blocking thread. Import…, Export…
     (`ExportDialog.svelte`) and Sources… (`SourcesDialog.svelte`) are in
     its header; the Source filter's `db:<id>` values are

@@ -41,9 +41,14 @@ termination: string | null,
 goldSetup: string | null, 
 /**
  * Silver's reply to `gold_setup` as the setup explorer gives it, or
- * with no `gold_setup`, silver's setup seen from gold's side.
+ * with no `gold_setup`, silver's setup seen from gold's side. Either
+ * may be a pattern (`?` for any piece, sets such as `[CD]`).
  */
 silverSetup: string | null, 
+/**
+ * The setups as placed, not their mirror images too.
+ */
+setupsAsPlaced: boolean | null, 
 /**
  * Only games reaching a position (the side to move counts, the
  * move number doesn't).

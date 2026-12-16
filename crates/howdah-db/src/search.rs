@@ -51,6 +51,9 @@ pub struct Filter {
     /// [`crate::Database::setup_stats`] gives it), else silver's setup
     /// alone (either way round).
     pub silver_setup: Option<String>,
+    /// Matches `gold_setup` and `silver_setup` (without `gold_setup`)
+    /// only as placed, not their mirror images too.
+    pub setups_as_placed: bool,
     /// Only games reaching a position ([`crate::PositionQuery`]), found by
     /// replaying them; see [`crate::Database::explore`].
     pub position: Option<crate::PositionQuery>,
@@ -175,8 +178,13 @@ pub(crate) fn conditions(filter: &Filter) -> (Vec<String>, Vec<Value>) {
         Value::Text(s.map_or_else(String::new, crate::Setup::key))
     };
     // A pattern (a group from the explorer) or a setup.
+    let as_placed = filter.setups_as_placed;
     let mut setup_clause = |key: &str, which: &str, canonical: bool| {
-        if crate::SetupPattern::is_pattern(key) {
+        if as_placed && which != "r" {
+            // `gx`, `sx`: the setup as played, matched only that way round.
+            clauses.push(format!("howdah_setup_like(moves, start_ply, '{which}x', ?)"));
+            params.push(Value::Text(key.trim().to_string()));
+        } else if crate::SetupPattern::is_pattern(key) {
             clauses.push(format!("howdah_setup_like(moves, start_ply, '{which}', ?)"));
             params.push(Value::Text(key.trim().to_string()));
         } else {

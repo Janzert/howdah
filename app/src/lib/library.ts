@@ -80,10 +80,13 @@ export interface FilterForm {
   to: string;
   origin: '' | 'arimaa' | 'local';
   rated: '' | 'rated' | 'unrated';
-  /** Setups from the setup explorer (`setupPieces`' keys): gold's, and
-   * silver's reply to it (or with no gold setup, silver's alone). */
+  /** Setups from the setup explorer (`setupPieces`' keys) or the setup
+   * search (patterns): gold's, and silver's reply to it (or with no gold
+   * setup, silver's alone). */
   goldSetup: string;
   silverSetup: string;
+  /** Match the setups only as placed, not their mirror images too. */
+  setupsAsPlaced: boolean;
   /** Only games reaching a position: its short format (`[` + 64 squares
    * + `]`, '' for none) and side to move; `pieces` matches its pieces on
    * their squares with anything else anywhere, either side to move. */
@@ -107,6 +110,7 @@ export const EMPTY_FORM: FilterForm = {
   rated: '',
   goldSetup: '',
   silverSetup: '',
+  setupsAsPlaced: false,
   position: '',
   positionSide: 'gold',
   positionMatch: 'exact',
@@ -130,6 +134,7 @@ export function toFilter(f: FilterForm): LibraryFilter {
     rated: f.rated === '' ? null : f.rated === 'rated',
     goldSetup: text(f.goldSetup ?? ''),
     silverSetup: text(f.silverSetup ?? ''),
+    setupsAsPlaced: f.setupsAsPlaced ? true : null,
     position: f.position ? { short: f.position, sideToMove: f.positionSide ?? 'gold', moveNumber: 2 } : null,
     positionMatch: f.position ? (f.positionMatch ?? 'exact') : null,
     exclude: null,

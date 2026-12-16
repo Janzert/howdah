@@ -674,6 +674,7 @@ fn to_filter(f: &LibraryFilter) -> Result<Filter, ApiError> {
         termination: f.termination.as_deref().and_then(|t| t.chars().next()),
         gold_setup: text(&f.gold_setup),
         silver_setup: text(&f.silver_setup),
+        setups_as_placed: f.setups_as_placed.unwrap_or(false),
         position,
         exclude: f.exclude,
         from_db: f.from_db,

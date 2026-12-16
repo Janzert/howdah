@@ -70,7 +70,7 @@
   }
 
   /** How gold's and silver's setups are listed. */
-  let group = $state<Group>(pref('lobby.setupGroup') === 'rabbits' ? 'rabbits' : 'setup');
+  let group = $state<Group>(pref('lobby.setupGroup') === 'setup' ? 'setup' : 'rabbits');
 
   const FIRST = 100;
   let place = $state<Place>(readPlace());

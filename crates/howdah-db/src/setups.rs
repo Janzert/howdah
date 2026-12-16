@@ -304,7 +304,8 @@ pub(crate) fn register(conn: &Connection) -> rusqlite::Result<()> {
         },
     )?;
     // Whether a setup matches a pattern: either way round for `g` and
-    // `s`, as placed for `r`.
+    // `s`, as placed for `r`, and as played (not mirrored to the
+    // explorer's way round) for `gx` and `sx`.
     conn.create_scalar_function(
         "howdah_setup_like",
         4,
@@ -314,9 +315,16 @@ pub(crate) fn register(conn: &Connection) -> rusqlite::Result<()> {
             let start_ply: i64 = ctx.get(1)?;
             let which: String = ctx.get(2)?;
             let pattern: String = ctx.get(3)?;
-            let (Some(k), Some(p)) = (keys(moves, start_ply), SetupPattern::parse(&pattern)) else {
-                return Ok(false);
-            };
+            let Some(p) = SetupPattern::parse(&pattern) else { return Ok(false) };
+            if let Some(x) = which.strip_suffix('x') {
+                let Some((g, s)) = setups(moves, start_ply) else { return Ok(false) };
+                return Ok(match x {
+                    "g" => p.matches(g),
+                    "s" => p.matches(s),
+                    _ => false,
+                });
+            }
+            let Some(k) = keys(moves, start_ply) else { return Ok(false) };
             Ok(match which.as_str() {
                 "g" => p.matches_either(k.gold),
                 "s" => p.matches_either(k.silver),
@@ -659,6 +667,26 @@ mod tests {
         assert_eq!(games("RRRR?RRRR???????"), 2);
         assert_eq!(games("RRR??RRRRM?HE?HR"), 1);
         assert_eq!(games("RRRCCRRRRHDMEDHR"), 2, "a plain key as before");
+
+        // As placed: only the games with the elephant where the pattern
+        // has it.
+        let placed = |gold: &str| {
+            let f = Filter { gold_setup: Some(gold.into()), setups_as_placed: true, ..Default::default() };
+            db.search(&f, 0, 10).unwrap().total
+        };
+        assert_eq!(placed("RRRCCRRRRHDMEDHR"), 1, "GOLD, not GOLD_M");
+        assert_eq!(placed("RRRCCRRRRHDEMDHR"), 1);
+        assert_eq!(placed("RRR??RRRR???E??R"), 3);
+        assert_eq!(placed("RRR??RRRR??E???R"), 1);
+        let silver = |s: &str, as_placed: bool| {
+            let f =
+                Filter { silver_setup: Some(s.into()), setups_as_placed: as_placed, ..Default::default() };
+            db.search(&f, 0, 10).unwrap().total
+        };
+        // SILVER has its elephant on d7.
+        assert_eq!(silver("????????????E???", true), 0);
+        assert_eq!(silver("???????????E????", true), 7);
+        assert_eq!(silver("????????????E???", false), 7);
     }
 
     #[test]

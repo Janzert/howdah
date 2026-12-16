@@ -24,12 +24,17 @@ young).
   the menu puts Omar, 99of9 and Fritzlein on the board, and Settings
   offers them as the default.
 - The setup explorer can group setups rabbits first, as players
-  describe them (Group: Rabbits first): by where the rabbits stand
+  describe them (Group: Rabbits first, the default): by where the rabbits stand
   (99of9 rabbits, All back and Fritzlein rabbits named), then by where
   the elephant, camel and horses stand among those (labelled as players
   do: Balanced, EHH/M, EMH/H and so on), then the setups themselves. A rabbit structure and
   its mirror image count as one, and Games at any level lists the games
   in that group.
+- Setup search: Setup… beside Position… in the game list's filter
+  finds the games with a setup drawn on one side's two home rows, each
+  square holding a piece, any of several pieces, or any piece, started
+  from a named setup or rabbit structure if wanted. It counts the games
+  as you go, and mirror images count too unless unticked.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved
   preset. The Setups menu marks it, and it can't be deleted there.
