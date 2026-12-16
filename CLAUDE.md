@@ -1084,7 +1084,11 @@ plans the engine test and tournament runner.
     setup… beside a setup filter) opens `SetupSearchDialog.svelte`, the
     setup search: one side's home rows, each square a piece, several
     (`[CD]`) or any piece (`lib/setupSearch.ts` reads and writes the
-    pattern), started from a named setup or rabbit structure, with a live
+    pattern), filled as the position editor fills a board: pieces
+    dragged from the palette onto squares one at a time (adding to a
+    square's choices), dragged off or to another square, a palette piece
+    clicked as a tool that puts it on and takes it off squares, a right
+    click clearing a square; started from a named setup or rabbit structure, with a live
     count, and Mirror images count too, off as the form's
     `setupsAsPlaced` (`Filter::setups_as_placed`: `howdah_setup_like`'s
     `gx`/`sx`, the setup as played). `library_games` and

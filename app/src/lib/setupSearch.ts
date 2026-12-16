@@ -38,15 +38,22 @@ export function writePattern(squares: string[]): string {
   return squares.map((s) => (s === ANY ? '?' : s.length === 1 ? s : `[${s}]`)).join('');
 }
 
-/** A square after choosing `kind` (or `null`, any piece): it becomes
- * just that piece, or with `add`, the piece is added to or taken from
- * the ones it allows (taking the last leaves any piece). */
-export function choose(square: string, kind: string | null, add: boolean): string {
-  if (kind == null) return ANY;
-  if (!add || square === ANY) return kind;
-  const next = square.includes(kind) ? square.replace(kind, '') : square + kind;
-  return next ? sorted(next) : ANY;
+/** A square with `kind` among the pieces it allows (a square allowing
+ * any piece becomes just that piece). */
+export function addPiece(square: string, kind: string): string {
+  return square === ANY ? kind : sorted(square + kind);
 }
+
+/** A square without `kind` among its pieces: taking the last leaves any
+ * piece. */
+export function removePiece(square: string, kind: string): string {
+  if (square === ANY) return ANY;
+  return sorted(square.replace(kind, '')) || ANY;
+}
+
+/** Adds `kind` to a square, or takes it away if it's there. */
+export const togglePiece = (square: string, kind: string) =>
+  square !== ANY && square.includes(kind) ? removePiece(square, kind) : addPiece(square, kind);
 
 /** A square's allowed pieces in words: "any piece", "cat or dog". */
 export function squareWords(square: string): string {

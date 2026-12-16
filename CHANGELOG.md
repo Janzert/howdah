@@ -32,8 +32,10 @@ young).
   in that group.
 - Setup search: Setup… beside Position… in the game list's filter
   finds the games with a setup drawn on one side's two home rows, each
-  square holding a piece, any of several pieces, or any piece, started
-  from a named setup or rabbit structure if wanted. It counts the games
+  square holding a piece, any of several pieces, or any piece. Pieces
+  are dragged on and off as in the position editor (dropping a second
+  piece on a square makes it either; a right click clears a square), and
+  it can start from a named setup or rabbit structure. It counts the games
   as you go, and mirror images count too unless unticked.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved

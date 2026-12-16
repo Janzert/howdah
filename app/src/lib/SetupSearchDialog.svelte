@@ -1,11 +1,15 @@
 <script lang="ts">
   // The setup search: one side's two home rows, each square holding the
-  // pieces it may have (one, several, or any piece), for the game list's
-  // setup filter. Pick squares (Shift or Ctrl adds to the choice), then
-  // a piece below, or type its letter; "Several pieces" makes a piece
-  // add to the square's choices instead of replacing them. It starts from
-  // nothing, a named setup or a rabbit structure, and counts the games
-  // as the pattern changes.
+  // pieces it may have (any of them matches; none is any piece), for the
+  // game list's setup filter. Pieces go on as in the position editor:
+  // dragged from the palette onto a square, one at a time (a square can
+  // take several), or a palette piece clicked and then squares, which
+  // puts it on or takes it off. A piece dragged off the board leaves its
+  // square, dragged to another square moves there, and a right click
+  // clears a square. Keys: a piece's letter puts it on or takes it off
+  // the focused square, Delete clears it, arrows move. It starts from
+  // nothing, a named setup or a rabbit structure, and counts the games as
+  // the pattern changes.
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
   import { SQ } from '@howdah/board/geometry';
   import { findTheme } from '@howdah/board/theme';
@@ -15,7 +19,18 @@
   import type { PieceKind } from './bindings/PieceKind';
   import { settings } from './settings.svelte';
   import { RABBIT_NAMES, SETUP_NAMES, nameText } from './setupNames';
-  import { ANY, KIND_LETTERS, choose, isOpen, problems, readPattern, squareWords, writePattern } from './setupSearch';
+  import {
+    ANY,
+    KIND_LETTERS,
+    addPiece,
+    isOpen,
+    problems,
+    readPattern,
+    removePiece,
+    squareWords,
+    togglePiece,
+    writePattern,
+  } from './setupSearch';
 
   interface Props {
     color: Color;
@@ -35,9 +50,10 @@
   let squares = $state<string[]>(readPattern(startPattern));
   // svelte-ignore state_referenced_locally
   let mirrors = $state(!startPlaced);
-  let several = $state(false);
-  /** The squares chosen, and the one with the focus. */
-  let picked = $state<number[]>([]);
+  /** The palette's tool: a piece letter clicks it on and off squares,
+   * `clear` clears them; null only moves the focus. */
+  let tool = $state<string | null>(null);
+  /** The square with the focus. */
   let cursor = $state(8);
 
   const theme = $derived(findTheme(settings.board, settings.pieces));
@@ -110,19 +126,78 @@
     return () => clearTimeout(timer);
   });
 
-  function pick(i: number, e: MouseEvent | KeyboardEvent) {
+  function change(i: number, f: (square: string) => string) {
+    squares = squares.map((s, j) => (j === i ? f(s) : s));
+  }
+
+  /** What the tool does to a square clicked (or Enter on it). */
+  function useTool(i: number) {
     cursor = i;
-    if (e.shiftKey || e.ctrlKey || e.metaKey) {
-      picked = picked.includes(i) ? picked.filter((p) => p !== i) : [...picked, i];
-    } else {
-      picked = [i];
+    if (tool === 'clear') change(i, () => ANY);
+    else if (tool) {
+      const kind = tool;
+      change(i, (s) => togglePiece(s, kind));
     }
   }
 
-  /** Puts a piece (or any piece) on the chosen squares. */
-  function apply(kind: string | null, add = several) {
-    const targets = picked.length ? picked : [cursor];
-    squares = squares.map((s, i) => (targets.includes(i) ? choose(s, kind, add) : s));
+  // Dragging: a piece from the palette (`from` null) or off a square. A
+  // ghost follows the pointer; letting go over a square puts the piece
+  // there, and a square's piece let go anywhere else leaves it. A press
+  // without moving is a click: on the palette it picks the tool, on a
+  // square it uses it.
+  let drag = $state<{ kind: string; from: number | null; x: number; y: number; moved: boolean } | null>(null);
+  let pressAt = { x: 0, y: 0 };
+
+  function paletteDown(e: PointerEvent, kind: string) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    pressAt = { x: e.clientX, y: e.clientY };
+    drag = { kind, from: null, x: e.clientX, y: e.clientY, moved: false };
+  }
+
+  function squareDown(e: PointerEvent, i: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).focus();
+    pressAt = { x: e.clientX, y: e.clientY };
+    // Which of the square's pieces was pressed (each is drawn with its
+    // letter); a square with one piece is all that piece.
+    const s = squares[i];
+    const hit = (e.target as Element).closest('[data-kind]')?.getAttribute('data-kind');
+    const kind = s === ANY ? '' : (hit ?? (s.length === 1 ? s : ''));
+    drag = { kind, from: i, x: e.clientX, y: e.clientY, moved: false };
+  }
+
+  function windowMove(e: PointerEvent) {
+    if (!drag) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 5) drag.moved = true;
+  }
+
+  /** The square under a point, if any. */
+  function squareAt(x: number, y: number): number | null {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-index]');
+    return el && grid.contains(el) ? Number(el.dataset.index) : null;
+  }
+
+  function windowUp(e: PointerEvent) {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    if (!d.moved) {
+      if (d.from == null) tool = tool === d.kind ? null : d.kind;
+      else useTool(d.from);
+      return;
+    }
+    if (!d.kind) return;
+    const to = squareAt(e.clientX, e.clientY);
+    if (to === d.from) return;
+    if (d.from != null) change(d.from, (s) => removePiece(s, d.kind));
+    if (to != null) {
+      change(to, (s) => addPiece(s, d.kind));
+      cursor = to;
+    }
   }
 
   let grid: HTMLDivElement;
@@ -141,36 +216,29 @@
     else if ((e.key === 'ArrowUp' && !top) || (e.key === 'ArrowDown' && top)) next = i < 8 ? i + 8 : i - 8;
     if (next != null) {
       e.preventDefault();
-      if (e.shiftKey) {
-        cursor = next;
-        if (!picked.includes(next)) picked = [...picked, next];
-      } else {
-        cursor = next;
-        picked = [next];
-      }
+      cursor = next;
       focusSquare(next);
-      return;
-    }
-    if (KIND_LETTERS.includes(key) && key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    } else if (KIND_LETTERS.includes(key) && key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      apply(key, several || e.shiftKey);
+      change(i, (s) => togglePiece(s, key));
     } else if (e.key === '?' || e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      apply(null);
+      change(i, () => ANY);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      useTool(i);
     }
   }
 
   function startFrom(value: string) {
-    if (value === '') squares = readPattern('');
-    else squares = readPattern(value);
-    picked = [];
+    squares = readPattern(value);
   }
   const starts = [
     ...RABBIT_NAMES.map((r) => ({ label: r.name, pattern: r.pattern })),
     ...SETUP_NAMES.map((n) => ({ label: nameText(n), pattern: n.pattern })),
   ];
 
-  /** The small pieces drawn on a square allowing several. */
+  /** Where a square allowing several pieces draws each, small. */
   function layout(n: number): { x: number; y: number; s: number }[] {
     const cols = n <= 4 ? 2 : 3;
     const s = 1 / cols;
@@ -182,6 +250,8 @@
     }));
   }
 </script>
+
+<svelte:window onpointermove={windowMove} onpointerup={windowUp} />
 
 <dialog bind:this={dialog} onclose={closed} aria-labelledby="setup-search-title">
   <h2 id="setup-search-title">Find setups</h2>
@@ -213,10 +283,17 @@
   </div>
 
   <p class="hint">
-    Choose squares (Shift or Ctrl adds more), then a piece, or type its letter (R C D H M E; ? or Delete for any piece).
+    Drag pieces onto squares; a square with several matches any of them. Drag one off to take it away, or right-click a
+    square to clear it. Or click a piece below, then squares. Keys: R C D H M E, Delete.
   </p>
 
-  <div class="board" bind:this={grid} role="grid" aria-label="{color === 'gold' ? 'Gold' : 'Silver'} home rows">
+  <div
+    class="board"
+    class:placing={tool != null}
+    bind:this={grid}
+    role="grid"
+    aria-label="{color === 'gold' ? 'Gold' : 'Silver'} home rows"
+  >
     {#each rows as start (start)}
       <div class="row" role="row">
         <span class="rank" aria-hidden="true">{rank(start)}</span>
@@ -227,22 +304,25 @@
             role="gridcell"
             class="square"
             class:dark={(i % 8) % 2 === (i < 8 ? 0 : 1)}
-            class:picked={picked.includes(i)}
+            class:target={drag?.moved && drag.kind !== ''}
             data-index={i}
             tabindex={i === cursor ? 0 : -1}
-            aria-selected={picked.includes(i)}
             aria-label="{squareName(i)}: {squareWords(s)}"
-            onclick={(e) => pick(i, e)}
+            onpointerdown={(e) => squareDown(e, i)}
+            oncontextmenu={(e) => {
+              e.preventDefault();
+              change(i, () => ANY);
+            }}
             onkeydown={(e) => onKey(e, i)}
           >
             <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true">
               {#if s === ANY}
                 <text x={SQ / 2} y={SQ / 2} class="any">?</text>
               {:else if s.length === 1}
-                <PieceGlyph piece={{ color, kind: KIND[s] }} {theme} />
+                <g data-kind={s}><PieceGlyph piece={{ color, kind: KIND[s] }} {theme} /></g>
               {:else}
                 {#each layout(s.length) as p, k (k)}
-                  <g transform="translate({p.x}, {p.y}) scale({p.s})">
+                  <g data-kind={s[k]} transform="translate({p.x}, {p.y}) scale({p.s})">
                     <PieceGlyph piece={{ color, kind: KIND[s[k]] }} {theme} />
                   </g>
                 {/each}
@@ -258,19 +338,33 @@
     </div>
   </div>
 
-  <div class="palette" role="group" aria-label="Put on the chosen squares">
+  <div class="palette" role="toolbar" aria-label="{color} pieces">
     {#each KIND_LETTERS as k (k)}
       <button
         type="button"
-        title="{KIND[k]} ({k})"
+        class:selected={tool === k}
+        aria-pressed={tool === k}
+        title="{KIND[k]} ({k}): drag onto a square, or click to put it on squares with clicks"
         aria-label={KIND[k]}
-        onclick={(e) => apply(k, several || e.shiftKey)}
+        onpointerdown={(e) => paletteDown(e, k)}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            tool = tool === k ? null : k;
+          }
+        }}
       >
         <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true"><PieceGlyph piece={{ color, kind: KIND[k] }} {theme} /></svg>
       </button>
     {/each}
-    <button type="button" class="any-button" onclick={() => apply(null)}>Any piece</button>
-    <label class="several"><input type="checkbox" bind:checked={several} /> Several pieces</label>
+    <button
+      type="button"
+      class="clear-tool"
+      class:selected={tool === 'clear'}
+      aria-pressed={tool === 'clear'}
+      title="Click squares to clear them"
+      onclick={() => (tool = tool === 'clear' ? null : 'clear')}>Any piece</button
+    >
   </div>
 
   <label class="mirrors"><input type="checkbox" bind:checked={mirrors} /> Mirror images count too</label>
@@ -297,6 +391,12 @@
       >Find games</button
     >
   </div>
+
+  {#if drag?.moved && drag.kind}
+    <svg class="ghost" viewBox="0 0 {SQ} {SQ}" style:left="{drag.x}px" style:top="{drag.y}px" aria-hidden="true">
+      <PieceGlyph piece={{ color, kind: KIND[drag.kind] }} {theme} />
+    </svg>
+  {/if}
 </dialog>
 
 <style>
@@ -336,6 +436,8 @@
   .board {
     display: inline-flex;
     flex-direction: column;
+    touch-action: none;
+    user-select: none;
   }
   .row,
   .files {
@@ -361,11 +463,23 @@
     border-radius: 0;
     background: var(--setup-light, #e9dfc8);
     outline-offset: -3px;
+    cursor: grab;
   }
   .square.dark {
     background: var(--setup-dark, #d8caa9);
   }
-  .square.picked {
+  /* Keep the board's colours on hover, a shade darker. */
+  .square:hover:not(:disabled) {
+    background: var(--setup-light, #e9dfc8);
+    filter: brightness(0.93);
+  }
+  .square.dark:hover:not(:disabled) {
+    background: var(--setup-dark, #d8caa9);
+  }
+  .placing .square {
+    cursor: pointer;
+  }
+  .square.target:hover {
     box-shadow: inset 0 0 0 3px var(--accent);
   }
   .square svg,
@@ -387,14 +501,16 @@
     gap: 6px;
     flex-wrap: wrap;
     margin-top: 12px;
+    touch-action: none;
   }
-  .palette button:not(.any-button) {
+  .palette button:not(.clear-tool) {
     width: 40px;
     height: 40px;
     padding: 3px;
+    cursor: grab;
   }
-  .several {
-    margin-left: 6px;
+  .palette button.selected {
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   .mirrors {
     display: block;
@@ -415,6 +531,15 @@
   }
   .spacer {
     flex: 1;
+  }
+  .ghost {
+    position: fixed;
+    width: 52px;
+    height: 52px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.35));
+    z-index: 10;
   }
   .sr {
     position: absolute;

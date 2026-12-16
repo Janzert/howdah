@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ANY, choose, isOpen, problems, readPattern, squareWords, writePattern } from './setupSearch';
+import {
+  ANY,
+  addPiece,
+  isOpen,
+  problems,
+  readPattern,
+  removePiece,
+  squareWords,
+  togglePiece,
+  writePattern,
+} from './setupSearch';
 
 describe('setup search patterns', () => {
   it('reads and writes patterns and keys', () => {
@@ -13,13 +23,16 @@ describe('setup search patterns', () => {
     expect(isOpen(readPattern(''))).toBe(true);
     expect(writePattern(readPattern(''))).toBe('?'.repeat(16));
   });
-  it('replaces or adds a piece', () => {
-    expect(choose(ANY, 'C', true)).toBe('C');
-    expect(choose('R', 'C', false)).toBe('C');
-    expect(choose('R', 'C', true)).toBe('RC');
-    expect(choose('DC'.split('').sort().join(''), 'C', true)).toBe('D');
-    expect(choose('C', 'C', true)).toBe(ANY);
-    expect(choose('C', null, false)).toBe(ANY);
+  it('adds, takes away and toggles pieces', () => {
+    expect(addPiece(ANY, 'C')).toBe('C');
+    expect(addPiece('D', 'C')).toBe('CD');
+    expect(addPiece('CD', 'C')).toBe('CD');
+    expect(removePiece('CD', 'C')).toBe('D');
+    expect(removePiece('C', 'C')).toBe(ANY);
+    expect(removePiece(ANY, 'C')).toBe(ANY);
+    expect(togglePiece('R', 'C')).toBe('RC');
+    expect(togglePiece('RC', 'C')).toBe('R');
+    expect(togglePiece(ANY, 'E')).toBe('E');
   });
   it('words squares and finds impossible patterns', () => {
     expect(squareWords(ANY)).toBe('any piece');
