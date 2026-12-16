@@ -1,16 +1,16 @@
 <script lang="ts">
-  // The Setups menu beside Confirm setup: put the built-in Omar setup
-  // (arimaa.com's default), a saved preset, the setup last confirmed with
-  // this color or its mirror image on the board, then keep swapping
-  // pieces before confirming; and save the arrangement on the board as a
-  // preset. The default setup (Settings) is marked and can't be deleted.
+  // The Setups menu beside Confirm setup: put a named setup
+  // (`lib/setupNames.ts`; Omar, arimaa.com's default, first), a saved
+  // preset, the setup last confirmed with this color or its mirror image
+  // on the board, then keep swapping pieces before confirming; and save
+  // the arrangement on the board as a preset. The default setup
+  // (Settings) is marked and, as a preset, can't be deleted.
   import type { SessionView } from './bindings/SessionView';
   import { settings } from './settings.svelte';
   import {
     ARIMAA_COM_SETUPS,
     BUILT_IN_SETUP,
     deletePreset,
-    isBuiltInName,
     lastSetup,
     mirrorKey,
     presets,
@@ -19,6 +19,7 @@
     setupKey,
     type SetupPreset,
   } from './setupPresets';
+  import { isNamedSetup, mainSetups, nameText, setupName } from './setupNames';
 
   interface Props {
     view: SessionView;
@@ -41,7 +42,16 @@
   let root = $state<HTMLElement>();
 
   const taken = $derived(list.find((p) => p.name.toLowerCase() === name.trim().toLowerCase()));
-  const reserved = $derived(isBuiltInName(name));
+  const reserved = $derived(isNamedSetup(name));
+  /** The named setups, Omar as arimaa.com sets it up for this color. */
+  const named = $derived(
+    mainSetups().map((n) => {
+      const omar = n.name === BUILT_IN_SETUP;
+      const key = omar ? builtIn : n.key;
+      return { ...n, key, isDefault: omar ? settings.defaultSetup === null : settings.defaultSetup === key };
+    }),
+  );
+  const onBoard = $derived(current ? setupName(current) : null);
   /** Whether a preset is the default setup (Settings), which can't be deleted. */
   const isDefault = (p: SetupPreset) => p.key === settings.defaultSetup;
 
@@ -59,8 +69,6 @@
         .join('. '),
     };
   }
-
-  const omar = $derived(describe(BUILT_IN_SETUP, builtIn, settings.defaultSetup === null, "arimaa.com's default"));
 
   function reload() {
     list = presets();
@@ -106,7 +114,7 @@
 
   function rename(e: SubmitEvent) {
     e.preventDefault();
-    if (renaming && newName.trim() && !isBuiltInName(newName)) renamePreset(renaming, newName);
+    if (renaming && newName.trim() && !isNamedSetup(newName)) renamePreset(renaming, newName);
     reload();
   }
 
@@ -137,20 +145,30 @@
   </button>
   {#if open}
     <div class="menu" role="menu" aria-label="Setups">
-      <div class="heading">Saved</div>
-      <div class="preset">
-        <button
-          role="menuitem"
-          class="name"
-          class:same={builtIn === current}
-          onclick={() => pick(builtIn)}
-          aria-label={omar.aria}
-          title={omar.title}
-        >
-          {BUILT_IN_SETUP}
-        </button>
-        {#if settings.defaultSetup === null}<span class="tag">default</span>{/if}
-      </div>
+      {#if onBoard}
+        <div class="on-board" title={onBoard.note}>On the board: {nameText(onBoard)}</div>
+      {/if}
+      <div class="heading">Named</div>
+      {#each named as n (n.name)}
+        {@const d = describe(n.name, n.key, n.isDefault, n.note)}
+        <div class="preset">
+          <button
+            role="menuitem"
+            class="name"
+            class:same={n.key === current}
+            onclick={() => pick(n.key)}
+            aria-label={d.aria}
+            title={d.title}
+          >
+            {n.name}
+          </button>
+          {#if n.isDefault}<span class="tag">default</span>{/if}
+        </div>
+      {/each}
+      {#if list.length > 0}
+        <hr />
+        <div class="heading">Saved</div>
+      {/if}
       {#each list as p (p.name)}
         {@const d = describe(p.name, p.key, isDefault(p))}
         <div class="preset">
@@ -160,8 +178,8 @@
               <input bind:value={newName} aria-label="New name for {p.name}" autofocus />
               <button
                 type="submit"
-                disabled={!newName.trim() || isBuiltInName(newName)}
-                title={isBuiltInName(newName) ? `${BUILT_IN_SETUP} is the built-in setup's name` : ''}
+                disabled={!newName.trim() || isNamedSetup(newName)}
+                title={isNamedSetup(newName) ? 'A named setup has that name' : ''}
               >
                 Rename
               </button>
@@ -209,7 +227,7 @@
         <button
           type="submit"
           disabled={!current || !name.trim() || reserved}
-          title={reserved ? `${BUILT_IN_SETUP} is the built-in setup's name` : taken ? `Replace ${taken.name}` : ''}
+          title={reserved ? 'A named setup has that name' : taken ? `Replace ${taken.name}` : ''}
         >
           {taken ? 'Replace' : 'Save'}
         </button>
@@ -280,6 +298,11 @@
   }
   .name.same {
     font-weight: 600;
+  }
+  .on-board {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 2px 10px 4px;
   }
   .tag {
     font-size: 11px;

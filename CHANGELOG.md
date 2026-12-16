@@ -17,6 +17,11 @@ young).
   name; presets can be renamed, replaced and deleted there, and one
   preset sets up either color. A setup picked there slides all its
   pieces at once.
+- Named setups: the names players gave common setups (Omar,
+  arimaa.com's default; 99of9; Fritzlein; browni; the old default),
+  with the variants of 99of9, Fritzlein and browni. The setup explorer
+  names its setups, the Setups menu puts the named ones on the board
+  and names the setup there, and Settings offers them as the default.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved
   preset. The Setups menu marks it, and it can't be deleted there.

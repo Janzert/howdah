@@ -15,9 +15,16 @@
   import type { ResultsView } from './bindings/ResultsView';
   import type { SetupStatView } from './bindings/SetupStatView';
   import { percent, setupWords } from './library';
+  import { nameText, setupName } from './setupNames';
+  import type { Color } from './bindings/Color';
   import SetupDiagram from './SetupDiagram.svelte';
   import { pref, savePref } from './gameroom/store.svelte';
 
+  /** A setup in words for assistive tech, with its name when it has one. */
+  function words(key: string, color: Color): string {
+    const n = setupName(key);
+    return n ? `${nameText(n)}: ${setupWords(key, color)}` : setupWords(key, color);
+  }
   interface Props {
     filter: LibraryFilter;
     /** Shows the games with these setups in the list. */
@@ -200,14 +207,14 @@
         class="bare pick"
         onclick={() => go({ level: 'gold', gold: place.gold })}
         title="Silver's replies to this setup"
-        aria-label="Silver's replies to gold {setupWords(place.gold, 'gold')}"
+        aria-label="Silver's replies to gold {words(place.gold, 'gold')}"
         ><SetupDiagram setup={place.gold} color="gold" size={20} /></button
       >
       <button
         class="bare pick"
         onclick={() => goLine([])}
         title="The moves after both setups"
-        aria-label="The moves after silver {setupWords(place.reply, 'silver')}"
+        aria-label="The moves after silver {words(place.reply, 'silver')}"
         aria-current={place.moves.length === 0 ? 'step' : undefined}
         ><SetupDiagram setup={place.reply} color="silver" size={20} /></button
       >
@@ -331,33 +338,41 @@
       <tbody>
         {#each rows as row (row.setup)}
           <tr>
-            <td>
-              {#if place.level === 'gold' && !replies}
-                <button
-                  class="bare pick"
-                  onclick={() => go({ level: 'gold', gold: row.setup })}
-                  title="Silver's replies to this setup"
-                  aria-label="Silver's replies to gold {setupWords(row.setup, 'gold')}"
-                  ><SetupDiagram setup={row.setup} color="gold" /></button
-                >
-              {:else if replies}
-                <button
-                  class="bare pick"
-                  onclick={() => go({ level: 'gold', gold: place.gold, reply: row.setup })}
-                  title="The moves after this reply"
-                  aria-label="Moves after silver {setupWords(row.setup, 'silver')}"
-                  ><SetupDiagram setup={row.setup} color="silver" /></button
-                >
-              {:else}
-                <button
-                  class="bare pick"
-                  onclick={() => games_of(row)}
-                  title="The games with this setup"
-                  aria-label="Games with {listed} {setupWords(row.setup, listed)}"
-                  ><SetupDiagram setup={row.setup} color={listed} /></button
-                >
-              {/if}
-            </td>
+            <td
+              ><div class="setup-cell">
+                {#if place.level === 'gold' && !replies}
+                  <button
+                    class="bare pick"
+                    onclick={() => go({ level: 'gold', gold: row.setup })}
+                    title="Silver's replies to this setup"
+                    aria-label="Silver's replies to gold {words(row.setup, 'gold')}"
+                    ><SetupDiagram setup={row.setup} color="gold" /></button
+                  >
+                {:else if replies}
+                  <button
+                    class="bare pick"
+                    onclick={() => go({ level: 'gold', gold: place.gold, reply: row.setup })}
+                    title="The moves after this reply"
+                    aria-label="Moves after silver {words(row.setup, 'silver')}"
+                    ><SetupDiagram setup={row.setup} color="silver" /></button
+                  >
+                {:else}
+                  <button
+                    class="bare pick"
+                    onclick={() => games_of(row)}
+                    title="The games with this setup"
+                    aria-label="Games with {listed} {words(row.setup, listed)}"
+                    ><SetupDiagram setup={row.setup} color={listed} /></button
+                  >
+                {/if}
+                {#if setupName(row.setup)}
+                  {@const n = setupName(row.setup)!}
+                  <span class="setup-name" title={n.note}
+                    >{n.name}{#if n.variant}<span class="variant"> {n.variant}</span>{/if}</span
+                  >
+                {/if}
+              </div></td
+            >
             <td class="num">{row.games.toLocaleString()} <span class="share">{share(row)}</span></td>
             <td class="num" class:up={better(row) > 0} class:down={better(row) < 0} title={expectedTitle(row)}
               >{percent(row.goldWins, row.games)}</td
@@ -496,6 +511,20 @@
   .pick {
     padding: 2px;
     display: block;
+  }
+  .setup-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .setup-name {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  .variant {
+    font-size: 11px;
+    color: var(--muted);
   }
   .up {
     color: var(--clock-ok);

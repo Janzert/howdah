@@ -89,27 +89,28 @@ describe('presets', () => {
   beforeEach(stubStorage);
 
   it('saves, replaces by name, renames and deletes', () => {
-    savePreset(' 99of9 ', NINETY_NINE);
+    savePreset(' Mine ', NINETY_NINE);
     savePreset('Fritz', FRITZ);
     expect(presets()).toEqual([
-      { name: '99of9', key: NINETY_NINE },
+      { name: 'Mine', key: NINETY_NINE },
       { name: 'Fritz', key: FRITZ },
     ]);
-    savePreset('99OF9', FRITZ);
+    savePreset('MINE', FRITZ);
     expect(presets()).toEqual([
-      { name: '99OF9', key: FRITZ },
+      { name: 'MINE', key: FRITZ },
       { name: 'Fritz', key: FRITZ },
     ]);
-    renamePreset('Fritz', 'Fritzlein');
-    expect(presets().map((p) => p.name)).toEqual(['99OF9', 'Fritzlein']);
-    renamePreset('Fritzlein', '99of9');
-    expect(presets()).toEqual([{ name: '99of9', key: FRITZ }]);
-    deletePreset('99of9');
+    renamePreset('Fritz', 'Fritz 2');
+    expect(presets().map((p) => p.name)).toEqual(['MINE', 'Fritz 2']);
+    renamePreset('Fritz 2', 'mine');
+    expect(presets()).toEqual([{ name: 'mine', key: FRITZ }]);
+    deletePreset('mine');
     expect(presets()).toEqual([]);
   });
 
-  it("keeps the built-in setup's name from presets", () => {
+  it("keeps the named setups' names from presets", () => {
     savePreset(` ${BUILT_IN_SETUP.toLowerCase()} `, ARIMAA_COM_SETUPS.gold);
+    savePreset('99OF9', ARIMAA_COM_SETUPS.gold);
     expect(presets()).toEqual([]);
     savePreset('Mine', ARIMAA_COM_SETUPS.gold);
     renamePreset('Mine', BUILT_IN_SETUP);

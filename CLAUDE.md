@@ -1420,10 +1420,16 @@ plans the engine test and tournament runner.
     Board section; its preview shows both sides in it) goes to
     `set_default_setup`, which `Backend` keeps for new sessions and
     applies to every open one, replacing drafts still as they started;
-    the menu lists the built-in setup first (`BUILT_IN_SETUP`, "Omar",
-    the community's name for arimaa.com's default, `ARIMAA_COM_SETUPS`
-    by color; no preset may take the name, `isBuiltInName`) and marks
-    the default, whose Delete is disabled.
+    the menu marks the default (a preset that is the default can't be
+    deleted). Named setups: `lib/setupNames.ts`'s `SETUP_NAMES`, the
+    names players used (research in the parent repo; add names as
+    players ask, never crowd-sourced), each a 16-square `pattern` (a
+    letter, `?` or a set such as `[CD]`), most specific first, mirror
+    images matching (`setupName`); `main` ones are single setups the
+    menu's Named section puts on the board (Omar, `BUILT_IN_SETUP`, as
+    `ARIMAA_COM_SETUPS` by color) and Settings offers as defaults. The
+    setup explorer shows a row's name, and presets can't take a named
+    setup's name (`isNamedSetup`).
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box

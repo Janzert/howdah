@@ -21,6 +21,7 @@
   import { clock } from './clock.svelte';
   import { ARIMAA_COM_SETUPS, BUILT_IN_SETUP, presets, type SetupPreset } from './setupPresets';
   import { setupPieces } from './library';
+  import { mainSetups } from './setupNames';
 
   const appearanceChoices: { value: Appearance; label: string }[] = [
     { value: 'system', label: 'System' },
@@ -68,7 +69,8 @@
     window.addEventListener('storage', reload);
     return () => window.removeEventListener('storage', reload);
   });
-  const defaultSaved = $derived(setupChoices.some((p) => p.key === settings.defaultSetup));
+  const namedChoices = mainSetups();
+  const defaultSaved = $derived([...setupChoices, ...namedChoices].some((p) => p.key === settings.defaultSetup));
 
   const hoverHint = $derived(hoverChoices.find((c) => c.value === settings.hoverInput)?.hint);
 
@@ -149,10 +151,18 @@
               value={settings.defaultSetup ?? ''}
               onchange={(e) => (settings.defaultSetup = e.currentTarget.value || null)}
             >
-              <option value="" title="arimaa.com's default">{BUILT_IN_SETUP}</option>
-              {#each setupChoices as p (p.name)}
-                <option value={p.key}>{p.name}</option>
-              {/each}
+              <optgroup label="Named">
+                {#each namedChoices as n (n.name)}
+                  <option value={n.name === BUILT_IN_SETUP ? '' : n.key} title={n.note}>{n.name}</option>
+                {/each}
+              </optgroup>
+              {#if setupChoices.length > 0}
+                <optgroup label="Saved">
+                  {#each setupChoices as p (p.name)}
+                    <option value={p.key}>{p.name}</option>
+                  {/each}
+                </optgroup>
+              {/if}
               {#if settings.defaultSetup && !defaultSaved}
                 <option value={settings.defaultSetup}>Earlier choice (no longer saved)</option>
               {/if}
