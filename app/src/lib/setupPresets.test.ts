@@ -3,6 +3,7 @@ import type { PieceKind } from './bindings/PieceKind';
 import type { PieceView } from './bindings/PieceView';
 import {
   ARIMAA_COM_SETUPS,
+  BUILT_IN_SETUP,
   deletePreset,
   isSetupKey,
   lastSetup,
@@ -105,6 +106,14 @@ describe('presets', () => {
     expect(presets()).toEqual([{ name: '99of9', key: FRITZ }]);
     deletePreset('99of9');
     expect(presets()).toEqual([]);
+  });
+
+  it("keeps the built-in setup's name from presets", () => {
+    savePreset(` ${BUILT_IN_SETUP.toLowerCase()} `, ARIMAA_COM_SETUPS.gold);
+    expect(presets()).toEqual([]);
+    savePreset('Mine', ARIMAA_COM_SETUPS.gold);
+    renamePreset('Mine', BUILT_IN_SETUP);
+    expect(presets().map((p) => p.name)).toEqual(['Mine']);
   });
 
   it('ignores bad keys and names', () => {

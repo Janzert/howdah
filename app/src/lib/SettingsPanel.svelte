@@ -19,7 +19,7 @@
   import type { PositionView } from '@howdah/board/types';
   import { update } from './update.svelte';
   import { clock } from './clock.svelte';
-  import { ARIMAA_COM_SETUPS, presets, type SetupPreset } from './setupPresets';
+  import { ARIMAA_COM_SETUPS, BUILT_IN_SETUP, presets, type SetupPreset } from './setupPresets';
   import { setupPieces } from './library';
 
   const appearanceChoices: { value: Appearance; label: string }[] = [
@@ -149,7 +149,7 @@
               value={settings.defaultSetup ?? ''}
               onchange={(e) => (settings.defaultSetup = e.currentTarget.value || null)}
             >
-              <option value="">arimaa.com's</option>
+              <option value="" title="arimaa.com's default">{BUILT_IN_SETUP}</option>
               {#each setupChoices as p (p.name)}
                 <option value={p.key}>{p.name}</option>
               {/each}
@@ -158,7 +158,9 @@
               {/if}
             </select>
           </label>
-          <p class="attribution">Where setups start. Save more from the Setups button during a setup.</p>
+          <p class="attribution">
+            Where setups start: {BUILT_IN_SETUP} is arimaa.com's default. Save more from the Setups button during a setup.
+          </p>
         </div>
         <div class="preview" aria-label="Preview of the board and pieces in the default setups" role="img">
           <MiniBoard position={sample} {theme} flipped={false} />

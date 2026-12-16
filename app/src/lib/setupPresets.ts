@@ -36,6 +36,15 @@ export const ARIMAA_COM_SETUPS: Record<Color, string> = {
   silver: 'RRRRRRRRDHCMECHD',
 };
 
+/** The built-in setup's name: the community's for arimaa.com's default
+ * (after its client's author). Presets can't take it. */
+export const BUILT_IN_SETUP = 'Omar';
+
+/** Whether `name` is the built-in setup's, which no preset may have. */
+export function isBuiltInName(name: string): boolean {
+  return name.trim().toLowerCase() === BUILT_IN_SETUP.toLowerCase();
+}
+
 /** The counts a setup's letters must have. */
 const COUNTS: Record<string, number> = { R: 8, C: 2, D: 2, H: 2, M: 1, E: 1 };
 
@@ -105,7 +114,7 @@ export function presets(): SetupPreset[] {
  * ignored) in its place. */
 export function savePreset(name: string, key: string) {
   name = name.trim();
-  if (!name || !isSetupKey(key)) return;
+  if (!name || isBuiltInName(name) || !isSetupKey(key)) return;
   const s = load();
   const i = s.presets.findIndex((p) => p.name.toLowerCase() === name.toLowerCase());
   if (i >= 0) s.presets[i] = { name, key };
@@ -124,7 +133,7 @@ export function renamePreset(from: string, to: string) {
   to = to.trim();
   const s = load();
   const p = s.presets.find((p) => p.name === from);
-  if (!p || !to) return;
+  if (!p || !to || isBuiltInName(to)) return;
   s.presets = s.presets.filter((q) => q === p || q.name.toLowerCase() !== to.toLowerCase());
   p.name = to;
   save(s);

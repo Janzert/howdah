@@ -1420,7 +1420,10 @@ plans the engine test and tournament runner.
     Board section; its preview shows both sides in it) goes to
     `set_default_setup`, which `Backend` keeps for new sessions and
     applies to every open one, replacing drafts still as they started;
-    the menu's Default setup item uses it, else `ARIMAA_COM_SETUPS`.
+    the menu lists the built-in setup first (`BUILT_IN_SETUP`, "Omar",
+    the community's name for arimaa.com's default, `ARIMAA_COM_SETUPS`
+    by color; no preset may take the name, `isBuiltInName`) and marks
+    the default, whose Delete is disabled.
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box

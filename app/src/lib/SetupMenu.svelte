@@ -1,13 +1,16 @@
 <script lang="ts">
-  // The Setups menu beside Confirm setup: put a saved preset, the setup
-  // last confirmed with this color, its mirror image or the default setup
-  // (Settings) on the board, then keep swapping pieces before
-  // confirming; and save the arrangement on the board as a preset.
+  // The Setups menu beside Confirm setup: put the built-in Omar setup
+  // (arimaa.com's default), a saved preset, the setup last confirmed with
+  // this color or its mirror image on the board, then keep swapping
+  // pieces before confirming; and save the arrangement on the board as a
+  // preset. The default setup (Settings) is marked and can't be deleted.
   import type { SessionView } from './bindings/SessionView';
   import { settings } from './settings.svelte';
   import {
     ARIMAA_COM_SETUPS,
+    BUILT_IN_SETUP,
     deletePreset,
+    isBuiltInName,
     lastSetup,
     mirrorKey,
     presets,
@@ -25,8 +28,7 @@
   let { view, onPick }: Props = $props();
 
   const color = $derived(view.position.sideToMove);
-  /** The setup setups start from: the setting's, else arimaa.com's. */
-  const defaultKey = $derived(settings.defaultSetup ?? ARIMAA_COM_SETUPS[color]);
+  const builtIn = $derived(ARIMAA_COM_SETUPS[color]);
   const current = $derived(setupKey(view.position.pieces, color));
 
   let open = $state(false);
@@ -39,6 +41,26 @@
   let root = $state<HTMLElement>();
 
   const taken = $derived(list.find((p) => p.name.toLowerCase() === name.trim().toLowerCase()));
+  const reserved = $derived(isBuiltInName(name));
+  /** Whether a preset is the default setup (Settings), which can't be deleted. */
+  const isDefault = (p: SetupPreset) => p.key === settings.defaultSetup;
+
+  /** A setup's accessible name and tooltip, saying if it's on the board or the default. */
+  function describe(label: string, key: string, isDefaultSetup: boolean, extra = '') {
+    const notes = [isDefaultSetup ? 'the default' : '', key === current ? 'on the board now' : ''].filter(Boolean);
+    return {
+      aria: notes.length ? `${label} (${notes.join(', ')})` : label,
+      title: [
+        key === current ? 'On the board now' : `Set up ${label}`,
+        extra,
+        isDefaultSetup ? 'Boards start from it' : '',
+      ]
+        .filter(Boolean)
+        .join('. '),
+    };
+  }
+
+  const omar = $derived(describe(BUILT_IN_SETUP, builtIn, settings.defaultSetup === null, "arimaa.com's default"));
 
   function reload() {
     list = presets();
@@ -62,7 +84,7 @@
 
   function save(e: SubmitEvent) {
     e.preventDefault();
-    if (!current || !name.trim()) return;
+    if (!current || !name.trim() || reserved) return;
     savePreset(name, current);
     name = '';
     reload();
@@ -84,7 +106,7 @@
 
   function rename(e: SubmitEvent) {
     e.preventDefault();
-    if (renaming && newName.trim()) renamePreset(renaming, newName);
+    if (renaming && newName.trim() && !isBuiltInName(newName)) renamePreset(renaming, newName);
     reload();
   }
 
@@ -115,60 +137,80 @@
   </button>
   {#if open}
     <div class="menu" role="menu" aria-label="Setups">
-      {#if list.length > 0}
-        <div class="heading">Saved</div>
-        {#each list as p (p.name)}
-          <div class="preset">
-            {#if renaming === p.name}
-              <form onsubmit={rename}>
-                <!-- svelte-ignore a11y_autofocus -->
-                <input bind:value={newName} aria-label="New name for {p.name}" autofocus />
-                <button type="submit" disabled={!newName.trim()}>Rename</button>
-              </form>
-            {:else}
+      <div class="heading">Saved</div>
+      <div class="preset">
+        <button
+          role="menuitem"
+          class="name"
+          class:same={builtIn === current}
+          onclick={() => pick(builtIn)}
+          aria-label={omar.aria}
+          title={omar.title}
+        >
+          {BUILT_IN_SETUP}
+        </button>
+        {#if settings.defaultSetup === null}<span class="tag">default</span>{/if}
+      </div>
+      {#each list as p (p.name)}
+        {@const d = describe(p.name, p.key, isDefault(p))}
+        <div class="preset">
+          {#if renaming === p.name}
+            <form onsubmit={rename}>
+              <!-- svelte-ignore a11y_autofocus -->
+              <input bind:value={newName} aria-label="New name for {p.name}" autofocus />
               <button
-                role="menuitem"
-                class="name"
-                class:same={p.key === current}
-                onclick={() => pick(p.key)}
-                aria-label={p.key === current ? `${p.name} (on the board now)` : p.name}
-                title={p.key === current ? 'On the board now' : `Set up ${p.name}`}
+                type="submit"
+                disabled={!newName.trim() || isBuiltInName(newName)}
+                title={isBuiltInName(newName) ? `${BUILT_IN_SETUP} is the built-in setup's name` : ''}
               >
-                {p.name}
+                Rename
               </button>
-              <button class="small" onclick={() => startRename(p)} title="Rename {p.name}">Rename</button>
-              <button
-                class="small"
-                class:danger={confirmDelete === p.name}
-                onclick={() => remove(p)}
-                title={confirmDelete === p.name ? `Click again to delete ${p.name}` : `Delete ${p.name}`}
-              >
-                {confirmDelete === p.name ? 'Delete?' : 'Delete'}
-              </button>
-            {/if}
-          </div>
-        {/each}
-        <hr />
-      {/if}
+            </form>
+          {:else}
+            <button
+              role="menuitem"
+              class="name"
+              class:same={p.key === current}
+              onclick={() => pick(p.key)}
+              aria-label={d.aria}
+              title={d.title}
+            >
+              {p.name}
+            </button>
+            {#if isDefault(p)}<span class="tag">default</span>{/if}
+            <button class="small" onclick={() => startRename(p)} title="Rename {p.name}">Rename</button>
+            <button
+              class="small"
+              class:danger={confirmDelete === p.name}
+              disabled={isDefault(p)}
+              aria-label={confirmDelete === p.name ? `Delete ${p.name}? Click again to confirm` : `Delete ${p.name}`}
+              onclick={() => remove(p)}
+              title={isDefault(p)
+                ? 'The default setup; choose another in Settings to delete it'
+                : confirmDelete === p.name
+                  ? `Click again to delete ${p.name}`
+                  : `Delete ${p.name}`}
+            >
+              {confirmDelete === p.name ? 'Delete?' : 'Delete'}
+            </button>
+          {/if}
+        </div>
+      {/each}
+      <hr />
       {#if last}
         <button role="menuitem" disabled={last === current} onclick={() => pick(last!)}>
           Last {color} setup
         </button>
       {/if}
       <button role="menuitem" disabled={!current} onclick={() => current && pick(mirrorKey(current))}> Mirror </button>
-      <button
-        role="menuitem"
-        disabled={current === defaultKey}
-        onclick={() => pick(defaultKey)}
-        aria-label="Default setup"
-        title="The setup boards start from (chosen in Settings)"
-      >
-        Default setup
-      </button>
       <hr />
       <form class="save" onsubmit={save}>
         <input bind:value={name} placeholder="Name this setup" aria-label="Preset name" maxlength="60" />
-        <button type="submit" disabled={!current || !name.trim()} title={taken ? `Replace ${taken.name}` : ''}>
+        <button
+          type="submit"
+          disabled={!current || !name.trim() || reserved}
+          title={reserved ? `${BUILT_IN_SETUP} is the built-in setup's name` : taken ? `Replace ${taken.name}` : ''}
+        >
           {taken ? 'Replace' : 'Save'}
         </button>
       </form>
@@ -238,6 +280,11 @@
   }
   .name.same {
     font-weight: 600;
+  }
+  .tag {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 0 4px;
   }
   .small {
     padding: 1px 6px;
