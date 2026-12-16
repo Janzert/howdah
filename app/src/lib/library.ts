@@ -182,17 +182,29 @@ const KINDS: Record<string, PieceKind> = {
 };
 const FILES = 'abcdefgh';
 
+/** A setup key's or pattern's 16 squares, a1 … h1 then a2 … h2: a
+ * letter (`RCDHME`), `.` (empty), `?` (any piece) or a set such as
+ * `[CD]`. */
+export function setupSquares(key: string): string[] {
+  return key.match(/\[[^\]]*\]|./g)?.slice(0, 16) ?? [];
+}
+
+/** Whether a key is a pattern, with squares left open (`?` or a set). */
+export const isSetupPattern = (key: string) => /[?[]/.test(key);
+
 /** A setup key's pieces: 16 letters (`RCDHME`, `.` empty), a1 … h1 then
  * a2 … h2, seen from gold's side. `rank` is the square's rank for
  * `color` (silver's 1 and 2 are its 8 and 7), `back` whether it's the
- * home row. */
+ * home row. A pattern's open squares (`?`, a set) are left out:
+ * `setupOpen` gives them. */
 export function setupPieces(
   key: string,
   color: Color,
 ): { file: number; back: boolean; rank: number; kind: PieceKind }[] {
   const out = [];
-  for (let i = 0; i < 16 && i < key.length; i++) {
-    const kind = KINDS[key[i]];
+  const squares = setupSquares(key);
+  for (let i = 0; i < squares.length; i++) {
+    const kind = KINDS[squares[i]];
     if (!kind) continue;
     const back = i < 8;
     const rank = color === 'gold' ? (back ? 1 : 2) : back ? 8 : 7;
@@ -201,12 +213,19 @@ export function setupPieces(
   return out;
 }
 
+/** A pattern's open squares (`?` or a set): any of several pieces. */
+export function setupOpen(key: string): { file: number; back: boolean }[] {
+  return setupSquares(key).flatMap((t, i) => (t === '?' || t.startsWith('[') ? [{ file: i % 8, back: i < 8 }] : []));
+}
+
 /** "elephant e2, camel d2, horses b2 g2, dogs c2 f2, cats d1 e1": the
- * pieces other than rabbits, strongest first. */
+ * pieces other than rabbits, strongest first. A pattern names its
+ * rabbits too, and says when other squares are open. */
 export function setupWords(key: string, color: Color): string {
-  const order: PieceKind[] = ['elephant', 'camel', 'horse', 'dog', 'cat'];
+  const pattern = isSetupPattern(key);
+  const order: PieceKind[] = ['elephant', 'camel', 'horse', 'dog', 'cat', ...(pattern ? ['rabbit' as const] : [])];
   const pieces = setupPieces(key, color);
-  return order
+  const words = order
     .map((kind) => {
       const squares = pieces
         .filter((p) => p.kind === kind)
@@ -215,8 +234,9 @@ export function setupWords(key: string, color: Color): string {
       if (squares.length === 0) return null;
       return `${squares.length > 1 ? `${kind}s` : kind} ${squares.join(' ')}`;
     })
-    .filter((s) => s)
-    .join(', ');
+    .filter((s) => s);
+  if (pattern && setupOpen(key).length > 0) words.push('other pieces anywhere else');
+  return words.join(', ');
 }
 
 /** "55%", or "–" with no games. */

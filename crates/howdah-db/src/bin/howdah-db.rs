@@ -5,9 +5,9 @@
 //! howdah-db stats DB                   counts and sizes
 //! howdah-db show DB ID                 a game's record (`ID`, or `arimaa:ID` for a permanent id)
 //! howdah-db list DB [PLAYER [OPPONENT]]   the newest 20 games, timed
-//! howdah-db setups DB [gold|silver|KEY] [PLAYER]
+//! howdah-db setups DB [--by rabbits|majors] [--within PATTERN] [--limit N] [gold|silver|KEY] [PLAYER]
 //!                                       the 20 most played setups (gold's, silver's, or the
-//!                                       replies to gold setup KEY), timed
+//!                                       replies to gold setup KEY), or groups of them, timed
 //! howdah-db explore DB [--pieces] [MOVES|POSITION]
 //!                                       the move tree after a move list (from the setups) or at a position (`2g [...]`), timed;
 //!                                       with --pieces, the games with the position's pieces
@@ -58,7 +58,7 @@ fn main() -> ExitCode {
         Some("remove-origin") if args.len() == 3 => remove_origin(&args[1], &args[2]),
         Some("list") if (2..=4).contains(&args.len()) => list(&args[1], args.get(2), args.get(3)),
         Some("explore") if args.len() >= 2 => explore(&args[1], &args[2..]),
-        Some("setups") if (2..=4).contains(&args.len()) => setups(&args[1], args.get(2), args.get(3)),
+        Some("setups") if args.len() >= 2 => setups(&args[1], &args[2..]),
         _ => return usage(),
     };
     match result {
@@ -195,21 +195,43 @@ fn list(
     Ok(())
 }
 
-fn setups(
-    db: &str,
-    level: Option<&String>,
-    player: Option<&String>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    use howdah_db::SetupLevel;
+fn setups(db: &str, rest: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    use howdah_db::{GroupBy, SetupGrouping, SetupLevel, SetupPattern};
+    let mut grouping = SetupGrouping::default();
+    let mut limit = 20;
+    let mut plain = Vec::new();
+    let mut args = rest.iter();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--by" => {
+                grouping.by = match args.next().map(String::as_str) {
+                    Some("rabbits") => GroupBy::Rabbits,
+                    Some("majors") => GroupBy::Majors,
+                    Some("setup") => GroupBy::Setup,
+                    other => return Err(format!("--by takes rabbits, majors or setup, not {other:?}").into()),
+                }
+            }
+            "--within" => {
+                let p = args.next().ok_or("--within needs a pattern")?;
+                grouping.within =
+                    Some(SetupPattern::parse(p).ok_or_else(|| format!("{p:?} isn't a pattern"))?);
+            }
+            "--limit" => limit = args.next().ok_or("--limit needs a number")?.parse()?,
+            _ => plain.push(a),
+        }
+    }
+    if plain.len() > 2 {
+        return Err("too many arguments".into());
+    }
     let db = Database::open(db)?;
-    let level = match level.map(String::as_str) {
+    let level = match plain.first().map(|s| s.as_str()) {
         None | Some("gold") => SetupLevel::Gold,
         Some("silver") => SetupLevel::Silver,
         Some(key) => SetupLevel::Replies(key.to_string()),
     };
-    let filter = howdah_db::Filter { player: player.cloned(), ..Default::default() };
+    let filter = howdah_db::Filter { player: plain.get(1).map(|s| s.to_string()), ..Default::default() };
     let start = Instant::now();
-    let stats = db.setup_stats(&filter, &level, 20)?;
+    let stats = db.setup_groups(&filter, &level, &grouping, limit)?;
     let took = start.elapsed();
     for r in &stats.rows {
         let pct = |n: f64| 100.0 * n / r.rated_games.max(1) as f64;

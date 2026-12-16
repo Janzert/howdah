@@ -16,6 +16,7 @@ use crate::dto::{
     StartedBotView, StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView,
     WatchView,
 };
+use crate::library::SetupGroupSpec;
 
 #[tauri::command]
 pub fn open_session(state: State<Backend>) -> SessionId {
@@ -1043,9 +1044,13 @@ pub async fn library_setups(
     filter: LibraryFilter,
     level: String,
     gold: Option<String>,
+    group: Option<String>,
+    within: Option<String>,
     limit: Option<u32>,
 ) -> Result<SetupStatsView, ApiError> {
-    state.library_setups(filter, level, gold, limit.unwrap_or(100)).await
+    state
+        .library_setups(filter, level, gold, SetupGroupSpec { by: group, within }, limit.unwrap_or(100))
+        .await
 }
 
 #[tauri::command]

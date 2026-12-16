@@ -17,8 +17,8 @@ use std::collections::HashMap;
 
 use howdah_arimaa::{Color, GameRecord, NodeId, Position};
 use howdah_db::{
-    ARIMAA_COM, Database, EarlierLines, Filter, GameData, Origin, Outcome, PositionDatum, PositionQuery,
-    SaveMode, SetupLevel, Tally,
+    ARIMAA_COM, Database, EarlierLines, Filter, GameData, GroupBy, Origin, Outcome, PositionDatum,
+    PositionQuery, SaveMode, SetupGrouping, SetupLevel, SetupPattern, Tally,
 };
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +35,15 @@ pub const SAVE_EVERY: Duration = Duration::from_secs(2);
 
 /// The file's name in the app's data directory.
 pub const FILE_NAME: &str = "games.db";
+
+/// How the setup explorer groups setups: `by` `setup` (the default),
+/// `rabbits` or `majors` (rabbits, elephant, camel and horses), among
+/// those matching `within`, a group it gave before.
+#[derive(Clone, Debug, Default)]
+pub struct SetupGroupSpec {
+    pub by: Option<String>,
+    pub within: Option<String>,
+}
 
 pub struct Library {
     db: Mutex<Option<Database>>,
@@ -406,12 +415,14 @@ impl Library {
 
     /// The setup explorer: the games `filter` lets through grouped by
     /// gold's setup, silver's (`level` `silver`), or silver's replies to
-    /// gold setup `gold` (`replies`), the `limit` most played.
+    /// gold setup `gold` (`replies`), the `limit` most played; gold's and
+    /// silver's also rabbits first (`group`).
     pub fn setups(
         &self,
         filter: &LibraryFilter,
         level: &str,
         gold: Option<&str>,
+        group: &SetupGroupSpec,
         limit: usize,
     ) -> Result<SetupStatsView, ApiError> {
         if self.db().is_none() {
@@ -423,8 +434,23 @@ impl Library {
             ("replies", Some(g)) => SetupLevel::Replies(g.to_string()),
             _ => return Err(ApiError::state(format!("no setup level {level:?}"))),
         };
+        let grouping = SetupGrouping {
+            by: match group.by.as_deref() {
+                None | Some("setup") => GroupBy::Setup,
+                Some("rabbits") => GroupBy::Rabbits,
+                Some("majors") => GroupBy::Majors,
+                Some(other) => return Err(ApiError::state(format!("no setup grouping {other:?}"))),
+            },
+            within: match group.within.as_deref().filter(|w| !w.is_empty()) {
+                None => None,
+                Some(w) => Some(
+                    SetupPattern::parse(w)
+                        .ok_or_else(|| ApiError::state(format!("{w:?} isn't a setup pattern")))?,
+                ),
+            },
+        };
         let filter = to_filter(filter)?;
-        let stats = self.try_with(|db| db.setup_stats(&filter, &level, limit))?;
+        let stats = self.try_with(|db| db.setup_groups(&filter, &level, &grouping, limit))?;
         Ok(SetupStatsView {
             rows: stats
                 .rows

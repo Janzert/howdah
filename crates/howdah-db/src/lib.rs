@@ -33,7 +33,7 @@ pub use game::{
 pub use merge::{ARCHIVE_NAME, Earlier, EarlierLines, MergeReport};
 pub use positions::PositionDatum;
 pub use search::{Filter, GameSummary, Origin, Outcome, SearchPage};
-pub use setups::{Setup, SetupLevel, SetupStat, SetupStats};
+pub use setups::{GroupBy, Setup, SetupGrouping, SetupLevel, SetupPattern, SetupStat, SetupStats};
 pub use share::{ExportOptions, ExportReport, OriginInfo, PositionScope, RemoveReport, Selection};
 
 #[derive(Debug, thiserror::Error)]

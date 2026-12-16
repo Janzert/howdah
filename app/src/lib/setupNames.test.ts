@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNamedSetup, mainSetups, nameText, parsePattern, SETUP_NAMES, setupName } from './setupNames';
+import { isNamedSetup, mainSetups, nameText, parsePattern, rabbitName, SETUP_NAMES, setupName } from './setupNames';
 import { ARIMAA_COM_SETUPS, isSetupKey, mirrorKey } from './setupPresets';
 
 const named = (key: string) => {
@@ -49,5 +49,17 @@ describe('setup names', () => {
   it('knows its names, ignoring case and spaces', () => {
     expect(isNamedSetup(' fritzlein ')).toBe(true);
     expect(isNamedSetup('Mine')).toBe(false);
+  });
+});
+
+describe('rabbit structure names', () => {
+  it('names 99of9 rabbits in setups and groups, either way round', () => {
+    expect(rabbitName('RRR??RRRR??????R')?.name).toBe('99of9 rabbits');
+    expect(rabbitName('RRR??RRRRH?ME?HR')?.name).toBe('99of9 rabbits');
+    expect(rabbitName('RRRCCRRRRHDMEDHR')?.name).toBe('99of9 rabbits');
+    expect(rabbitName('RRRCCRRRRHDEMDHR')?.name).toBe('99of9 rabbits');
+    expect(rabbitName('RRRRRRRR????????')).toBeNull();
+    expect(rabbitName('RRRR?RRRR???????')).toBeNull();
+    expect(rabbitName('nonsense')).toBeNull();
   });
 });

@@ -5,7 +5,9 @@ import {
   importWords,
   percent,
   resultWords,
+  setupOpen,
   setupPieces,
+  setupSquares,
   setupWords,
   sourceName,
   toFilter,
@@ -103,6 +105,30 @@ describe('library', () => {
     expect(exportName('', new Date('2026-11-19T12:00:00Z'))).toBe('games-export-2026-11-19.db');
     expect(analysisFileName('Clew 1.0 r009', new Date('2026-12-04T12:00:00Z'))).toBe(
       'analysis-clew-1-0-r009-2026-12-04.json',
+    );
+  });
+});
+
+describe('setup patterns', () => {
+  it('reads open squares and sets', () => {
+    expect(setupSquares('RRR[CD][CD]RRRRH?ME?HR')).toHaveLength(16);
+    expect(setupSquares('RRR[CD][CD]RRRRH?ME?HR')[3]).toBe('[CD]');
+    expect(setupOpen('RRR??RRRR??????R').map((o) => `${o.file}${o.back ? 'b' : 'f'}`)).toEqual([
+      '3b',
+      '4b',
+      '1f',
+      '2f',
+      '3f',
+      '4f',
+      '5f',
+      '6f',
+    ]);
+    expect(setupPieces('RRR??RRRR??????R', 'gold')).toHaveLength(8);
+  });
+  it('words a pattern with its rabbits', () => {
+    expect(setupWords('RRR??RRRR??????R', 'gold')).toBe('rabbits a1 a2 b1 c1 f1 g1 h1 h2, other pieces anywhere else');
+    expect(setupWords('RRR??RRRRH?ME?HR', 'silver')).toBe(
+      'elephant e7, camel d7, horses b7 g7, rabbits a7 a8 b8 c8 f8 g8 h7 h8, other pieces anywhere else',
     );
   });
 });

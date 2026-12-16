@@ -16,6 +16,15 @@
 //! the reply), for [`Filter::gold_setup`] and [`Filter::silver_setup`].
 //! It's registered on this crate's connections only and is never part of
 //! the schema, so other tools can still read and write the file.
+//!
+//! Setups can also be grouped the way players describe them, rabbits
+//! first ([`GroupBy`]): by the rabbits' squares, then by where the
+//! elephant, camel and horses stand, then the whole setup. A group is a
+//! [`SetupPattern`] (`?` for the squares it leaves open). For this the
+//! setup is turned the way its rabbits read ([`Setup::oriented`]), so a
+//! rabbit structure and its mirror image are one group even when the
+//! elephant stands on different sides; `howdah_setup_like(moves,
+//! start_ply, which, pattern)` and the filter's setups take patterns too.
 
 use std::collections::HashMap;
 
@@ -33,6 +42,7 @@ use crate::{Database, Result};
 pub struct Setup(pub [u8; 16]);
 
 const ELEPHANT: u8 = PieceKind::Elephant as u8 + 1;
+const RABBIT: u8 = PieceKind::Rabbit as u8 + 1;
 
 impl Setup {
     /// From a setup's 8 bytes in the move codec (the mover's home squares
@@ -68,6 +78,29 @@ impl Setup {
 
     pub fn canonical(self) -> Setup {
         if self.is_canonical() { self } else { self.mirror() }
+    }
+
+    /// The setup turned the way its rabbits read: of the rabbits' squares
+    /// and their mirror image, the one with rabbits on earlier squares
+    /// (a1 first). When the rabbits look the same either way round, the
+    /// elephant decides, as in [`Setup::canonical`].
+    pub fn oriented(self) -> Setup {
+        let rabbits = |s: Setup| s.0.map(|k| k == RABBIT);
+        let (here, there) = (rabbits(self), rabbits(self.mirror()));
+        if here == there {
+            self.canonical()
+        } else if here > there {
+            self
+        } else {
+            self.mirror()
+        }
+    }
+
+    /// The pattern keeping only the squares of the kinds in `keep` (and
+    /// empty squares), the others open (`?`).
+    pub fn masked(self, keep: &[PieceKind]) -> SetupPattern {
+        let keep: u8 = keep.iter().fold(1, |m, k| m | 1 << (*k as u8 + 1));
+        SetupPattern(self.0.map(|k| if keep & 1 << k != 0 { 1 << k } else { ANY }))
     }
 
     /// The setup as 16 letters (`RCDHME`, `.` for an empty square), a1 …
@@ -117,6 +150,117 @@ impl Setup {
     }
 }
 
+/// Squares a [`SetupPattern`] square allows: bit `k` for nibble `k`
+/// (0 empty, else a piece kind's index plus 1). `?` allows any piece.
+const ANY: u8 = 0b111_1110;
+
+/// A setup with some squares open: per square, the nibbles it allows.
+/// Written as 16 squares in [`Setup::key`]'s order, each a letter, `.`
+/// (empty), `?` (any piece) or a set such as `[CD]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SetupPattern(pub [u8; 16]);
+
+impl SetupPattern {
+    pub fn parse(text: &str) -> Option<SetupPattern> {
+        let mut n = [0u8; 16];
+        let mut chars = text.trim().chars();
+        let bit = |c: char| -> Option<u8> {
+            let c = c.to_ascii_uppercase();
+            if c == '.' {
+                return Some(1);
+            }
+            Some(1 << (PieceKind::ALL.iter().position(|p| p.letter() == c)? as u8 + 1))
+        };
+        for slot in n.iter_mut() {
+            *slot = match chars.next()? {
+                '?' => ANY,
+                '[' => {
+                    let mut m = 0;
+                    loop {
+                        match chars.next()? {
+                            ']' => break,
+                            c => m |= bit(c)?,
+                        }
+                    }
+                    if m == 0 {
+                        return None;
+                    }
+                    m
+                }
+                c => bit(c)?,
+            };
+        }
+        chars.next().is_none().then_some(SetupPattern(n))
+    }
+
+    /// Whether a text is a pattern with open squares, not a plain key.
+    pub fn is_pattern(text: &str) -> bool {
+        text.contains(['?', '['])
+    }
+
+    pub fn matches(&self, s: Setup) -> bool {
+        self.0.iter().zip(s.0).all(|(m, k)| m & 1 << k != 0)
+    }
+
+    /// Whether the setup or its mirror image matches.
+    pub fn matches_either(&self, s: Setup) -> bool {
+        self.matches(s) || self.matches(s.mirror())
+    }
+
+    /// The pattern written out (see [`SetupPattern`]).
+    pub fn key(&self) -> String {
+        let letter = |k: usize| if k == 0 { '.' } else { PieceKind::ALL[k - 1].letter() };
+        self.0
+            .iter()
+            .map(|&m| match m {
+                ANY => "?".to_string(),
+                m if m.count_ones() == 1 => letter(m.trailing_zeros() as usize).to_string(),
+                m => format!("[{}]", (0..7).filter(|k| m & 1 << k != 0).map(letter).collect::<String>()),
+            })
+            .collect()
+    }
+}
+
+/// How the explorer groups setups, rabbits first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GroupBy {
+    /// Each setup on its own.
+    #[default]
+    Setup,
+    /// By the rabbits' squares.
+    Rabbits,
+    /// By the rabbits', elephant's, camel's and horses' squares.
+    Majors,
+}
+
+impl GroupBy {
+    fn group(self, s: Setup) -> SetupPattern {
+        match self {
+            GroupBy::Setup => SetupPattern(s.0.map(|k| 1 << k)),
+            GroupBy::Rabbits => s.masked(&[PieceKind::Rabbit]),
+            GroupBy::Majors => {
+                s.masked(&[PieceKind::Rabbit, PieceKind::Horse, PieceKind::Camel, PieceKind::Elephant])
+            }
+        }
+    }
+}
+
+/// Grouping for [`Database::setup_groups`]: `by`, among the setups
+/// matching `within` (a group of an earlier level, as it gave it).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SetupGrouping {
+    pub by: GroupBy,
+    pub within: Option<SetupPattern>,
+}
+
+impl SetupGrouping {
+    /// Whether setups are turned by their rabbits rather than their
+    /// elephant.
+    fn by_rabbits(&self) -> bool {
+        self.by != GroupBy::Setup || self.within.is_some()
+    }
+}
+
 /// Both setups of a game from the setups (not a set position), if it has
 /// both.
 fn setups(moves: &[u8], start_ply: i64) -> Option<(Setup, Setup)> {
@@ -158,6 +302,28 @@ pub(crate) fn register(conn: &Connection) -> rusqlite::Result<()> {
                 _ => None,
             }))
         },
+    )?;
+    // Whether a setup matches a pattern: either way round for `g` and
+    // `s`, as placed for `r`.
+    conn.create_scalar_function(
+        "howdah_setup_like",
+        4,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let ValueRef::Blob(moves) = ctx.get_raw(0) else { return Ok(false) };
+            let start_ply: i64 = ctx.get(1)?;
+            let which: String = ctx.get(2)?;
+            let pattern: String = ctx.get(3)?;
+            let (Some(k), Some(p)) = (keys(moves, start_ply), SetupPattern::parse(&pattern)) else {
+                return Ok(false);
+            };
+            Ok(match which.as_str() {
+                "g" => p.matches_either(k.gold),
+                "s" => p.matches_either(k.silver),
+                "r" => p.matches(k.reply),
+                _ => false,
+            })
+        },
     )
 }
 
@@ -175,7 +341,7 @@ pub enum SetupLevel {
 /// The games with one setup (or pair).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SetupStat {
-    /// The setup's [`Setup::key`].
+    /// The setup's [`Setup::key`], or a group's [`SetupPattern::key`].
     pub setup: String,
     pub games: i64,
     pub gold_wins: i64,
@@ -199,7 +365,8 @@ pub struct SetupStat {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SetupStats {
     pub rows: Vec<SetupStat>,
-    /// Games counted in all (those with both setups), and distinct setups.
+    /// Games counted in all (those with both setups), and distinct setups
+    /// (or groups).
     pub games: i64,
     pub setups: i64,
 }
@@ -220,6 +387,23 @@ impl Database {
     /// The games `filter` lets through, grouped at `level`, the `limit`
     /// most played setups.
     pub fn setup_stats(&self, filter: &Filter, level: &SetupLevel, limit: usize) -> Result<SetupStats> {
+        self.setup_groups(filter, level, &SetupGrouping::default(), limit)
+    }
+
+    /// As [`Database::setup_stats`], grouped by `grouping` (the rows'
+    /// `setup` is then a [`SetupPattern`]'s key). Replies are grouped by
+    /// setup only.
+    pub fn setup_groups(
+        &self,
+        filter: &Filter,
+        level: &SetupLevel,
+        grouping: &SetupGrouping,
+        limit: usize,
+    ) -> Result<SetupStats> {
+        let grouping = match level {
+            SetupLevel::Replies(_) => &SetupGrouping::default(),
+            _ => grouping,
+        };
         let (mut clauses, params) = conditions(filter);
         clauses.push("moves IS NOT NULL AND start_ply = 0".into());
         let sql = format!(
@@ -231,7 +415,7 @@ impl Database {
             SetupLevel::Replies(g) => Some(Setup::parse(g).map(Setup::canonical)),
             _ => None,
         };
-        let mut groups: HashMap<Setup, Acc> = HashMap::new();
+        let mut groups: HashMap<SetupPattern, Acc> = HashMap::new();
         let mut q = self.connection().prepare(&sql)?;
         let mut rows = q.query(rusqlite::params_from_iter(params.iter()))?;
         // A position in the filter: only the games reaching it.
@@ -254,6 +438,11 @@ impl Database {
                 (SetupLevel::Replies(_), Some(Some(g))) if g == k.gold => k.reply,
                 (SetupLevel::Replies(_), _) => continue,
             };
+            let setup = if grouping.by_rabbits() { setup.oriented() } else { setup };
+            if grouping.within.is_some_and(|w| !w.matches(setup)) {
+                continue;
+            }
+            let setup = grouping.by.group(setup);
             games += 1;
             let winner: Option<String> = r.get(1)?;
             let ratings: [Option<i64>; 2] = [r.get(2)?, r.get(3)?];
@@ -280,7 +469,7 @@ impl Database {
             s.last = s.last.max(when);
         }
         let setups = groups.len() as i64;
-        let mut all: Vec<(Setup, Acc)> = groups.into_iter().collect();
+        let mut all: Vec<(SetupPattern, Acc)> = groups.into_iter().collect();
         all.sort_by(|a, b| b.1.stat.games.cmp(&a.1.stat.games).then(a.0.cmp(&b.0)));
         let rows = all
             .into_iter()
@@ -362,6 +551,114 @@ mod tests {
         got.sort();
         assert_eq!(got, [("RRRRRRRRHDCEMCDH".into(), 2), ("RRRRRRRRHDCMECDH".into(), 1)]);
         assert_eq!(replies.rows[0].rating, Some(1450.0), "silver's, in games 1 and 3");
+    }
+
+    #[test]
+    fn patterns_parse_match_and_write() {
+        let p = SetupPattern::parse("RRR[cd][CD]RRRRH?ME?HR").unwrap();
+        assert_eq!(p.key(), "RRR[CD][CD]RRRRH?ME?HR");
+        assert!(p.matches(Setup::parse("RRRCCRRRRHDMEDHR").unwrap()));
+        assert!(p.matches(Setup::parse("RRRDCRRRRHCMEDHR").unwrap()));
+        assert!(!p.matches(Setup::parse("RRRRRRRRDHCMECHD").unwrap()));
+        assert!(p.matches_either(Setup::parse("RRRCCRRRRHDEMDHR").unwrap()), "the mirror image");
+        assert!(!p.matches(Setup::parse("RRRCCRRRRHDEMDHR").unwrap()));
+        assert_eq!(SetupPattern::parse("RRR"), None);
+        assert_eq!(SetupPattern::parse("RRR[]RRRRRRRRRRRR"), None);
+        assert_eq!(SetupPattern::parse("RRR[CD"), None);
+        assert!(SetupPattern::is_pattern("RRR??RRRR??????R"));
+        assert!(!SetupPattern::is_pattern("RRRCCRRRRHDMEDHR"));
+    }
+
+    #[test]
+    fn oriented_by_rabbits_then_elephant() {
+        // Rabbits a1-d1, f1-h1, a2: the other way round they'd be on
+        // a1-c1, e1-h1, h2, which is later.
+        let s = Setup::parse("RRRRCRRRRHDMEDHC").unwrap();
+        assert_eq!(s.oriented(), s);
+        assert_eq!(s.mirror().oriented(), s, "a mirror image turns back");
+        // The rabbits win over the elephant, which stays on d2 here.
+        let d = Setup::parse("RRRRCRRRRHDEMDHC").unwrap();
+        assert_eq!(d.oriented(), d);
+        assert_ne!(d.canonical(), d);
+        // Rabbits the same either way round: the elephant decides.
+        let t = Setup::parse("RRRCCRRRRHDEMDHR").unwrap();
+        assert_eq!(t.oriented(), t.canonical());
+        assert_eq!(t.masked(&[PieceKind::Rabbit]).key(), "RRR??RRRR??????R");
+    }
+
+    #[test]
+    fn stats_grouped_rabbits_first() {
+        let mut db = Database::open_in_memory().unwrap();
+        // 99of9 rabbits, three ways; all rabbits back once; and one with
+        // the rabbits off to one side, played both ways round.
+        db.save(&game(GOLD, SILVER, 'g', (1600, 1400))).unwrap();
+        db.save(&game(GOLD_M, SILVER, 's', (1500, 1500))).unwrap();
+        db.save(&game(
+            "1g Ra1 Rb1 Rc1 Dd1 Ce1 Rf1 Rg1 Rh1 Ra2 Hb2 Cc2 Md2 Ee2 Df2 Hg2 Rh2",
+            SILVER,
+            'g',
+            (1500, 1500),
+        ))
+        .unwrap();
+        db.save(&game(
+            "1g Ra1 Rb1 Rc1 Dd1 Ce1 Rf1 Rg1 Rh1 Ra2 Mb2 Cc2 Hd2 Ee2 Df2 Hg2 Rh2",
+            SILVER,
+            'g',
+            (1500, 1500),
+        ))
+        .unwrap();
+        db.save(&game(
+            "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2",
+            SILVER,
+            'g',
+            (1500, 1500),
+        ))
+        .unwrap();
+        let side = "1g Ra1 Rb1 Rc1 Rd1 Ce1 Rf1 Rg1 Rh1 Ra2 Hb2 Dc2 Md2 Ee2 Df2 Hg2 Cg2";
+        let side = side.replace("Cg2", "Ch2");
+        db.save(&game(&side, SILVER, 's', (1500, 1500))).unwrap();
+        // Its mirror image, elephant on d2.
+        db.save(&game(
+            "1g Rh1 Rg1 Rf1 Re1 Cd1 Rc1 Rb1 Ra1 Rh2 Hg2 Df2 Me2 Ed2 Dc2 Hb2 Ca2",
+            SILVER,
+            's',
+            (1500, 1500),
+        ))
+        .unwrap();
+
+        let by = |by: GroupBy, within: Option<&str>| {
+            let g = SetupGrouping { by, within: within.map(|w| SetupPattern::parse(w).unwrap()) };
+            let stats = db.setup_groups(&Filter::default(), &SetupLevel::Gold, &g, 10).unwrap();
+            stats.rows.into_iter().map(|r| (r.setup, r.games)).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            by(GroupBy::Rabbits, None),
+            [
+                ("RRR??RRRR??????R".to_string(), 4),
+                ("RRRR?RRRR???????".to_string(), 2),
+                ("RRRRRRRR????????".to_string(), 1)
+            ]
+        );
+        assert_eq!(
+            by(GroupBy::Majors, Some("RRR??RRRR??????R")),
+            [("RRR??RRRRH?ME?HR".to_string(), 3), ("RRR??RRRRM?HE?HR".to_string(), 1)]
+        );
+        assert_eq!(
+            by(GroupBy::Setup, Some("RRR??RRRRH?ME?HR")),
+            [("RRRCCRRRRHDMEDHR".to_string(), 2), ("RRRDCRRRRHCMEDHR".to_string(), 1)]
+        );
+        // Turned by its rabbits, the mirrored one joins the other.
+        assert_eq!(by(GroupBy::Setup, Some("RRRR?RRRR???????")), [("RRRRCRRRRHDMEDHC".to_string(), 2)]);
+
+        // The game list takes the groups as patterns, either way round.
+        let games = |gold: &str| {
+            let f = Filter { gold_setup: Some(gold.into()), ..Default::default() };
+            db.search(&f, 0, 10).unwrap().total
+        };
+        assert_eq!(games("RRR??RRRR??????R"), 4);
+        assert_eq!(games("RRRR?RRRR???????"), 2);
+        assert_eq!(games("RRR??RRRRM?HE?HR"), 1);
+        assert_eq!(games("RRRCCRRRRHDMEDHR"), 2, "a plain key as before");
     }
 
     #[test]

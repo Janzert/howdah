@@ -23,6 +23,12 @@ young).
   names its setups and the Setups menu names the setup on the board;
   the menu puts Omar, 99of9 and Fritzlein on the board, and Settings
   offers them as the default.
+- The setup explorer can group setups rabbits first, as players
+  describe them (Group: Rabbits first): by where the rabbits stand
+  (99of9 rabbits named), then by where the elephant, camel and horses
+  stand among those, then the setups themselves. A rabbit structure and
+  its mirror image count as one, and Games at any level lists the games
+  in that group.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved
   preset. The Setups menu marks it, and it can't be deleted there.

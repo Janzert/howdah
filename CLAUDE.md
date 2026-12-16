@@ -449,7 +449,16 @@ plans the engine test and tournament runner.
   Rust, with no derived table. `Filter`'s `gold_setup`/`silver_setup`
   use the SQL function `howdah_setup`, registered on each connection
   (never in the schema); `search::conditions` is the WHERE both share.
-  `howdah-db setups DB [gold|silver|KEY] [PLAYER]`.
+  Grouped rabbits first (`setup_groups`, a `SetupGrouping`: `GroupBy`
+  `Rabbits`, `Majors` (rabbits, E, M, H) or `Setup`, `within` a group of
+  the level above), the setups are turned by their rabbits
+  (`Setup::oriented`: rabbits on earlier squares, else the elephant on
+  e–h), so a rabbit structure and its mirror image are one group, and a
+  row's key is a `SetupPattern` (letters, `.`, `?` for any piece, sets
+  such as `[CD]`); the filter's setups take patterns too
+  (`howdah_setup_like`, matching either way round).
+  `howdah-db setups DB [--by rabbits|majors] [--within PATTERN] [--limit N]
+  [gold|silver|KEY] [PLAYER]`.
   `explore.rs`: the move tree and position search. `Filter::position`
   (a `PositionQuery`: `Exact`, pieces and side to move, or `Pieces`, a
   pattern) makes `search`, `setup_stats` and `explore` use a scan
@@ -1063,7 +1072,12 @@ plans the engine test and tournament runner.
     and with Delete (a second click confirms). Its Setups view
     (`SetupExplorer.svelte`, `library_setups`, over the same filter) lists
     gold's or silver's setups, or silver's replies to one gold setup,
-    drawn by `SetupDiagram.svelte`; a reply opens the moves after the
+    drawn by `SetupDiagram.svelte` (a pattern's open squares as dots);
+    with Group set to Rabbits first (`lobby.setupGroup`), gold's and
+    silver's setups list by rabbit structure, then by the layout of
+    elephant, camel and horses within one, then the setups within that
+    (`library_setups`' `group` and `within`), each level's Games
+    narrowing the list by the pattern; a reply opens the moves after the
     pair and each move the next (`library_line`, `place.reply` and
     `place.moves`, with a breadcrumb); a row's Games narrows the list to it
     (the form's `goldSetup`/`silverSetup`). `library_games` and
@@ -1429,7 +1443,9 @@ plans the engine test and tournament runner.
     played as such, which the menu's Named section puts on the board (Omar, `BUILT_IN_SETUP`, as
     `ARIMAA_COM_SETUPS` by color) and Settings offers as defaults. The
     setup explorer shows a row's name, and presets can't take a named
-    setup's name (`isNamedSetup`).
+    setup's name (`isNamedSetup`). `RABBIT_NAMES` names rabbit
+    structures (`rabbitName`, either way round; only 99of9 rabbits so
+    far, the rest waiting on Brian), shown on the explorer's rabbit rows.
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box

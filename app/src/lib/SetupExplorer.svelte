@@ -7,15 +7,18 @@
   // ratings predicted; Games lists the games with that setup. A reply
   // opens the moves played after the pair, and each move the moves after
   // it, down the game (a game's mirror image counting as the game, its
-  // moves seen as the setups are shown).
+  // moves seen as the setups are shown). Gold's and silver's setups can
+  // also be grouped rabbits first, as players describe them: rabbit
+  // structures, then where the elephant, camel and horses stand among
+  // one, then the setups among those.
   import { api, errorMessage } from './api';
   import type { ExplorerView } from './bindings/ExplorerView';
   import type { LibraryFilter } from './bindings/LibraryFilter';
   import type { PositionSpec } from './bindings/PositionSpec';
   import type { ResultsView } from './bindings/ResultsView';
   import type { SetupStatView } from './bindings/SetupStatView';
-  import { percent, setupWords } from './library';
-  import { nameText, setupName } from './setupNames';
+  import { isSetupPattern, percent, setupWords } from './library';
+  import { nameText, rabbitName, setupName } from './setupNames';
   import type { Color } from './bindings/Color';
   import SetupDiagram from './SetupDiagram.svelte';
   import { pref, savePref } from './gameroom/store.svelte';
@@ -23,7 +26,9 @@
   /** A setup in words for assistive tech, with its name when it has one. */
   function words(key: string, color: Color): string {
     const n = setupName(key);
-    return n ? `${nameText(n)}: ${setupWords(key, color)}` : setupWords(key, color);
+    if (n) return `${nameText(n)}: ${setupWords(key, color)}`;
+    const r = isSetupPattern(key) ? rabbitName(key) : null;
+    return r ? `${r.name}: ${setupWords(key, color)}` : setupWords(key, color);
   }
   interface Props {
     filter: LibraryFilter;
@@ -35,8 +40,13 @@
   let { filter, onGames, onPosition }: Props = $props();
 
   type Level = 'gold' | 'silver';
+  type Group = 'setup' | 'rabbits';
   interface Place {
     level: Level;
+    /** Grouped rabbits first: the rabbit structure open, and the layout
+     * of elephant, camel and horses open within it (patterns). */
+    rabbits: string | null;
+    majors: string | null;
     /** The gold setup whose replies are shown. */
     gold: string | null;
     /** Silver's reply whose moves are shown, and the moves after it
@@ -51,11 +61,16 @@
       const gold = typeof p.gold === 'string' ? p.gold : null;
       const reply = gold && typeof p.reply === 'string' ? p.reply : null;
       const moves = reply && Array.isArray(p.moves) ? p.moves.filter((m: unknown) => typeof m === 'string') : [];
-      return { level: p.level === 'silver' ? 'silver' : 'gold', gold, reply, moves };
+      const rabbits = typeof p.rabbits === 'string' ? p.rabbits : null;
+      const majors = rabbits && typeof p.majors === 'string' ? p.majors : null;
+      return { level: p.level === 'silver' ? 'silver' : 'gold', rabbits, majors, gold, reply, moves };
     } catch {
-      return { level: 'gold', gold: null, reply: null, moves: [] };
+      return { level: 'gold', rabbits: null, majors: null, gold: null, reply: null, moves: [] };
     }
   }
+
+  /** How gold's and silver's setups are listed. */
+  let group = $state<Group>(pref('lobby.setupGroup') === 'rabbits' ? 'rabbits' : 'setup');
 
   const FIRST = 100;
   let place = $state<Place>(readPlace());
@@ -74,6 +89,24 @@
   const replies = $derived(place.level === 'gold' && place.gold != null && !inLine);
   /** The color of the setups listed. */
   const listed = $derived(place.level === 'gold' && !replies ? 'gold' : 'silver');
+  /** What the rows are, grouped rabbits first: rabbit structures,
+   * layouts of the elephant, camel and horses, or setups. */
+  const tier = $derived<'rabbits' | 'majors' | 'setups'>(
+    group !== 'rabbits' || replies || inLine
+      ? 'setups'
+      : place.rabbits == null
+        ? 'rabbits'
+        : place.majors == null
+          ? 'majors'
+          : 'setups',
+  );
+  /** The group the rows are within. */
+  const within = $derived(group === 'rabbits' && !replies && !inLine ? (place.majors ?? place.rabbits) : null);
+  const tierWords = {
+    rabbits: ['rabbit structure', 'rabbit structures'],
+    majors: ['layout', 'layouts'],
+    setups: ['setup', 'setups'],
+  };
 
   async function load() {
     const g = ++generation;
@@ -89,7 +122,8 @@
       }
       line = null;
       const level = replies ? 'replies' : place.level;
-      const stats = await api.librarySetups(filter, level, place.gold, limit);
+      const by = tier === 'rabbits' ? 'rabbits' : tier === 'majors' ? 'majors' : 'setup';
+      const stats = await api.librarySetups(filter, level, place.gold, limit, by, within);
       if (g !== generation) return;
       rows = stats.rows;
       games = stats.games;
@@ -104,14 +138,29 @@
 
   $effect(() => {
     savePref('lobby.setupExplorer', JSON.stringify(place));
+    savePref('lobby.setupGroup', group);
     void JSON.stringify(filter);
     void limit;
     void load();
   });
 
   function go(p: Partial<Place> & { level: Level }) {
-    place = { gold: null, reply: null, moves: [], ...p };
+    place = { rabbits: null, majors: null, gold: null, reply: null, moves: [], ...p };
     limit = FIRST;
+  }
+
+  /** The list of gold's setups the replies came from, as it was. */
+  const goldList = () => go({ level: 'gold', rabbits: place.rabbits, majors: place.majors });
+
+  function setGroup(g: Group) {
+    group = g;
+    go({ level: place.level });
+  }
+
+  /** Opens a group's next tier. */
+  function openGroup(key: string) {
+    if (tier === 'rabbits') go({ level: place.level, rabbits: key });
+    else go({ level: place.level, rabbits: place.rabbits, majors: key });
   }
 
   const MOVES_FIRST = 30;
@@ -152,10 +201,16 @@
   };
 
   function games_of(row: SetupStatView) {
-    if (replies) onGames(place.gold, row.setup);
-    else if (place.level === 'gold') onGames(row.setup, null);
-    else onGames(null, row.setup);
+    gamesWith(row.setup);
   }
+  function gamesWith(key: string) {
+    if (replies) onGames(place.gold, key);
+    else if (place.level === 'gold') onGames(key, null);
+    else onGames(null, key);
+  }
+  const colorName = $derived(place.level === 'gold' ? 'Gold' : 'Silver');
+  /** A group's name: a rabbit structure's, for now. */
+  const groupName = (key: string) => (tier === 'rabbits' ? rabbitName(key) : null);
 
   const share = (row: SetupStatView) => (games ? `${((100 * row.games) / games).toFixed(1)}%` : '');
   const expectedTitle = (row: SetupStatView) =>
@@ -186,26 +241,34 @@
         onclick={() => go({ level: 'silver' })}>Silver setups</button
       >
     </div>
+    <span class="group">
+      <label for="setup-group">Group</label>
+      <select id="setup-group" value={group} onchange={(e) => setGroup(e.currentTarget.value as Group)}>
+        <option value="setup">Setups</option>
+        <option value="rabbits">Rabbits first</option>
+      </select>
+    </span>
     <span class="count" aria-live="polite">
       {#if games != null && !inLine}
-        {games.toLocaleString()} games, {setups.toLocaleString()} {setups === 1 ? 'setup' : 'setups'}
+        {games.toLocaleString()} games, {setups.toLocaleString()}
+        {tierWords[tier][setups === 1 ? 0 : 1]}
       {/if}
     </span>
   </div>
 
   {#if replies && place.gold}
     <div class="crumb">
-      <button class="bare back" onclick={() => go({ level: 'gold' })}>← Gold setups</button>
+      <button class="bare back" onclick={goldList}>← Gold setups</button>
       <span class="against">Silver's replies to</span>
       <SetupDiagram setup={place.gold} color="gold" size={30} />
       <button onclick={() => onGames(place.gold, null)}>Games</button>
     </div>
   {:else if inLine && place.gold && place.reply}
     <nav class="crumb line-crumb" aria-label="The line explored">
-      <button class="bare back" onclick={() => go({ level: 'gold' })}>← Gold setups</button>
+      <button class="bare back" onclick={goldList}>← Gold setups</button>
       <button
         class="bare pick"
-        onclick={() => go({ level: 'gold', gold: place.gold })}
+        onclick={() => go({ level: 'gold', rabbits: place.rabbits, majors: place.majors, gold: place.gold })}
         title="Silver's replies to this setup"
         aria-label="Silver's replies to gold {words(place.gold, 'gold')}"
         ><SetupDiagram setup={place.gold} color="gold" size={20} /></button
@@ -229,6 +292,24 @@
       {/each}
       <button onclick={() => lineGames(place.moves)} disabled={findingGames != null}>Games</button>
     </nav>
+  {:else if within && place.rabbits}
+    <nav class="crumb" aria-label="The group open">
+      <button class="bare back" onclick={() => go({ level: place.level })}>← Rabbit structures</button>
+      <button
+        class="bare pick"
+        onclick={() => go({ level: place.level, rabbits: place.rabbits })}
+        title="The layouts with these rabbits"
+        aria-label="{colorName} layouts with {words(place.rabbits, listed)}"
+        aria-current={place.majors == null ? 'step' : undefined}
+        ><SetupDiagram setup={place.rabbits} color={listed} size={20} /></button
+      >
+      {#if rabbitName(place.rabbits)}<span class="against">{rabbitName(place.rabbits)?.name}</span>{/if}
+      {#if place.majors}
+        <span class="sep" aria-hidden="true">›</span>
+        <SetupDiagram setup={place.majors} color={listed} size={20} />
+      {/if}
+      <button onclick={() => gamesWith(within!)}>Games</button>
+    </nav>
   {/if}
 
   <p class="hint">
@@ -237,6 +318,14 @@
       too, its moves seen as these setups stand.
     {:else if replies}
       Silver's setups against this one, placed as they stood against it. Choose one to see the moves after it.
+    {:else if tier === 'rabbits'}
+      Setups by where the rabbits stand; dots are the other pieces' squares. Choose one to see where the elephant, camel
+      and horses stand among them. A structure and its mirror image count as one.
+    {:else if tier === 'majors'}
+      The setups with these rabbits, by where the elephant, camel and horses stand. Choose one to see its setups.
+    {:else if within}
+      The setups with these rabbits and heavy pieces, turned as their group is.
+      {#if place.level === 'gold'}Choose one to see silver's replies.{/if}
     {:else}
       A setup and its mirror image count as one, shown with the elephant on the right.
       {#if place.level === 'gold'}Choose one to see silver's replies.{/if}
@@ -326,7 +415,7 @@
     >
       <thead>
         <tr>
-          <th scope="col">Setup</th>
+          <th scope="col">{tier === 'rabbits' ? 'Rabbits' : tier === 'majors' ? 'Heavy pieces' : 'Setup'}</th>
           <th scope="col" class="num">Games</th>
           <th scope="col" class="num" title="Gold's wins">Gold won</th>
           <th scope="col" class="num" title="Gold's expected score from the ratings">Expected</th>
@@ -340,10 +429,20 @@
           <tr>
             <td
               ><div class="setup-cell">
-                {#if place.level === 'gold' && !replies}
+                {#if tier !== 'setups'}
                   <button
                     class="bare pick"
-                    onclick={() => go({ level: 'gold', gold: row.setup })}
+                    onclick={() => openGroup(row.setup)}
+                    title={tier === 'rabbits' ? 'Where the heavy pieces stand' : 'The setups'}
+                    aria-label="{tier === 'rabbits' ? 'Layouts with' : 'Setups with'} {listed} {words(
+                      row.setup,
+                      listed,
+                    )}"><SetupDiagram setup={row.setup} color={listed} /></button
+                  >
+                {:else if place.level === 'gold' && !replies}
+                  <button
+                    class="bare pick"
+                    onclick={() => go({ level: 'gold', rabbits: place.rabbits, majors: place.majors, gold: row.setup })}
                     title="Silver's replies to this setup"
                     aria-label="Silver's replies to gold {words(row.setup, 'gold')}"
                     ><SetupDiagram setup={row.setup} color="gold" /></button
@@ -351,7 +450,14 @@
                 {:else if replies}
                   <button
                     class="bare pick"
-                    onclick={() => go({ level: 'gold', gold: place.gold, reply: row.setup })}
+                    onclick={() =>
+                      go({
+                        level: 'gold',
+                        rabbits: place.rabbits,
+                        majors: place.majors,
+                        gold: place.gold,
+                        reply: row.setup,
+                      })}
                     title="The moves after this reply"
                     aria-label="Moves after silver {words(row.setup, 'silver')}"
                     ><SetupDiagram setup={row.setup} color="silver" /></button
@@ -365,7 +471,10 @@
                     ><SetupDiagram setup={row.setup} color={listed} /></button
                   >
                 {/if}
-                {#if setupName(row.setup)}
+                {#if groupName(row.setup)}
+                  {@const n = groupName(row.setup)!}
+                  <span class="setup-name" title={n.note}>{n.name}</span>
+                {:else if setupName(row.setup)}
                   {@const n = setupName(row.setup)!}
                   <span class="setup-name" title={n.note}
                     >{n.name}{#if n.variant}<span class="variant"> {n.variant}</span>{/if}</span
@@ -381,11 +490,27 @@
             <td class="num muted">{row.rating == null ? '–' : Math.round(row.rating)}</td>
             <td class="num muted">{row.lastDate}</td>
             <td class="actions">
-              {#if place.level === 'gold' && !replies}
-                <button class="bare" onclick={() => go({ level: 'gold', gold: row.setup })}>Replies</button>
+              {#if tier !== 'setups'}
+                <button class="bare" onclick={() => openGroup(row.setup)}
+                  >{tier === 'rabbits' ? 'Pieces' : 'Setups'}</button
+                >
+              {:else if place.level === 'gold' && !replies}
+                <button
+                  class="bare"
+                  onclick={() => go({ level: 'gold', rabbits: place.rabbits, majors: place.majors, gold: row.setup })}
+                  >Replies</button
+                >
               {:else if replies}
-                <button class="bare" onclick={() => go({ level: 'gold', gold: place.gold, reply: row.setup })}
-                  >Moves</button
+                <button
+                  class="bare"
+                  onclick={() =>
+                    go({
+                      level: 'gold',
+                      rabbits: place.rabbits,
+                      majors: place.majors,
+                      gold: place.gold,
+                      reply: row.setup,
+                    })}>Moves</button
                 >
               {/if}
               <button class="bare" onclick={() => games_of(row)}>Games</button>
@@ -396,7 +521,7 @@
     </table>
     {#if rows.length < setups && limit < 1000}
       <button class="more" onclick={() => (limit = Math.min(1000, limit * 4))} disabled={loading}>
-        {loading ? 'Loading…' : `Show more (${(setups - rows.length).toLocaleString()} setups left)`}
+        {loading ? 'Loading…' : `Show more (${(setups - rows.length).toLocaleString()} ${tierWords[tier][1]} left)`}
       </button>
     {:else if loading && rows.length === 0}
       <p class="empty">Loading…</p>
@@ -414,6 +539,15 @@
   .tabs {
     display: flex;
     gap: 4px;
+  }
+  .group {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .sep {
+    color: var(--muted);
   }
   .tabs button {
     background: none;

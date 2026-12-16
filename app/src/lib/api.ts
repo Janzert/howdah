@@ -117,9 +117,17 @@ function makeApi(sid: () => SessionId | null) {
       invoke<LibraryPageView>('library_games', { filter, offset, limit }),
     /** The setup explorer: the `limit` most played setups among the games
      * `filter` lets through, gold's or silver's, or silver's replies to
-     * gold setup `gold`. */
-    librarySetups: (filter: LibraryFilter, level: 'gold' | 'silver' | 'replies', gold: string | null, limit = 100) =>
-      invoke<SetupStatsView>('library_setups', { filter, level, gold, limit }),
+     * gold setup `gold`. Gold's and silver's can be grouped rabbits first
+     * (`group`), among those matching `within`, a group given before: the
+     * rows' `setup` is then a pattern with `?` for the squares left open. */
+    librarySetups: (
+      filter: LibraryFilter,
+      level: 'gold' | 'silver' | 'replies',
+      gold: string | null,
+      limit = 100,
+      group: 'setup' | 'rabbits' | 'majors' = 'setup',
+      within: string | null = null,
+    ) => invoke<SetupStatsView>('library_setups', { filter, level, gold, group, within, limit }),
     /** Opens a game from the game database (a game known only by its
      * header is fetched from arimaa.com). */
     openLibraryGame: (game: number, ply: number | null = null) =>

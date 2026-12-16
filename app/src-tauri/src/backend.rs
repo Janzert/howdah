@@ -44,7 +44,7 @@ use crate::dto::{
 use crate::engine_install::{self, EngineCatalog};
 use crate::engines::{self, EngineRegistry};
 use crate::gameroom::{self, Gameroom, SavedLogin, WATCH_UPDATE, Watch};
-use crate::library::{self, Library};
+use crate::library::{self, Library, SetupGroupSpec};
 use crate::puzzles::PuzzleBook;
 use crate::session::{AnalysisEngine, Player, PuzzleMeta, Session};
 use crate::tourney::{self, Tourney};
@@ -1459,17 +1459,19 @@ impl Backend {
 
     /// The setup explorer (`Library::setups`): the `limit` most played
     /// setups at `level` (`gold`, `silver`, or `replies` to gold setup
-    /// `gold`) among the games `filter` lets through.
+    /// `gold`) among the games `filter` lets through, or groups of them
+    /// (`group`, `within`).
     pub async fn library_setups(
         &self,
         filter: LibraryFilter,
         level: String,
         gold: Option<String>,
+        group: SetupGroupSpec,
         limit: u32,
     ) -> Result<SetupStatsView, ApiError> {
         let library = self.library.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            library.setups(&filter, &level, gold.as_deref(), limit.min(1000) as usize)
+            library.setups(&filter, &level, gold.as_deref(), &group, limit.min(1000) as usize)
         })
         .await
         .map_err(|e| ApiError::state(format!("the setup explorer stopped: {e}")))?
@@ -2145,6 +2147,7 @@ impl Backend {
                     arg(args, "filter")?,
                     arg(args, "level")?,
                     arg(args, "gold")?,
+                    SetupGroupSpec { by: arg(args, "group")?, within: arg(args, "within")? },
                     arg::<Option<u32>>(args, "limit")?.unwrap_or(100),
                 )
                 .await?),

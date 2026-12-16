@@ -77,6 +77,32 @@ export const SETUP_NAMES: SetupName[] = [
   },
 ];
 
+/** Rabbit structures with names: the squares with rabbits (`R`), any
+ * other piece elsewhere (`?`). A setup or a group has the name when its
+ * rabbits stand on just these squares, either way round. */
+export const RABBIT_NAMES: { name: string; pattern: string; note: string }[] = [
+  {
+    name: '99of9 rabbits',
+    pattern: 'RRR??RRRR??????R',
+    note: 'Rabbits on a2 and h2, the back row full but for d1 and e1: the rabbits of the 99of9 setup.',
+  },
+];
+
+/** Which squares of a key or pattern hold rabbits, as 16 letters. */
+function rabbitMask(key: string): string | null {
+  const squares = key.toUpperCase().match(/\[[^\]]*\]|./g) ?? [];
+  if (squares.length !== 16) return null;
+  return squares.map((t) => (t === 'R' ? 'R' : '?')).join('');
+}
+
+/** The name of a setup's or a group's rabbit structure, if it has one. */
+export function rabbitName(key: string): { name: string; note: string } | null {
+  const m = rabbitMask(key);
+  if (!m) return null;
+  const mirrored = mirrorKey(m);
+  return RABBIT_NAMES.find((n) => n.pattern === m || n.pattern === mirrored) ?? null;
+}
+
 /** A pattern's squares, each the letters it allows; null if it isn't 16. */
 export function parsePattern(pattern: string): string[] | null {
   const squares: string[] = [];

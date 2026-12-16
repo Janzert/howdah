@@ -44,7 +44,8 @@ pub struct Filter {
     pub outcome: Option<Outcome>,
     /// The ending's letter (`g`, `e`, `m`, `t`, `r`, ...).
     pub termination: Option<char>,
-    /// Gold's setup, as a [`crate::Setup::key`] (either way round).
+    /// Gold's setup, as a [`crate::Setup::key`] (either way round), or a
+    /// [`crate::SetupPattern`] the setup or its mirror image matches.
     pub gold_setup: Option<String>,
     /// Silver's setup: its reply to `gold_setup` when that's set (as
     /// [`crate::Database::setup_stats`] gives it), else silver's setup
@@ -173,18 +174,25 @@ pub(crate) fn conditions(filter: &Filter) -> (Vec<String>, Vec<Value>) {
         let s = if canonical { s.map(crate::Setup::canonical) } else { s };
         Value::Text(s.map_or_else(String::new, crate::Setup::key))
     };
+    // A pattern (a group from the explorer) or a setup.
+    let mut setup_clause = |key: &str, which: &str, canonical: bool| {
+        if crate::SetupPattern::is_pattern(key) {
+            clauses.push(format!("howdah_setup_like(moves, start_ply, '{which}', ?)"));
+            params.push(Value::Text(key.trim().to_string()));
+        } else {
+            clauses.push(format!("howdah_setup(moves, start_ply, '{which}') = ?"));
+            params.push(setup(key, canonical));
+        }
+    };
     let gold_setup = filter.gold_setup.as_deref().filter(|s| !s.trim().is_empty());
     if let Some(g) = gold_setup {
-        clauses.push("howdah_setup(moves, start_ply, 'g') = ?".into());
-        params.push(setup(g, true));
+        setup_clause(g, "g", true);
     }
     if let Some(s) = filter.silver_setup.as_deref().filter(|s| !s.trim().is_empty()) {
         if gold_setup.is_some() {
-            clauses.push("howdah_setup(moves, start_ply, 'r') = ?".into());
-            params.push(setup(s, false));
+            setup_clause(s, "r", false);
         } else {
-            clauses.push("howdah_setup(moves, start_ply, 's') = ?".into());
-            params.push(setup(s, true));
+            setup_clause(s, "s", true);
         }
     }
     if let Some(origin) = filter.from_db {
