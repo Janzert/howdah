@@ -1444,8 +1444,11 @@ plans the engine test and tournament runner.
     `ARIMAA_COM_SETUPS` by color) and Settings offers as defaults. The
     setup explorer shows a row's name, and presets can't take a named
     setup's name (`isNamedSetup`). `RABBIT_NAMES` names rabbit
-    structures (`rabbitName`, either way round; only 99of9 rabbits so
-    far, the rest waiting on Brian), shown on the explorer's rabbit rows.
+    structures (`rabbitName`, either way round: 99of9 rabbits, All back,
+    Fritzlein rabbits; Brian chose them), shown on the explorer's rabbit
+    rows, and `heavyLabel` words a layout of elephant, camel and horses
+    (`EHH/M`, `EMH/H`, Balanced) by the wing rule in its comment, shown on
+    its layout rows.
   - `ChatPanel.svelte`, below the bottom player bar as in the
     arimaa.com web client, shows a gameroom game's chat (names from the
     player bars, the move label, text as plain text) with a message box

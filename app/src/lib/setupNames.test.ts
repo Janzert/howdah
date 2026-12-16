@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isNamedSetup, mainSetups, nameText, parsePattern, rabbitName, SETUP_NAMES, setupName } from './setupNames';
+import {
+  heavyLabel,
+  isNamedSetup,
+  mainSetups,
+  nameText,
+  parsePattern,
+  rabbitName,
+  SETUP_NAMES,
+  setupName,
+} from './setupNames';
 import { ARIMAA_COM_SETUPS, isSetupKey, mirrorKey } from './setupPresets';
 
 const named = (key: string) => {
@@ -58,8 +67,43 @@ describe('rabbit structure names', () => {
     expect(rabbitName('RRR??RRRRH?ME?HR')?.name).toBe('99of9 rabbits');
     expect(rabbitName('RRRCCRRRRHDMEDHR')?.name).toBe('99of9 rabbits');
     expect(rabbitName('RRRCCRRRRHDEMDHR')?.name).toBe('99of9 rabbits');
-    expect(rabbitName('RRRRRRRR????????')).toBeNull();
     expect(rabbitName('RRRR?RRRR???????')).toBeNull();
+    expect(rabbitName('RRRR?RRR??R??R??')).toBeNull();
     expect(rabbitName('nonsense')).toBeNull();
+  });
+});
+
+describe('more rabbit names', () => {
+  it('names all back and Fritzlein rabbits', () => {
+    expect(rabbitName('RRRRRRRR????????')?.name).toBe('All back');
+    expect(rabbitName('RRRRRRRRDHCMECHD')?.name).toBe('All back');
+    expect(rabbitName('R?R??R?RR?R??R?R')?.name).toBe('Fritzlein rabbits');
+    expect(rabbitName('RCRDDRCRRHRMERHR')?.name).toBe('Fritzlein rabbits');
+    expect(rabbitName('RRR??RRR??R??R??')).toBeNull();
+  });
+});
+
+describe('heavy-piece labels', () => {
+  const at = (row2: string) => heavyLabel('RRRRRRRR' + row2);
+  it('calls E and M central with a horse each wing balanced', () => {
+    expect(at('DHCMECHD')).toBe('Balanced');
+    expect(at('HDCMECDH')).toBe('Balanced');
+    expect(at('CDHMEHDC')).toBe('Balanced');
+  });
+  it('lists the pieces on the elephant side first', () => {
+    expect(at('RMCDECHH')).toBe('EHH/M');
+    expect(at('RMCHECHR')).toBe('EHH/M');
+    expect(at('RHCDEDMH')).toBe('EMH/H');
+    expect(at('HHCDECMR')).toBe('EM/HH');
+    expect(at('RHCHECMR')).toBe('EMH/H');
+    expect(at('RCCMEDHH')).toBe('EMHH');
+  });
+  it('goes by halves when the elephant is on a wing', () => {
+    expect(at('RHDCMDEH')).toBe('EMH/H');
+    expect(at('RHDMCDEH')).toBe('EH/MH');
+  });
+  it('reads patterns and needs all four pieces', () => {
+    expect(heavyLabel('RRR??RRRRM?HE?HR')).toBe('EHH/M');
+    expect(heavyLabel('RRR??RRRR??????R')).toBeNull();
   });
 });

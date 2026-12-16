@@ -86,7 +86,53 @@ export const RABBIT_NAMES: { name: string; pattern: string; note: string }[] = [
     pattern: 'RRR??RRRR??????R',
     note: 'Rabbits on a2 and h2, the back row full but for d1 and e1: the rabbits of the 99of9 setup.',
   },
+  {
+    name: 'All back',
+    pattern: 'RRRRRRRR????????',
+    note: 'Every rabbit on the back row.',
+  },
+  {
+    name: 'Fritzlein rabbits',
+    pattern: 'R?R??R?RR?R??R?R',
+    note: 'Four rabbits forward on a2, c2, f2 and h2, each with one behind it: the rabbits of the Fritzlein setup.',
+  },
 ];
+
+/** Where the elephant, camel and horses stand, in the words players
+ * use: the pieces on the elephant's side, then the rest (`EHH/M`,
+ * `EMH/H`; `EMHH` with all on one side), or "Balanced" for elephant
+ * and camel in the centre with a horse on each wing. Files a–c and
+ * f–h are wings, d and e the centre; a piece in the centre is on the
+ * elephant's side when the elephant is in the centre too, otherwise it
+ * goes by its half of the board. Works on setups and patterns; null
+ * without an elephant, a camel and two horses. */
+export function heavyLabel(key: string): string | null {
+  const squares = key.toUpperCase().match(/\[[^\]]*\]|./g) ?? [];
+  if (squares.length !== 16) return null;
+  const files = (letter: string) => squares.flatMap((t, i) => (t === letter ? [i % 8] : []));
+  const [e, m, h] = [files('E'), files('M'), files('H')];
+  if (e.length !== 1 || m.length !== 1 || h.length !== 2) return null;
+  const centre = (f: number) => f === 3 || f === 4;
+  const west = (f: number) => f < 4;
+  if (centre(e[0]) && centre(m[0]) && h.some((f) => f <= 2) && h.some((f) => f >= 5)) return 'Balanced';
+  const withE = (f: number) => (centre(f) && centre(e[0])) || west(f) === west(e[0]);
+  const pieces: [string, number][] = [
+    ['M', m[0]],
+    ['H', h[0]],
+    ['H', h[1]],
+  ];
+  const near =
+    'E' +
+    pieces
+      .filter(([, f]) => withE(f))
+      .map(([p]) => p)
+      .join('');
+  const far = pieces
+    .filter(([, f]) => !withE(f))
+    .map(([p]) => p)
+    .join('');
+  return far ? `${near}/${far}` : near;
+}
 
 /** Which squares of a key or pattern hold rabbits, as 16 letters. */
 function rabbitMask(key: string): string | null {

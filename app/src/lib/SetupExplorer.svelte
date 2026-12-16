@@ -18,7 +18,7 @@
   import type { ResultsView } from './bindings/ResultsView';
   import type { SetupStatView } from './bindings/SetupStatView';
   import { isSetupPattern, percent, setupWords } from './library';
-  import { nameText, rabbitName, setupName } from './setupNames';
+  import { heavyLabel, nameText, rabbitName, setupName } from './setupNames';
   import type { Color } from './bindings/Color';
   import SetupDiagram from './SetupDiagram.svelte';
   import { pref, savePref } from './gameroom/store.svelte';
@@ -27,8 +27,8 @@
   function words(key: string, color: Color): string {
     const n = setupName(key);
     if (n) return `${nameText(n)}: ${setupWords(key, color)}`;
-    const r = isSetupPattern(key) ? rabbitName(key) : null;
-    return r ? `${r.name}: ${setupWords(key, color)}` : setupWords(key, color);
+    const names = isSetupPattern(key) ? [rabbitName(key)?.name, heavyLabel(key)].filter((x) => x) : [];
+    return names.length ? `${names.join(', ')}: ${setupWords(key, color)}` : setupWords(key, color);
   }
   interface Props {
     filter: LibraryFilter;
@@ -209,8 +209,14 @@
     else onGames(null, key);
   }
   const colorName = $derived(place.level === 'gold' ? 'Gold' : 'Silver');
-  /** A group's name: a rabbit structure's, for now. */
-  const groupName = (key: string) => (tier === 'rabbits' ? rabbitName(key) : null);
+  const HEAVY_NOTE =
+    "Which of the elephant, camel and horses share the elephant's side (files a–c and f–h are wings, d and e the centre), then the rest; balanced is elephant and camel in the centre with a horse on each wing.";
+  /** A group's name: a rabbit structure's, or a layout's label. */
+  function groupName(key: string): { name: string; note: string } | null {
+    if (tier === 'rabbits') return rabbitName(key);
+    const label = tier === 'majors' ? heavyLabel(key) : null;
+    return label ? { name: label, note: HEAVY_NOTE } : null;
+  }
 
   const share = (row: SetupStatView) => (games ? `${((100 * row.games) / games).toFixed(1)}%` : '');
   const expectedTitle = (row: SetupStatView) =>
@@ -307,6 +313,7 @@
       {#if place.majors}
         <span class="sep" aria-hidden="true">›</span>
         <SetupDiagram setup={place.majors} color={listed} size={20} />
+        {#if heavyLabel(place.majors)}<span class="against" title={HEAVY_NOTE}>{heavyLabel(place.majors)}</span>{/if}
       {/if}
       <button onclick={() => gamesWith(within!)}>Games</button>
     </nav>

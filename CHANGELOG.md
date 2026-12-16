@@ -25,8 +25,9 @@ young).
   offers them as the default.
 - The setup explorer can group setups rabbits first, as players
   describe them (Group: Rabbits first): by where the rabbits stand
-  (99of9 rabbits named), then by where the elephant, camel and horses
-  stand among those, then the setups themselves. A rabbit structure and
+  (99of9 rabbits, All back and Fritzlein rabbits named), then by where
+  the elephant, camel and horses stand among those (labelled as players
+  do: Balanced, EHH/M, EMH/H and so on), then the setups themselves. A rabbit structure and
   its mirror image count as one, and Games at any level lists the games
   in that group.
 - A default setup to start from, chosen in Settings beside the board
