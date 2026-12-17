@@ -9,12 +9,13 @@
   // clears a square. Keys: a piece's letter puts it on or takes it off
   // the focused square, Delete clears it, arrows move. It starts from
   // nothing, a named setup or a rabbit structure, and counts the games as
-  // the pattern changes.
+  // the pattern changes. Either color looks for the pattern in both
+  // sides' setups, silver's read from gold's side (rank 8 as 1, 7 as 2),
+  // and draws it as gold's.
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
   import { SQ } from '@howdah/board/geometry';
   import { findTheme } from '@howdah/board/theme';
   import { api, errorMessage } from './api';
-  import type { Color } from './bindings/Color';
   import type { LibraryFilter } from './bindings/LibraryFilter';
   import type { PieceKind } from './bindings/PieceKind';
   import { settings } from './settings.svelte';
@@ -27,25 +28,28 @@
     problems,
     readPattern,
     removePiece,
+    type SetupSide,
     squareWords,
     togglePiece,
     writePattern,
   } from './setupSearch';
 
   interface Props {
-    color: Color;
+    color: SetupSide;
     /** The pattern to start from ('' for any setup). */
     pattern: string;
     asPlaced: boolean;
     /** The panel's other filters, for the count. */
     filter: LibraryFilter;
-    onFind: (color: Color, pattern: string, asPlaced: boolean) => void;
+    onFind: (color: SetupSide, pattern: string, asPlaced: boolean) => void;
     onClose: () => void;
   }
   let { color: startColor, pattern: startPattern, asPlaced: startPlaced, filter, onFind, onClose }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  let color = $state<Color>(startColor);
+  let color = $state<SetupSide>(startColor);
+  /** The pieces' color as drawn. */
+  const pieceColor = $derived(color === 'silver' ? 'silver' : 'gold');
   // svelte-ignore state_referenced_locally
   let squares = $state<string[]>(readPattern(startPattern));
   // svelte-ignore state_referenced_locally
@@ -70,13 +74,19 @@
   };
   const FILES = 'abcdefgh';
   /** The rows as drawn, top first: gold's front row above its back row,
-   * silver's back row above its front row, files a to h left to right. */
-  const rows = $derived(color === 'gold' ? [8, 0] : [0, 8]);
-  const rank = (i: number) => (color === 'gold' ? (i < 8 ? 1 : 2) : i < 8 ? 8 : 7);
-  const squareName = (i: number) => `${FILES[i % 8]}${rank(i)}`;
+   * silver's back row above its front row, files a to h left to right;
+   * either color's as gold's, with both sides' ranks. */
+  const rows = $derived(color === 'silver' ? [0, 8] : [8, 0]);
+  const rank = (i: number) =>
+    color === 'silver' ? (i < 8 ? '8' : '7') : color === 'either' ? (i < 8 ? '1/8' : '2/7') : i < 8 ? '1' : '2';
+  const squareName = (i: number) =>
+    color === 'either'
+      ? `${FILES[i % 8]}${i < 8 ? 1 : 2} or ${FILES[i % 8]}${i < 8 ? 8 : 7}`
+      : `${FILES[i % 8]}${rank(i)}`;
+  const sideWords = $derived(color === 'gold' ? 'Gold' : color === 'silver' ? 'Silver' : 'Either side');
 
   let dialog: HTMLDialogElement;
-  let found: { color: Color; pattern: string; asPlaced: boolean } | null = null;
+  let found: { color: SetupSide; pattern: string; asPlaced: boolean } | null = null;
   $effect(() => {
     dialog.showModal();
   });
@@ -101,9 +111,10 @@
   $effect(() => {
     const f: LibraryFilter = {
       ...filter,
-      goldSetup: color === 'gold' ? pattern : null,
+      goldSetup: color !== 'silver' ? pattern : null,
       silverSetup: color === 'silver' ? pattern : null,
       setupsAsPlaced: mirrors ? null : true,
+      setupsEitherColor: color === 'either' ? true : null,
     };
     const open = isOpen(squares) || wrong.length > 0;
     const g = ++generation;
@@ -260,6 +271,9 @@
       <legend class="sr">Side</legend>
       <label><input type="radio" name="setup-search-side" value="gold" bind:group={color} /> Gold</label>
       <label><input type="radio" name="setup-search-side" value="silver" bind:group={color} /> Silver</label>
+      <label title="Games where either side played it"
+        ><input type="radio" name="setup-search-side" value="either" bind:group={color} /> Either</label
+      >
     </fieldset>
     <label class="start">
       Start from
@@ -287,13 +301,7 @@
     square to clear it. Or click a piece below, then squares. Keys: R C D H M E, Delete.
   </p>
 
-  <div
-    class="board"
-    class:placing={tool != null}
-    bind:this={grid}
-    role="grid"
-    aria-label="{color === 'gold' ? 'Gold' : 'Silver'} home rows"
-  >
+  <div class="board" class:placing={tool != null} bind:this={grid} role="grid" aria-label="{sideWords} home rows">
     {#each rows as start (start)}
       <div class="row" role="row">
         <span class="rank" aria-hidden="true">{rank(start)}</span>
@@ -319,11 +327,11 @@
               {#if s === ANY}
                 <text x={SQ / 2} y={SQ / 2} class="any">?</text>
               {:else if s.length === 1}
-                <g data-kind={s}><PieceGlyph piece={{ color, kind: KIND[s] }} {theme} /></g>
+                <g data-kind={s}><PieceGlyph piece={{ color: pieceColor, kind: KIND[s] }} {theme} /></g>
               {:else}
                 {#each layout(s.length) as p, k (k)}
                   <g data-kind={s[k]} transform="translate({p.x}, {p.y}) scale({p.s})">
-                    <PieceGlyph piece={{ color, kind: KIND[s[k]] }} {theme} />
+                    <PieceGlyph piece={{ color: pieceColor, kind: KIND[s[k]] }} {theme} />
                   </g>
                 {/each}
               {/if}
@@ -338,7 +346,7 @@
     </div>
   </div>
 
-  <div class="palette" role="toolbar" aria-label="{color} pieces">
+  <div class="palette" role="toolbar" aria-label="{pieceColor} pieces">
     {#each KIND_LETTERS as k (k)}
       <button
         type="button"
@@ -354,7 +362,9 @@
           }
         }}
       >
-        <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true"><PieceGlyph piece={{ color, kind: KIND[k] }} {theme} /></svg>
+        <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true"
+          ><PieceGlyph piece={{ color: pieceColor, kind: KIND[k] }} {theme} /></svg
+        >
       </button>
     {/each}
     <button
@@ -394,7 +404,7 @@
 
   {#if drag?.moved && drag.kind}
     <svg class="ghost" viewBox="0 0 {SQ} {SQ}" style:left="{drag.x}px" style:top="{drag.y}px" aria-hidden="true">
-      <PieceGlyph piece={{ color, kind: KIND[drag.kind] }} {theme} />
+      <PieceGlyph piece={{ color: pieceColor, kind: KIND[drag.kind] }} {theme} />
     </svg>
   {/if}
 </dialog>
@@ -445,7 +455,7 @@
     align-items: center;
   }
   .rank {
-    width: 16px;
+    width: 24px;
     color: var(--muted);
     font-size: 11px;
   }

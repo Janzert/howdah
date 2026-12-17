@@ -49,6 +49,14 @@ describe('library', () => {
     expect(f).toMatchObject({ goldSetup: 'RRRCCRRRRHDMEDHR', silverSetup: null });
   });
 
+  it('asks for either color only with a gold setup alone', () => {
+    const either = { ...EMPTY_FORM, goldSetup: 'RRR??RRRR???????', setupsEitherColor: true };
+    expect(toFilter(either).setupsEitherColor).toBe(true);
+    expect(toFilter({ ...either, silverSetup: 'RRRRRRRR????????' }).setupsEitherColor).toBeNull();
+    expect(toFilter({ ...either, goldSetup: '' }).setupsEitherColor).toBeNull();
+    expect(toFilter(EMPTY_FORM).setupsEitherColor).toBeNull();
+  });
+
   it('passes a position on only when there is one', () => {
     expect(toFilter(EMPTY_FORM)).toMatchObject({ position: null, positionMatch: null });
     const short = `[${' '.repeat(35)}EM${' '.repeat(27)}]`;

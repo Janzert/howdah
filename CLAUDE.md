@@ -1091,7 +1091,10 @@ plans the engine test and tournament runner.
     click clearing a square; started from a named setup or rabbit structure, with a live
     count, and Mirror images count too, off as the form's
     `setupsAsPlaced` (`Filter::setups_as_placed`: `howdah_setup_like`'s
-    `gx`/`sx`, the setup as played). `library_games` and
+    `gx`/`sx`, the setup as played), and Either, the form's
+    `setupsEitherColor` (`Filter::setups_either_color`: gold's setup
+    or silver's, read from gold's side, matching the pattern; drawn as
+    gold's, ranks labelled `1/8` and `2/7`). `library_games` and
     `library_setups` run on a blocking thread. Import…, Export…
     (`ExportDialog.svelte`) and Sources… (`SourcesDialog.svelte`) are in
     its header; the Source filter's `db:<id>` values are

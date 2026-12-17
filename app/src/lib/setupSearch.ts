@@ -3,7 +3,12 @@
 // run a1 … h1 then a2 … h2, seen from gold's side, as setup keys do, and
 // the pattern written out is the one the game filter takes (a letter,
 // `?` or a set such as `[CD]` per square).
+import type { Color } from './bindings/Color';
 import { setupSquares } from './library';
+
+/** The side the search looks at: gold's setups, silver's, or either's
+ * (games where either side played the pattern). */
+export type SetupSide = Color | 'either';
 
 export const KIND_LETTERS = 'RCDHME';
 export const ANY = KIND_LETTERS;

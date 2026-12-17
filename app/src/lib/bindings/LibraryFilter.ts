@@ -50,6 +50,11 @@ silverSetup: string | null,
  */
 setupsAsPlaced: boolean | null, 
 /**
+ * With `gold_setup` alone, games where either side's setup matches
+ * it (silver's seen from gold's side).
+ */
+setupsEitherColor: boolean | null, 
+/**
  * Only games reaching a position (the side to move counts, the
  * move number doesn't).
  */

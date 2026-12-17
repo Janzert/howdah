@@ -54,6 +54,9 @@ pub struct Filter {
     /// Matches `gold_setup` and `silver_setup` (without `gold_setup`)
     /// only as placed, not their mirror images too.
     pub setups_as_placed: bool,
+    /// With `gold_setup` alone, the games where either side's setup
+    /// matches it (silver's seen from gold's side, as `silver_setup`).
+    pub setups_either_color: bool,
     /// Only games reaching a position ([`crate::PositionQuery`]), found by
     /// replaying them; see [`crate::Database::explore`].
     pub position: Option<crate::PositionQuery>,
@@ -179,28 +182,42 @@ pub(crate) fn conditions(filter: &Filter) -> (Vec<String>, Vec<Value>) {
     };
     // A pattern (a group from the explorer) or a setup.
     let as_placed = filter.setups_as_placed;
-    let mut setup_clause = |key: &str, which: &str, canonical: bool| {
+    let setup_clause = |key: &str, which: &str, canonical: bool| -> (String, Value) {
         if as_placed && which != "r" {
             // `gx`, `sx`: the setup as played, matched only that way round.
-            clauses.push(format!("howdah_setup_like(moves, start_ply, '{which}x', ?)"));
-            params.push(Value::Text(key.trim().to_string()));
+            (
+                format!("howdah_setup_like(moves, start_ply, '{which}x', ?)"),
+                Value::Text(key.trim().to_string()),
+            )
         } else if crate::SetupPattern::is_pattern(key) {
-            clauses.push(format!("howdah_setup_like(moves, start_ply, '{which}', ?)"));
-            params.push(Value::Text(key.trim().to_string()));
+            (
+                format!("howdah_setup_like(moves, start_ply, '{which}', ?)"),
+                Value::Text(key.trim().to_string()),
+            )
         } else {
-            clauses.push(format!("howdah_setup(moves, start_ply, '{which}') = ?"));
-            params.push(setup(key, canonical));
+            (format!("howdah_setup(moves, start_ply, '{which}') = ?"), setup(key, canonical))
         }
     };
     let gold_setup = filter.gold_setup.as_deref().filter(|s| !s.trim().is_empty());
-    if let Some(g) = gold_setup {
-        setup_clause(g, "g", true);
-    }
-    if let Some(s) = filter.silver_setup.as_deref().filter(|s| !s.trim().is_empty()) {
-        if gold_setup.is_some() {
-            setup_clause(s, "r", false);
-        } else {
-            setup_clause(s, "s", true);
+    let silver_setup = filter.silver_setup.as_deref().filter(|s| !s.trim().is_empty());
+    match (gold_setup, silver_setup) {
+        (Some(g), None) if filter.setups_either_color => {
+            let (gc, gp) = setup_clause(g, "g", true);
+            let (sc, sp) = setup_clause(g, "s", true);
+            clauses.push(format!("({gc} OR {sc})"));
+            params.extend([gp, sp]);
+        }
+        (g, s) => {
+            if let Some(g) = g {
+                let (c, p) = setup_clause(g, "g", true);
+                clauses.push(c);
+                params.push(p);
+            }
+            if let Some(s) = s {
+                let (c, p) = setup_clause(s, if g.is_some() { "r" } else { "s" }, g.is_none());
+                clauses.push(c);
+                params.push(p);
+            }
         }
     }
     if let Some(origin) = filter.from_db {

@@ -28,7 +28,7 @@
   import { findTheme } from '@howdah/board/theme';
   import { settings } from './settings.svelte';
   import type { PositionSpec } from './bindings/PositionSpec';
-  import type { Color } from './bindings/Color';
+  import type { SetupSide } from './setupSearch';
 
   interface Props {
     /** Opens a game, at the position after `ply` moves if given; resolves
@@ -60,12 +60,19 @@
       goldSetup: '',
       silverSetup: '',
       setupsAsPlaced: false,
+      setupsEitherColor: false,
       position: form.positionMatch === 'mirrored' ? '' : form.position,
     }),
   );
 
   function showSetupGames(gold: string | null, silver: string | null) {
-    form = { ...form, goldSetup: gold ?? '', silverSetup: silver ?? '', setupsAsPlaced: false };
+    form = {
+      ...form,
+      goldSetup: gold ?? '',
+      silverSetup: silver ?? '',
+      setupsAsPlaced: false,
+      setupsEitherColor: false,
+    };
     view = 'games';
   }
 
@@ -73,17 +80,22 @@
   let searchingSetup = $state(false);
   /** The side and pattern it opens with: the setup filter's when it has
    * one side's. */
-  const searchStart = $derived(
+  const searchStart = $derived<{ color: SetupSide; pattern: string }>(
     form.silverSetup && !form.goldSetup
-      ? { color: 'silver' as const, pattern: form.silverSetup }
-      : { color: 'gold' as const, pattern: form.goldSetup && !form.silverSetup ? form.goldSetup : '' },
+      ? { color: 'silver', pattern: form.silverSetup }
+      : {
+          color: form.setupsEitherColor ? 'either' : 'gold',
+          pattern: form.goldSetup && !form.silverSetup ? form.goldSetup : '',
+        },
   );
-  function findSetups(color: Color, pattern: string, asPlaced: boolean) {
+  function findSetups(color: SetupSide, pattern: string, asPlaced: boolean) {
     form = {
       ...form,
-      goldSetup: color === 'gold' ? pattern : '',
+      // Either color goes in as gold's, with the flag.
+      goldSetup: color !== 'silver' ? pattern : '',
       silverSetup: color === 'silver' ? pattern : '',
       setupsAsPlaced: asPlaced,
+      setupsEitherColor: color === 'either',
     };
     view = 'games';
   }
@@ -535,7 +547,10 @@
   {#if view === 'games' && (form.goldSetup || form.silverSetup)}
     <div class="setup-filter" aria-label="Setups the list is narrowed to" role="group">
       {#if form.goldSetup}
-        <span class="chip">Gold <SetupDiagram setup={form.goldSetup} color="gold" size={14} /></span>
+        <span class="chip"
+          >{form.setupsEitherColor && !form.silverSetup ? 'Either color' : 'Gold'}
+          <SetupDiagram setup={form.goldSetup} color="gold" size={14} /></span
+        >
       {/if}
       {#if form.silverSetup}
         <span class="chip"
@@ -548,7 +563,10 @@
         <button type="button" onclick={() => (searchingSetup = true)}>Edit setup…</button>
       {/if}
       <button type="button" onclick={() => (view = 'setups')}>Setups…</button>
-      <button type="button" onclick={() => (form = { ...form, goldSetup: '', silverSetup: '', setupsAsPlaced: false })}
+      <button
+        type="button"
+        onclick={() =>
+          (form = { ...form, goldSetup: '', silverSetup: '', setupsAsPlaced: false, setupsEitherColor: false })}
         >Any setups</button
       >
     </div>

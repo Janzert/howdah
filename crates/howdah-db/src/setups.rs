@@ -687,6 +687,24 @@ mod tests {
         assert_eq!(silver("????????????E???", true), 0);
         assert_eq!(silver("???????????E????", true), 7);
         assert_eq!(silver("????????????E???", false), 7);
+
+        // Either color: gold's setups or silver's (all seven silver
+        // setups are all rabbits back, elephant on d7).
+        let either = |p: &str, as_placed: bool| {
+            let f = Filter {
+                gold_setup: Some(p.into()),
+                setups_as_placed: as_placed,
+                setups_either_color: true,
+                ..Default::default()
+            };
+            db.search(&f, 0, 10).unwrap().total
+        };
+        assert_eq!(either("RRR??RRRR??????R", false), 4, "only gold's match");
+        assert_eq!(either("RRRRRRRR????????", false), 7, "silver's in every game");
+        assert_eq!(either("RRRRRRRRHDCMECDH", false), 7, "a plain key");
+        assert_eq!(either("RRRRRRRR??C?E???", true), 1, "gold's all-back game as placed");
+        assert_eq!(either("????????????E???", true), 5, "gold's elephants on e2");
+        assert_eq!(either("???????????E????", true), 7, "silver's on d7");
     }
 
     #[test]

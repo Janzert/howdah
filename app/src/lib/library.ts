@@ -87,6 +87,8 @@ export interface FilterForm {
   silverSetup: string;
   /** Match the setups only as placed, not their mirror images too. */
   setupsAsPlaced: boolean;
+  /** With `goldSetup` alone, the games where either side played it. */
+  setupsEitherColor: boolean;
   /** Only games reaching a position: its short format (`[` + 64 squares
    * + `]`, '' for none) and side to move; `pieces` matches its pieces on
    * their squares with anything else anywhere, either side to move. */
@@ -111,6 +113,7 @@ export const EMPTY_FORM: FilterForm = {
   goldSetup: '',
   silverSetup: '',
   setupsAsPlaced: false,
+  setupsEitherColor: false,
   position: '',
   positionSide: 'gold',
   positionMatch: 'exact',
@@ -135,6 +138,7 @@ export function toFilter(f: FilterForm): LibraryFilter {
     goldSetup: text(f.goldSetup ?? ''),
     silverSetup: text(f.silverSetup ?? ''),
     setupsAsPlaced: f.setupsAsPlaced ? true : null,
+    setupsEitherColor: f.setupsEitherColor && f.goldSetup && !f.silverSetup ? true : null,
     position: f.position ? { short: f.position, sideToMove: f.positionSide ?? 'gold', moveNumber: 2 } : null,
     positionMatch: f.position ? (f.positionMatch ?? 'exact') : null,
     exclude: null,

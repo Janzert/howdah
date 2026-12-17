@@ -36,7 +36,8 @@ young).
   are dragged on and off as in the position editor (dropping a second
   piece on a square makes it either; a right click clears a square), and
   it can start from a named setup or rabbit structure. It counts the games
-  as you go, and mirror images count too unless unticked.
+  as you go, and mirror images count too unless unticked. Gold, Silver
+  or Either: Either finds the games where either side played it.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved
   preset. The Setups menu marks it, and it can't be deleted there.

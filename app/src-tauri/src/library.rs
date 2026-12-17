@@ -675,6 +675,7 @@ fn to_filter(f: &LibraryFilter) -> Result<Filter, ApiError> {
         gold_setup: text(&f.gold_setup),
         silver_setup: text(&f.silver_setup),
         setups_as_placed: f.setups_as_placed.unwrap_or(false),
+        setups_either_color: f.setups_either_color.unwrap_or(false),
         position,
         exclude: f.exclude,
         from_db: f.from_db,

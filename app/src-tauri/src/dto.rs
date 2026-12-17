@@ -2228,6 +2228,9 @@ pub struct LibraryFilter {
     pub silver_setup: Option<String>,
     /// The setups as placed, not their mirror images too.
     pub setups_as_placed: Option<bool>,
+    /// With `gold_setup` alone, games where either side's setup matches
+    /// it (silver's seen from gold's side).
+    pub setups_either_color: Option<bool>,
     /// Only games reaching a position (the side to move counts, the
     /// move number doesn't).
     pub position: Option<PositionSpec>,
