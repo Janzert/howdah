@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_FORM,
+  choiceWords,
   dayStart,
   importWords,
   percent,
@@ -62,6 +63,12 @@ describe('library', () => {
     const short = `[${' '.repeat(35)}EM${' '.repeat(27)}]`;
     const f = toFilter({ ...EMPTY_FORM, position: short, positionSide: 'silver', positionMatch: 'pieces' });
     expect(f).toMatchObject({ position: { short, sideToMove: 'silver' }, positionMatch: 'pieces' });
+    expect(f.positionChoices).toBeNull();
+    const choices = [{ square: 27, pieces: 'EMh' }];
+    const pieces = { ...EMPTY_FORM, position: short, positionMatch: 'pieces' as const, positionChoices: choices };
+    expect(toFilter(pieces).positionChoices).toEqual(choices);
+    expect(toFilter({ ...pieces, positionMatch: 'exact' }).positionChoices).toBeNull();
+    expect(choiceWords(choices)).toBe('d4 E/M/h');
   });
 
   it('filters by source', () => {

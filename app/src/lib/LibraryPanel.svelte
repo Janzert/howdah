@@ -14,7 +14,17 @@
   import Matchup from './gameroom/Matchup.svelte';
   import SetupDiagram from './SetupDiagram.svelte';
   import SetupExplorer from './SetupExplorer.svelte';
-  import { EMPTY_FORM, ENDINGS, importWords, libraryMeta, sourceName, toFilter, type FilterForm } from './library';
+  import {
+    EMPTY_FORM,
+    ENDINGS,
+    choiceWords,
+    importWords,
+    libraryMeta,
+    sourceName,
+    toFilter,
+    type FilterForm,
+  } from './library';
+  import type { SquareChoice } from './bindings/SquareChoice';
   import MetaLine from './MetaLine.svelte';
   import type { LibrarySourceView } from './bindings/LibrarySourceView';
   import ExportDialog from './ExportDialog.svelte';
@@ -144,15 +154,18 @@
 
   // The position filter, set in the position editor shown over the panel.
   const theme = $derived(findTheme(settings.board, settings.pieces));
-  let editing = $state<PositionSpec | null>(null);
+  let editing = $state<{ spec: PositionSpec; choices: SquareChoice[] } | null>(null);
   let editorFlipped = $state(false);
   async function editPosition() {
     editing = form.position
-      ? { short: form.position, sideToMove: form.positionSide, moveNumber: 2 }
-      : await api.defaultPosition();
+      ? {
+          spec: { short: form.position, sideToMove: form.positionSide, moveNumber: 2 },
+          choices: form.positionMatch === 'pieces' ? (form.positionChoices ?? []) : [],
+        }
+      : { spec: await api.defaultPosition(), choices: [] };
   }
-  function searchPosition(p: PositionSpec, match: 'exact' | 'pieces') {
-    form = { ...form, position: p.short, positionSide: p.sideToMove, positionMatch: match };
+  function searchPosition(p: PositionSpec, match: 'exact' | 'pieces', choices: SquareChoice[]) {
+    form = { ...form, position: p.short, positionSide: p.sideToMove, positionMatch: match, positionChoices: choices };
     editing = null;
     view = 'games';
   }
@@ -356,7 +369,8 @@
 {#if editing}
   <div class="editor-over">
     <PositionEditor
-      initial={editing}
+      initial={editing.spec}
+      initialChoices={editing.choices}
       {theme}
       bind:flipped={editorFlipped}
       onSearch={searchPosition}
@@ -577,6 +591,11 @@
       <span class="mini" title={form.positionMatch === 'pieces' ? 'These pieces on these squares' : 'This position'}
         ><MiniBoard position={positionPreview} {theme} flipped={false} /></span
       >
+      {#if form.positionMatch === 'pieces' && form.positionChoices?.length}
+        <span class="muted" title="Squares where any of these pieces may stand"
+          >or: {choiceWords(form.positionChoices)}</span
+        >
+      {/if}
       <label>
         <select aria-label="Position match" bind:value={form.positionMatch}>
           <option value="exact">This position, {form.positionSide} to move</option>
@@ -585,7 +604,8 @@
         </select>
       </label>
       <button type="button" onclick={editPosition}>Edit position…</button>
-      <button type="button" onclick={() => (form = { ...form, position: '' })}>Any position</button>
+      <button type="button" onclick={() => (form = { ...form, position: '', positionChoices: [] })}>Any position</button
+      >
     {:else}
       <button
         type="button"
@@ -614,6 +634,7 @@
           position: p.short,
           positionSide: p.sideToMove,
           positionMatch: 'mirrored',
+          positionChoices: [],
         };
         view = 'games';
       }}
@@ -736,7 +757,8 @@
     gap: 8px 12px;
     margin: -6px 0 12px;
   }
-  .setup-filter .muted {
+  .setup-filter .muted,
+  .position-filter .muted {
     color: var(--muted);
   }
   .chip {

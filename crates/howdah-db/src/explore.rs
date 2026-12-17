@@ -6,8 +6,8 @@
 //! until it reaches the [`PositionQuery`]'s position, or can't any more
 //! (it has lost a piece the position still has). A [`PositionQuery`] is
 //! either a whole position (the pieces and the side to move), or a
-//! pattern: these pieces on these squares, whatever else is on the board
-//! and whoever is to move.
+//! pattern: these pieces on these squares (or, on some, any of a few
+//! pieces), whatever else is on the board and whoever is to move.
 //!
 //! The scan reads the blobs on the calling thread and replays them on up
 //! to 7 more, and its result is kept for the next few queries until the
@@ -52,19 +52,32 @@ pub enum PositionMatch {
 pub struct PositionQuery {
     pub position: Position,
     pub mode: PositionMatch,
+    /// With [`PositionMatch::Pieces`], squares that must hold any one of
+    /// a few pieces (of either color). The position leaves them empty.
+    pub choices: Vec<(Square, Vec<Piece>)>,
 }
 
 impl PositionQuery {
     pub fn exact(position: Position) -> PositionQuery {
-        PositionQuery { position, mode: PositionMatch::Exact }
+        PositionQuery { position, mode: PositionMatch::Exact, choices: Vec::new() }
     }
 
     pub fn pieces(position: Position) -> PositionQuery {
-        PositionQuery { position, mode: PositionMatch::Pieces }
+        PositionQuery { position, mode: PositionMatch::Pieces, choices: Vec::new() }
+    }
+
+    /// The position's pieces on their squares, and on each square of
+    /// `choices` one of its pieces. A square in both takes the choice.
+    pub fn pieces_or(position: Position, choices: Vec<(Square, Vec<Piece>)>) -> PositionQuery {
+        let mut position = position;
+        for (sq, _) in &choices {
+            position.set(*sq, None);
+        }
+        PositionQuery { position, mode: PositionMatch::Pieces, choices }
     }
 
     pub fn mirrored(position: Position) -> PositionQuery {
-        PositionQuery { position, mode: PositionMatch::Mirrored }
+        PositionQuery { position, mode: PositionMatch::Mirrored, choices: Vec::new() }
     }
 }
 
@@ -133,12 +146,30 @@ struct Matcher {
     mirror: Option<(u64, Position)>,
     boards: [u64; 12],
     counts: [u32; 12],
+    /// The squares with a choice of pieces, and for each piece the
+    /// squares of those where it may stand.
+    choice_squares: u64,
+    choice_boards: [u64; 12],
 }
 
 impl Matcher {
     fn new(q: &PositionQuery) -> Matcher {
         let boards = PIECES.map(|p| q.position.bitboard(p));
+        let mut choice_squares = 0;
+        let mut choice_boards = [0u64; 12];
+        if q.mode == PositionMatch::Pieces {
+            for (sq, pieces) in &q.choices {
+                choice_squares |= 1 << sq.index();
+                for p in pieces {
+                    if let Some(i) = PIECES.iter().position(|x| x == p) {
+                        choice_boards[i] |= 1 << sq.index();
+                    }
+                }
+            }
+        }
         Matcher {
+            choice_squares,
+            choice_boards,
             hash: q.position.hash(),
             exact: q.mode != PositionMatch::Pieces,
             mirror: (q.mode == PositionMatch::Mirrored)
@@ -154,11 +185,13 @@ impl Matcher {
     /// Whether `pos` matches: `Some(true)` as the target's mirror image.
     fn matches(&self, pos: &Position) -> Option<bool> {
         if !self.exact {
-            return PIECES
-                .iter()
-                .zip(&self.boards)
-                .all(|(&p, &b)| b & !pos.bitboard(p) == 0)
-                .then_some(false);
+            let mut chosen = 0;
+            let fixed = PIECES.iter().zip(&self.boards).zip(&self.choice_boards).all(|((&p, &b), &c)| {
+                let here = pos.bitboard(p);
+                chosen |= c & here;
+                b & !here == 0
+            });
+            return (fixed && self.choice_squares & !chosen == 0).then_some(false);
         }
         let h = pos.hash();
         if h == self.hash && *pos == self.target {
@@ -637,10 +670,35 @@ mod tests {
             ],
         )
         .unwrap();
-        let f = Filter { position: Some(PositionQuery::pieces(pattern)), ..Default::default() };
+        let f = Filter { position: Some(PositionQuery::pieces(pattern.clone())), ..Default::default() };
         let page = db.search(&f, 0, 10).unwrap();
         assert_eq!(page.total, 2);
         assert!(page.games.iter().all(|g| g.position_ply == Some(3)));
+
+        // A choice: the elephant on d4 and a camel or a horse on e4
+        // finds the same games; a dog or a horse there, none.
+        let e4: Square = "e4".parse().unwrap();
+        let only_e = Position::from_pieces(
+            Color::Gold,
+            [(Piece::new(Color::Gold, PieceKind::Elephant), "d4".parse().unwrap())],
+        )
+        .unwrap();
+        let either = |kinds: &[PieceKind]| {
+            let pieces = kinds.iter().map(|&k| Piece::new(Color::Gold, k)).collect();
+            let q = PositionQuery::pieces_or(only_e.clone(), vec![(e4, pieces)]);
+            db.search(&Filter { position: Some(q), ..Default::default() }, 0, 10).unwrap().total
+        };
+        assert_eq!(either(&[PieceKind::Camel, PieceKind::Horse]), 2);
+        assert_eq!(either(&[PieceKind::Dog, PieceKind::Horse]), 0);
+        // A choice on a square the position also fills replaces it.
+        let q = PositionQuery::pieces_or(
+            pattern.clone(),
+            vec![(
+                e4,
+                vec![Piece::new(Color::Gold, PieceKind::Dog), Piece::new(Color::Silver, PieceKind::Camel)],
+            )],
+        );
+        assert_eq!(db.search(&Filter { position: Some(q), ..Default::default() }, 0, 10).unwrap().total, 0);
 
         // With a player filter as well, and the setups over the same games.
         let f = Filter { termination: Some('r'), ..f };

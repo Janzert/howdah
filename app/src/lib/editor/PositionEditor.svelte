@@ -4,7 +4,10 @@
   // a right click; the side to move and move number; the starting setup,
   // clearing and symmetry tools; typed placements as in 4steps; and the
   // short format kept in step with the board. The backend checks every
-  // change (`check_position`); the frontend only lays pieces out.
+  // change (`check_position`); the frontend only lays pieces out. When
+  // searching, a square can allow several pieces: a piece dropped (or
+  // clicked with its tool) on an occupied square is added to its choices,
+  // drawn small over it, and Find these pieces matches any of them.
   import { onMount, untrack } from 'svelte';
   import { api, errorMessage } from '../api';
   import type { Color } from '../bindings/Color';
@@ -12,16 +15,20 @@
   import type { PositionCheck } from '../bindings/PositionCheck';
   import type { PositionSpec } from '../bindings/PositionSpec';
   import type { Square } from '../bindings/Square';
+  import type { SquareChoice } from '../bindings/SquareChoice';
+  import { SQ, squareXY } from '@howdah/board/geometry';
   import Board from '@howdah/board/board/Board.svelte';
   import { BoardModel } from '@howdah/board/board/boardModel.svelte';
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
   import { registerEditor } from '../devHooks';
   import { settings } from '../settings.svelte';
-  import type { Theme } from '@howdah/board/theme';
-  import { EditorBoard, letterOf, palettePieces } from './editorBoard';
+  import { viewBox, type Theme } from '@howdah/board/theme';
+  import { EditorBoard, letterOf, palettePieces, pieceOf } from './editorBoard';
 
   interface Props {
     initial: PositionSpec;
+    /** Squares allowing several pieces to start with (a search's). */
+    initialChoices?: SquareChoice[];
     theme: Theme;
     flipped: boolean;
     /** Starts free play (analysis) from the position. */
@@ -31,10 +38,19 @@
     /** Searching the game database instead (the Game database panel): the games
      * reaching the position, or with its pieces on their squares. In
      * place of Analyse and Play, and needing no playable position. */
-    onSearch?: (position: PositionSpec, match: 'exact' | 'pieces') => void;
+    onSearch?: (position: PositionSpec, match: 'exact' | 'pieces', choices: SquareChoice[]) => void;
     onClose: () => void;
   }
-  let { initial, theme, flipped = $bindable(), onAnalyse, onPlay, onSearch, onClose }: Props = $props();
+  let {
+    initial,
+    initialChoices = [],
+    theme,
+    flipped = $bindable(),
+    onAnalyse,
+    onPlay,
+    onSearch,
+    onClose,
+  }: Props = $props();
 
   /** The editor's own board model: the window's game keeps updating its own. */
   const model = new BoardModel();
@@ -46,6 +62,8 @@
   let moveNumber = $state(2);
   let tool = $state<Tool>({ kind: 'pointer' });
   let check = $state<PositionCheck | null>(null);
+  /** The squares allowing other pieces too, as drawn over the board. */
+  let alts = $state<{ square: Square; pieces: Piece[] }[]>([]);
   let error = $state<string | null>(null);
   /** The short-format box, while the user edits it. */
   let positionText = $state('');
@@ -60,8 +78,8 @@
   const playable = $derived(check != null && check.problems.length === 0 && !busy);
   const left = $derived(new Map(check?.left ?? []));
 
-  function load(p: PositionSpec) {
-    board = EditorBoard.fromShort(p.short);
+  function load(p: PositionSpec, fresh = true) {
+    if (fresh) board = EditorBoard.fromShort(p.short);
     side = p.sideToMove;
     moveNumber = p.moveNumber;
     changed();
@@ -70,6 +88,7 @@
   /** Shows the board as it now stands and has the backend check it. */
   function changed() {
     model.snap(board.pieceViews());
+    alts = board.alts.flatMap((pieces, square) => (pieces.length ? [{ square, pieces }] : []));
     const seq = ++checkSeq;
     api
       .checkPosition(spec())
@@ -89,13 +108,16 @@
   });
 
   onMount(() => {
-    load(initial);
+    board = EditorBoard.fromShort(initial.short);
+    for (const c of initialChoices) for (const l of c.pieces) board.addChoice(c.square, pieceOf(l)!);
+    load(board.spec(initial.sideToMove, initial.moveNumber), false);
     if (import.meta.env.DEV) {
       registerEditor(() => ({
         short: check?.short ?? '',
         label: check?.label ?? '',
         problems: check?.problems.map((p) => p.message) ?? [],
         tool: tool.kind === 'piece' ? letterOf(tool.piece) : tool.kind,
+        choices: board.choices().map((c) => `${'abcdefgh'[c.square % 8]}${Math.floor(c.square / 8) + 1} ${c.pieces}`),
       }));
       return () => registerEditor(null);
     }
@@ -111,7 +133,9 @@
     }
     if (button !== 0 || tool.kind === 'pointer') return false;
     const here = board.squares[sq];
-    if (tool.kind === 'delete' || (here && here.kind === tool.piece.kind && here.color === tool.piece.color)) {
+    if (onSearch && tool.kind === 'piece') {
+      board.toggleChoice(sq, tool.piece);
+    } else if (tool.kind === 'delete' || (here && here.kind === tool.piece.kind && here.color === tool.piece.color)) {
       board.remove(sq);
     } else {
       board.put(sq, tool.piece);
@@ -127,7 +151,10 @@
   }
 
   function onDropOff(from: Square) {
-    board.remove(from);
+    // Searching, the square's next choice takes the piece's place.
+    const p = board.squares[from];
+    if (onSearch && p) board.removeChoice(from, p);
+    else board.remove(from);
     changed();
   }
 
@@ -161,7 +188,8 @@
     }
     const sq = boardRef?.squareAtClient(e.clientX, e.clientY);
     if (sq != null) {
-      board.put(sq, d.piece);
+      if (onSearch) board.addChoice(sq, d.piece);
+      else board.put(sq, d.piece);
       changed();
     }
   }
@@ -288,6 +316,22 @@
           legalTargets={() => Promise.resolve([])}
           planRoute={() => Promise.resolve(null)}
         />
+        {#if alts.length}
+          <svg class="alts" viewBox={viewBox(theme)} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            {#each alts as a (a.square)}
+              {@const at = squareXY(a.square, flipped)}
+              {@const lines = Math.ceil(a.pieces.length / 3)}
+              <g transform="translate({at.x}, {at.y})">
+                <rect x="2" y="2" width={SQ - 4} height={lines * 30 + 4} rx="6" class="alt-band" />
+                {#each a.pieces as piece, k (k)}
+                  <g transform="translate({4 + (k % 3) * 31}, {4 + Math.floor(k / 3) * 30}) scale(0.3)">
+                    <PieceGlyph {piece} {theme} {flipped} />
+                  </g>
+                {/each}
+              </g>
+            {/each}
+          </svg>
+        {/if}
       </div>
     </div>
     {@render palette(flipped ? 'silver' : 'gold')}
@@ -343,7 +387,10 @@
       {#if check == null}
         Checking…
       {:else if onSearch}
-        <span>Search the game database for this position ({side} to move), or for its pieces alone.</span>
+        <span
+          >Search the game database for this position ({side} to move), or for its pieces alone. Drop a second piece on a
+          square to allow either there.</span
+        >
       {:else if check.problems.length === 0}
         <span class="ok">Ready: {check.label}, {side} to move</span>
       {:else}
@@ -415,16 +462,18 @@
       {#if onSearch}
         <button
           class="primary"
-          disabled={check == null}
-          onclick={() => onSearch(spec(), 'exact')}
-          title="The games reaching this position, with this side to move"
+          disabled={check == null || alts.length > 0}
+          onclick={() => onSearch(spec(), 'exact', [])}
+          title={alts.length
+            ? 'A square allows several pieces: find these pieces instead'
+            : 'The games reaching this position, with this side to move'}
         >
           Find position
         </button>
         <button
           disabled={!anyPiece}
-          onclick={() => onSearch(spec(), 'pieces')}
-          title="The games where these pieces stand on these squares, whatever else is on the board"
+          onclick={() => onSearch(spec(), 'pieces', board.choices())}
+          title="The games where these pieces stand on these squares (any of a square's pieces), whatever else is on the board"
         >
           Find these pieces
         </button>
@@ -492,6 +541,7 @@
     min-height: 0;
   }
   .board-box {
+    position: relative;
     width: min(100cqw, 100cqh);
     height: min(100cqw, 100cqh);
   }
@@ -504,6 +554,17 @@
   .palette {
     display: flex;
     gap: 4px;
+  }
+  .alts {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .alt-band {
+    fill: rgba(255, 255, 255, 0.75);
+    stroke: rgba(0, 0, 0, 0.35);
   }
   .spare {
     position: relative;

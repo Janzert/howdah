@@ -461,7 +461,8 @@ plans the engine test and tournament runner.
   [gold|silver|KEY] [PLAYER]`.
   `explore.rs`: the move tree and position search. `Filter::position`
   (a `PositionQuery`: `Exact`, pieces and side to move, or `Pieces`, a
-  pattern) makes `search`, `setup_stats` and `explore` use a scan
+  pattern, whose `choices` (`pieces_or`) are squares holding any one of
+  a few pieces of either color) makes `search`, `setup_stats` and `explore` use a scan
   (`Database::scan`): the filter's games replayed with `Replay` (raw
   steps, no legality checks) on up to 7 threads, each until it reaches
   the position or has lost a piece the position has; the last 8 scans
@@ -1102,7 +1103,13 @@ plans the engine test and tournament runner.
     (`FilterForm.position`, short format, side and `positionMatch`) is
     set in the position editor shown over the panel
     (`PositionEditor`'s `onSearch`: Find position, Find these pieces);
-    a listed game then opens at `positionPly`.
+    a listed game then opens at `positionPly`. Searching, the editor
+    lets a square allow several pieces (`EditorBoard.alts`: a piece
+    dropped or clicked onto an occupied square is added, drawn small
+    along the square's top by an overlay with the board's view box;
+    dragging the piece off leaves the next), sent as the form's
+    `positionChoices` (`SquareChoice`: a square and its letters) with
+    Find these pieces only.
     `HomeScreen.svelte`: Play and
     analyse (New game, Analysis board with the last analysis engine, Open
     record, Position editor, Puzzles, as cards), a note when arimaa.com

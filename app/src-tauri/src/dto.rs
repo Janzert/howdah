@@ -2196,6 +2196,17 @@ pub struct TourneyUpdate {
     pub closing: Option<bool>,
 }
 
+/// A square of a position search that may hold any one of a few pieces.
+#[derive(Clone, Debug, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SquareChoice {
+    pub square: Square,
+    /// The pieces as the short format writes them (`Mh`: a gold camel or
+    /// a silver horse).
+    pub pieces: String,
+}
+
 /// What games the game list shows (`howdah_db::Filter`); every field set
 /// narrows it.
 #[derive(Clone, Debug, Default, Deserialize, TS)]
@@ -2238,6 +2249,9 @@ pub struct LibraryFilter {
     /// pieces on their squares, anything else anywhere, either side to
     /// move) or `mirrored` (exact, or its mirror image).
     pub position_match: Option<String>,
+    /// With `position_match` `pieces`, squares holding any one of a few
+    /// pieces; what `position` has on them doesn't count.
+    pub position_choices: Option<Vec<SquareChoice>>,
     /// Leaves out one game (a board's own, from its explorer).
     #[ts(type = "number | null")]
     pub exclude: Option<i64>,

@@ -26,6 +26,8 @@ export interface EditorState {
   problems: string[];
   /** The selected palette tool: `pointer`, `delete` or a piece letter. */
   tool: string;
+  /** Squares allowing several pieces (a search): `d4 EMh`. */
+  choices: string[];
 }
 
 let app: AppParts | null = null;

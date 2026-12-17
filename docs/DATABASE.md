@@ -786,6 +786,9 @@ position filter.
   or Find these pieces in place of Analyse and Play, no playable
   position needed); the filter shows the position small, with its match
   (this position, or these pieces), Edit position… and Any position.
+  For Find these pieces a square can allow several pieces, of either
+  color (a second piece dropped on it), matching any of them; that
+  also searches a gold and a silver setup pattern together.
 - **Down the line from the setups.** In the Game database panel's Setups view a
   silver reply opens the moves played after the pair, and each move the
   moves after it, with a breadcrumb of the setups and moves to go back

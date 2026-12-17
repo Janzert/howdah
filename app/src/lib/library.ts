@@ -1,5 +1,6 @@
 // Words and dates for the lobby's Game database panel (the game database's list).
 import type { LibraryFilter } from './bindings/LibraryFilter';
+import type { SquareChoice } from './bindings/SquareChoice';
 import type { LibraryGameView } from './bindings/LibraryGameView';
 import type { LibraryImportView } from './bindings/LibraryImportView';
 import type { LibrarySourceView } from './bindings/LibrarySourceView';
@@ -95,6 +96,9 @@ export interface FilterForm {
   position: string;
   positionSide: Color;
   positionMatch: 'exact' | 'pieces' | 'mirrored';
+  /** With `pieces`, squares allowing any of a few pieces (what
+   * `position` has there is the first of them). */
+  positionChoices: SquareChoice[];
   /** Only what came from one source (`LibrarySourceView.id`, '' for
    * any). */
   fromDb: string;
@@ -117,6 +121,7 @@ export const EMPTY_FORM: FilterForm = {
   position: '',
   positionSide: 'gold',
   positionMatch: 'exact',
+  positionChoices: [],
   fromDb: '',
 };
 
@@ -141,9 +146,17 @@ export function toFilter(f: FilterForm): LibraryFilter {
     setupsEitherColor: f.setupsEitherColor && f.goldSetup && !f.silverSetup ? true : null,
     position: f.position ? { short: f.position, sideToMove: f.positionSide ?? 'gold', moveNumber: 2 } : null,
     positionMatch: f.position ? (f.positionMatch ?? 'exact') : null,
+    positionChoices: f.position && f.positionMatch === 'pieces' && f.positionChoices?.length ? f.positionChoices : null,
     exclude: null,
     fromDb: f.fromDb ? Number(f.fromDb) : null,
   };
+}
+
+/** A position search's choices in words: `d4 E/M/h`. */
+export function choiceWords(choices: SquareChoice[]): string {
+  return choices
+    .map((c) => `${'abcdefgh'[c.square % 8]}${Math.floor(c.square / 8) + 1} ${[...c.pieces].join('/')}`)
+    .join(', ');
 }
 
 /** A source as the panel names it. */

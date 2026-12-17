@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use std::collections::HashMap;
 
-use howdah_arimaa::{Color, GameRecord, NodeId, Position};
+use howdah_arimaa::{Color, GameRecord, NodeId, Piece, Position};
 use howdah_db::{
     ARIMAA_COM, Database, EarlierLines, Filter, GameData, GroupBy, Origin, Outcome, PositionDatum,
     PositionQuery, SaveMode, SetupGrouping, SetupLevel, SetupPattern, Tally,
@@ -647,7 +647,16 @@ fn to_filter(f: &LibraryFilter) -> Result<Filter, ApiError> {
                 .map_err(|e| ApiError::illegal(format!("the position: {e}")))?;
             Some(match f.position_match.as_deref() {
                 None | Some("exact") => PositionQuery::exact(position),
-                Some("pieces") => PositionQuery::pieces(position),
+                Some("pieces") => {
+                    let choices = f.position_choices.iter().flatten().map(|c| {
+                        let pieces: Option<Vec<Piece>> = c.pieces.chars().map(Piece::from_letter).collect();
+                        match pieces {
+                            Some(p) if !p.is_empty() => Ok((c.square, p)),
+                            _ => Err(ApiError::illegal(format!("no pieces {:?}", c.pieces))),
+                        }
+                    });
+                    PositionQuery::pieces_or(position, choices.collect::<Result<_, _>>()?)
+                }
                 Some("mirrored") => PositionQuery::mirrored(position),
                 Some(m) => return Err(ApiError::state(format!("no position match {m:?}"))),
             })

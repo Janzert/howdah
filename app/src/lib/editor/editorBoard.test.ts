@@ -49,4 +49,29 @@ describe('EditorBoard', () => {
   it('lists a side’s pieces strongest first', () => {
     expect(palettePieces('silver').map(letterOf).join('')).toBe('emhdcr');
   });
+
+  it('lets a square allow several pieces, for a search', () => {
+    const b = EditorBoard.fromShort(short('Ed4'));
+    const d4 = sq('d4');
+    b.addChoice(d4, pieceOf('M')!);
+    b.addChoice(d4, pieceOf('h')!);
+    b.addChoice(d4, pieceOf('M')!);
+    expect(b.choices()).toEqual([{ square: d4, pieces: 'EMh' }]);
+    expect(b.toShort()).toBe(short('Ed4'));
+    // Taking the piece standing there leaves the next one.
+    b.toggleChoice(d4, pieceOf('E')!);
+    expect(at(b, 'd4')).toBe('M');
+    expect(b.choices()).toEqual([{ square: d4, pieces: 'Mh' }]);
+    // Moved, mirrored and swapped with the square; put replaces it all.
+    b.move(d4, sq('c3'));
+    b.swapColors();
+    expect(b.choices()).toEqual([{ square: sq('c6'), pieces: 'mH' }]);
+    b.mirror();
+    expect(b.choices()).toEqual([{ square: sq('f6'), pieces: 'mH' }]);
+    b.put(sq('f6'), pieceOf('R')!);
+    expect(b.choices()).toEqual([]);
+    // An empty square takes the first piece as its own.
+    b.addChoice(sq('a1'), pieceOf('C')!);
+    expect([at(b, 'a1'), b.choices().length]).toEqual(['C', 0]);
+  });
 });
