@@ -2,11 +2,12 @@
 import type { Square } from "./Square";
 
 /**
- * A square of a position search that may hold any one of a few pieces.
+ * A square of a position search that may hold any one of a few pieces,
+ * nothing, or any piece.
  */
 export type SquareChoice = { square: Square, 
 /**
  * The pieces as the short format writes them (`Mh`: a gold camel or
- * a silver horse).
+ * a silver horse), with `.` for nothing and `?` for any piece.
  */
 pieces: string, };

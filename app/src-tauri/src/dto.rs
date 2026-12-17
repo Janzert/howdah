@@ -2196,14 +2196,15 @@ pub struct TourneyUpdate {
     pub closing: Option<bool>,
 }
 
-/// A square of a position search that may hold any one of a few pieces.
+/// A square of a position search that may hold any one of a few pieces,
+/// nothing, or any piece.
 #[derive(Clone, Debug, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SquareChoice {
     pub square: Square,
     /// The pieces as the short format writes them (`Mh`: a gold camel or
-    /// a silver horse).
+    /// a silver horse), with `.` for nothing and `?` for any piece.
     pub pieces: String,
 }
 

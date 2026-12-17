@@ -6,8 +6,9 @@
   // short format kept in step with the board. The backend checks every
   // change (`check_position`); the frontend only lays pieces out. When
   // searching, the board is a `PatternGrid`, as in the setup search: a
-  // square can allow several pieces (drawn small), and Find these pieces
-  // matches any of them.
+  // square can allow several pieces (drawn small), nothing or any piece
+  // (the marks beside the tools), and Find these pieces matches any of
+  // them.
   import { onMount, untrack } from 'svelte';
   import { api, errorMessage } from '../api';
   import type { Color } from '../bindings/Color';
@@ -18,7 +19,8 @@
   import type { SquareChoice } from '../bindings/SquareChoice';
   import { TRAPS } from '@howdah/board/geometry';
   import PatternGrid from '../PatternGrid.svelte';
-  import { conflicts, type Conflict } from '../patternGrid';
+  import PatternMark from '../PatternMark.svelte';
+  import { ANY, EMPTY, conflicts, type Conflict } from '../patternGrid';
   import Board from '@howdah/board/board/Board.svelte';
   import { BoardModel } from '@howdah/board/board/boardModel.svelte';
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
@@ -57,7 +59,14 @@
   /** The editor's own board model: the window's game keeps updating its own. */
   const model = new BoardModel();
 
-  type Tool = { kind: 'pointer' } | { kind: 'delete' } | { kind: 'piece'; piece: Piece };
+  type Tool =
+    { kind: 'pointer' } | { kind: 'delete' } | { kind: 'piece'; piece: Piece } | { kind: 'mark'; mark: string };
+
+  /** The search's square marks, for the tools. */
+  const MARKS = [
+    { mark: EMPTY, name: 'Empty', title: 'Nothing on the square. With pieces: empty or one of them' },
+    { mark: ANY, name: 'Any piece', title: 'Some piece on the square, whichever' },
+  ];
 
   let board = new EditorBoard();
   let side = $state<Color>('gold');
@@ -112,14 +121,19 @@
 
   onMount(() => {
     board = EditorBoard.fromShort(initial.short);
-    for (const c of initialChoices) for (const l of c.pieces) board.addChoice(c.square, pieceOf(l)!);
+    for (const c of initialChoices)
+      for (const l of c.pieces) {
+        const p = pieceOf(l);
+        if (p) board.addChoice(c.square, p);
+        else if (l === EMPTY || l === ANY) board.marks[c.square] += l;
+      }
     load(board.spec(initial.sideToMove, initial.moveNumber), false);
     if (import.meta.env.DEV) {
       registerEditor(() => ({
         short: check?.short ?? '',
         label: check?.label ?? '',
         problems: check?.problems.map((p) => p.message) ?? [],
-        tool: tool.kind === 'piece' ? letterOf(tool.piece) : tool.kind,
+        tool: tool.kind === 'piece' ? letterOf(tool.piece) : tool.kind === 'mark' ? tool.mark : tool.kind,
         choices: board.choices().map((c) => `${'abcdefgh'[c.square % 8]}${Math.floor(c.square / 8) + 1} ${c.pieces}`),
       }));
       return () => registerEditor(null);
@@ -134,7 +148,8 @@
       }
       return true;
     }
-    if (button !== 0 || tool.kind === 'pointer') return false;
+    // The marks are only the search grid's.
+    if (button !== 0 || tool.kind === 'pointer' || tool.kind === 'mark') return false;
     const here = board.squares[sq];
     if (tool.kind === 'delete' || (here && here.kind === tool.piece.kind && here.color === tool.piece.color)) {
       board.remove(sq);
@@ -250,12 +265,9 @@
     busy = false;
   }
 
-  /** Any piece on the board, for a search by pieces. */
-  const anyPiece = $derived(check != null && /[A-Za-z]/.test(check.short.replace(/^\[|\]$/g, '')));
-
   // The search's grid: rows top first as the board is turned.
   const FILES = 'abcdefgh';
-  const ORDER = 'RCDHMErcdhme';
+  const ORDER = `RCDHMErcdhme${EMPTY}${ANY}`;
   const gridRows = $derived(
     Array.from({ length: 8 }, (_, r) => {
       const rank = flipped ? r : 7 - r;
@@ -263,6 +275,8 @@
     }),
   );
   const pieceWords = (l: string) => {
+    if (l === EMPTY) return 'empty';
+    if (l === ANY) return 'any piece';
     const p = pieceOf(l)!;
     return `${p.color} ${p.kind}`;
   };
@@ -275,15 +289,37 @@
   const COUNTS: Record<string, number> = { R: 8, C: 2, D: 2, H: 2, M: 1, E: 1, r: 8, c: 2, d: 2, h: 2, m: 1, e: 1 };
   const clash = $derived(onSearch ? conflicts(pattern, COUNTS) : []);
   function clashWords(c: Conflict): string {
-    const what = [...c.letters].map(pieceWords).join(' or ');
+    const what =
+      c.letters.length === Object.keys(COUNTS).length ? 'piece' : [...c.letters].map(pieceWords).join(' or ');
     return `${c.squares.length} squares need a ${what}, but there ${c.available === 1 ? 'is' : 'are'} ${c.available}`;
   }
-  /** A square allows several pieces, which only Find these pieces takes. */
-  const several = $derived(pattern.some((sq) => sq.length > 1));
+  /** A square allows several things or any piece, which only Find these
+   * pieces takes (a square that must be empty is one Find position takes
+   * as it is). */
+  const several = $derived(pattern.some((sq) => sq.length > 1 || sq === ANY));
 
   function isTool(t: Tool, piece?: Piece): boolean {
     if (piece) return tool.kind === 'piece' && tool.piece.kind === piece.kind && tool.piece.color === piece.color;
+    if (t.kind === 'mark') return tool.kind === 'mark' && tool.mark === t.mark;
     return tool.kind === t.kind;
+  }
+
+  /** The grid's tool, as a letter it puts on squares (or `clear`). */
+  const gridTool = $derived(
+    tool.kind === 'piece'
+      ? letterOf(tool.piece)
+      : tool.kind === 'mark'
+        ? tool.mark
+        : tool.kind === 'delete'
+          ? 'clear'
+          : null,
+  );
+
+  /** Picks a palette letter's tool, or drops it when it's the tool. */
+  function pick(l: string) {
+    const piece = pieceOf(l);
+    const t: Tool = piece ? { kind: 'piece', piece } : { kind: 'mark', mark: l };
+    tool = isTool(t, piece ?? undefined) ? { kind: 'pointer' } : t;
   }
 </script>
 
@@ -334,7 +370,7 @@
             words={squareWords}
             boardSquare={(i) => i}
             conflicts={clash.flatMap((c) => c.squares)}
-            tool={tool.kind === 'piece' ? letterOf(tool.piece) : tool.kind === 'delete' ? 'clear' : null}
+            tool={gridTool}
             keyLetter={(e) => (e.key.length === 1 && ORDER.includes(e.key) ? e.key : null)}
             fill
             {flipped}
@@ -344,10 +380,7 @@
               board = EditorBoard.fromPattern(next);
               changed();
             }}
-            onPick={(l) => {
-              const piece = pieceOf(l)!;
-              tool = isTool(tool, piece) ? { kind: 'pointer' } : { kind: 'piece', piece };
-            }}
+            onPick={pick}
           />
         {:else}
           <Board
@@ -371,6 +404,29 @@
           />
         {/if}
       </div>
+      {#if onSearch}
+        <div class="marks" role="toolbar" aria-label="Square marks">
+          {#each MARKS as m (m.mark)}
+            <button
+              class="spare mark"
+              class:selected={isTool({ kind: 'mark', mark: m.mark })}
+              aria-pressed={isTool({ kind: 'mark', mark: m.mark })}
+              aria-label={m.name}
+              title="{m.title}: drag onto a square, or click to place with clicks"
+              onpointerdown={(e) => gridRef?.startDrag(e, m.mark)}
+              onkeydown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  pick(m.mark);
+                }
+              }}
+            >
+              <svg viewBox="0 0 100 100" aria-hidden="true"><PatternMark letter={m.mark} /></svg>
+            </button>
+            <span class="mark-name" aria-hidden="true">{m.name}</span>
+          {/each}
+        </div>
+      {/if}
     </div>
     {@render palette(flipped ? 'silver' : 'gold')}
   </section>
@@ -393,20 +449,21 @@
         Remove
       </button>
     </div>
-
-    <fieldset class="side">
-      <legend>To move</legend>
-      <label><input type="radio" bind:group={side} value="gold" /> <span class="dot gold"></span> Gold</label>
-      <label><input type="radio" bind:group={side} value="silver" /> <span class="dot silver"></span> Silver</label>
-      <label class="number" title="The move number of the first turn (2 is the first turn after the setups)">
-        Move <input
-          type="number"
-          min="2"
-          bind:value={moveNumber}
-          onchange={() => (moveNumber = Math.max(2, Math.floor(moveNumber || 2)))}
-        />
-      </label>
-    </fieldset>
+    {#if !onSearch}
+      <fieldset class="side">
+        <legend>To move</legend>
+        <label><input type="radio" bind:group={side} value="gold" /> <span class="dot gold"></span> Gold</label>
+        <label><input type="radio" bind:group={side} value="silver" /> <span class="dot silver"></span> Silver</label>
+        <label class="number" title="The move number of the first turn (2 is the first turn after the setups)">
+          Move <input
+            type="number"
+            min="2"
+            bind:value={moveNumber}
+            onchange={() => (moveNumber = Math.max(2, Math.floor(moveNumber || 2)))}
+          />
+        </label>
+      </fieldset>
+    {/if}
 
     <div class="tools-row">
       <button onclick={startingSetup} title="Both sides' default setups">Starting setup</button>
@@ -427,8 +484,9 @@
       {:else if onSearch}
         <span
           >Search the game database for this position ({side} to move), or for its pieces alone. A square with several pieces
-          matches any of them: drop another on it, drag one off, or right-click to clear it. Keys: R C D H M E for gold, r
-          c d h m e for silver, Delete.</span
+          matches any of them: drop another on it, drag one off, or right-click to clear it. A blank square is anything: mark
+          it Empty or Any piece with the marks beside the board to say more. Keys: R C D H M E for gold, r c d h m e for silver,
+          . empty, ? any piece, Delete.</span
         >
         {#if clash.length}
           <ul class="problems" aria-label="Contradictions">
@@ -444,64 +502,81 @@
       {/if}
     </div>
 
-    <label class="field">
-      Position (short format)
-      <textarea
-        class="mono"
-        rows="3"
-        bind:value={positionText}
-        spellcheck="false"
-        onfocus={() => (editingText = true)}
-        onblur={readText}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            void readText();
-          }
-          if (e.key === 'Escape') {
-            editingText = false;
-            positionText = check?.short ?? '';
-          }
-        }}></textarea>
-    </label>
-    <div class="tools-row">
-      <button
-        onclick={() => copy(check?.short)}
-        title="Copy the short format, as AEI's setposition and the record's Position tag take it">Copy</button
-      >
-      <button onclick={() => copy(check?.long)} title="Copy the board diagram (the long format)">Copy diagram</button>
-      <button
-        onclick={() => copy(check?.setup)}
-        title="Copy as two setup moves placing every piece (and 2g pass when silver moves first), as arimaa.com's puzzle pages write positions. The move number isn't kept."
-      >
-        Copy as setup moves
-      </button>
-    </div>
-    <p class="hint">
-      Paste a short position (<code>g [rrrrrrrr…]</code>), a board diagram or setup moves (<code>1g …</code>,
-      <code>1s …</code>), then press Enter.
-    </p>
+    {#if !onSearch}
+      <label class="field">
+        Position (short format)
+        <textarea
+          class="mono"
+          rows="3"
+          bind:value={positionText}
+          spellcheck="false"
+          onfocus={() => (editingText = true)}
+          onblur={readText}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              void readText();
+            }
+            if (e.key === 'Escape') {
+              editingText = false;
+              positionText = check?.short ?? '';
+            }
+          }}></textarea>
+      </label>
+      <div class="tools-row">
+        <button
+          onclick={() => copy(check?.short)}
+          title="Copy the short format, as AEI's setposition and the record's Position tag take it">Copy</button
+        >
+        <button onclick={() => copy(check?.long)} title="Copy the board diagram (the long format)">Copy diagram</button>
+        <button
+          onclick={() => copy(check?.setup)}
+          title="Copy as two setup moves placing every piece (and 2g pass when silver moves first), as arimaa.com's puzzle pages write positions. The move number isn't kept."
+        >
+          Copy as setup moves
+        </button>
+      </div>
+      <p class="hint">
+        Paste a short position (<code>g [rrrrrrrr…]</code>), a board diagram or setup moves (<code>1g …</code>,
+        <code>1s …</code>), then press Enter.
+      </p>
 
-    <label class="field">
-      Type pieces
-      <input
-        class="mono"
-        bind:value={typed}
-        placeholder="Ed4 rc6 Ra2x Hb2n s"
-        spellcheck="false"
-        onkeydown={(e) => {
-          if (e.key === 'Enter') void applyTyped();
-        }}
-      />
-    </label>
-    <p class="hint">
-      <code>Ed4</code> places, <code>Hb2n</code> moves, <code>Ra2x</code> removes, <code>g</code>/<code>s</code> sets the
-      side to move.
-    </p>
+      <label class="field">
+        Type pieces
+        <input
+          class="mono"
+          bind:value={typed}
+          placeholder="Ed4 rc6 Ra2x Hb2n s"
+          spellcheck="false"
+          onkeydown={(e) => {
+            if (e.key === 'Enter') void applyTyped();
+          }}
+        />
+      </label>
+      <p class="hint">
+        <code>Ed4</code> places, <code>Hb2n</code> moves, <code>Ra2x</code> removes, <code>g</code>/<code>s</code> sets the
+        side to move.
+      </p>
+    {/if}
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <div class="spacer"></div>
+    {#if onSearch}
+      <fieldset
+        class="side"
+        disabled={several}
+        title={several
+          ? 'Only Find position needs the side to move'
+          : 'Find position finds the position with this side to move; Find these pieces either'}
+      >
+        <legend>Find position with</legend>
+        <label><input type="radio" bind:group={side} value="gold" /> <span class="dot gold"></span> Gold to move</label>
+        <label
+          ><input type="radio" bind:group={side} value="silver" /> <span class="dot silver"></span> Silver to move</label
+        >
+      </fieldset>
+    {/if}
     <div class="actions">
       {#if onSearch}
         <button
@@ -515,9 +590,9 @@
           Find position
         </button>
         <button
-          disabled={!anyPiece || clash.length > 0}
+          disabled={!pattern.some((sq) => sq !== '') || clash.length > 0}
           onclick={() => onSearch(spec(), 'pieces', board.choices())}
-          title="The games where these pieces stand on these squares (any of a square's pieces), whatever else is on the board"
+          title="The games where these pieces stand on these squares (any of a square's pieces, or nothing or any piece as marked), whatever else is on the board"
         >
           Find these pieces
         </button>
@@ -648,6 +723,23 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+  .marks {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-left: 8px;
+  }
+  .mark-name {
+    margin-bottom: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .board-wrap:has(.marks) .board-box {
+    width: min(100cqw - 72px, 100cqh);
+    height: min(100cqw - 72px, 100cqh);
   }
   [aria-pressed='true'] {
     background: var(--accent);

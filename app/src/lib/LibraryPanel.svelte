@@ -592,7 +592,7 @@
         ><MiniBoard position={positionPreview} {theme} flipped={false} /></span
       >
       {#if form.positionMatch === 'pieces' && form.positionChoices?.length}
-        <span class="muted" title="Squares where any of these pieces may stand"
+        <span class="muted" title="Squares that may hold any of these (a piece, nothing, or any piece)"
           >or: {choiceWords(form.positionChoices)}</span
         >
       {/if}

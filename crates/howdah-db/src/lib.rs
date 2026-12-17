@@ -25,7 +25,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-pub use explore::{Explorer, MoveStat, PositionMatch, PositionQuery, Replay, Tally, line_position, mirror};
+pub use explore::{
+    Allowed, Explorer, MoveStat, PositionMatch, PositionQuery, Replay, Tally, line_position, mirror,
+};
 pub use game::{
     ARIMAA_COM, ARIMAA_COM_SITE, ARIMAA_COM_SITES, GameData, PlayerInfo, SaveMode, SourceKey, StoredResult,
     gid_for, site_host, source_for_site,

@@ -2,7 +2,8 @@
 // stable id per piece so the board animates pieces that move rather than
 // redrawing them. Only layout lives here; whether a position can start a
 // game is the backend's call (`check_position`). For a search by pieces a
-// square can also allow other pieces (`alts`): it matches any of them.
+// square can also allow other pieces (`alts`), and nothing or any piece
+// (`marks`, `EMPTY` and `ANY`): it matches any of them.
 import type { Color } from '../bindings/Color';
 import type { Piece } from '../bindings/Piece';
 import type { PieceKind } from '../bindings/PieceKind';
@@ -11,6 +12,7 @@ import type { PositionSpec } from '../bindings/PositionSpec';
 import type { Square } from '../bindings/Square';
 import type { SquareChoice } from '../bindings/SquareChoice';
 import { fileOf, rankOf } from '@howdah/board/geometry';
+import { ANY, EMPTY } from '../patternGrid';
 
 const KINDS: Record<string, PieceKind> = {
   r: 'rabbit',
@@ -46,12 +48,16 @@ export class EditorBoard {
   ids: (number | null)[];
   /** Other pieces a square's piece may be instead, for a search. */
   alts: Piece[][];
+  /** For a search, whether a square may be empty (`EMPTY`, beside its
+   * pieces) or hold any piece (`ANY`, with none): '' neither. */
+  marks: string[];
   private nextId = 0;
 
   constructor(squares: (Piece | null)[] = Array(64).fill(null)) {
     this.squares = [...squares];
     this.ids = this.squares.map((p) => (p ? this.nextId++ : null));
     this.alts = this.squares.map(() => []);
+    this.marks = this.squares.map(() => '');
   }
 
   /** Reads the short format, `[` + 64 squares from a8 to h1 + `]`. */
@@ -80,13 +86,15 @@ export class EditorBoard {
     this.squares[sq] = piece;
     this.ids[sq] = this.nextId++;
     this.alts[sq] = [];
+    this.marks[sq] = '';
   }
 
-  /** Empties a square, its other pieces too. */
+  /** Empties a square, its other pieces and marks too. */
   remove(sq: Square) {
     this.squares[sq] = null;
     this.ids[sq] = null;
     this.alts[sq] = [];
+    this.marks[sq] = '';
   }
 
   /** The pieces a square allows: its piece, then the others. */
@@ -108,6 +116,7 @@ export class EditorBoard {
     this.squares[to] = this.squares[from];
     this.ids[to] = this.ids[from];
     this.alts[to] = this.alts[from];
+    this.marks[to] = this.marks[from];
     this.remove(from);
   }
 
@@ -115,16 +124,17 @@ export class EditorBoard {
     this.squares.fill(null);
     this.ids.fill(null);
     this.alts = this.alts.map(() => []);
+    this.marks = this.marks.map(() => '');
   }
 
-  /** Each square's pieces as letters, the one standing there first
-   * ('' empty): a search's pattern. */
+  /** Each square's pieces as letters, the one standing there first, then
+   * its marks ('' anything): a search's pattern. */
   toPattern(): string[] {
-    return this.squares.map((_, sq) => this.allowed(sq).map(letterOf).join(''));
+    return this.squares.map((_, sq) => this.allowed(sq).map(letterOf).join('') + this.marks[sq]);
   }
 
-  /** A board from a search's pattern: each square's first letter stands
-   * there, the rest are its other pieces. */
+  /** A board from a search's pattern: each square's first piece stands
+   * there, the rest are its other pieces, and `EMPTY` and `ANY` its marks. */
   static fromPattern(pattern: string[]): EditorBoard {
     const b = new EditorBoard();
     pattern.forEach((letters, sq) => {
@@ -132,15 +142,18 @@ export class EditorBoard {
         const p = pieceOf(l);
         if (p) b.addChoice(sq, p);
       }
+      b.marks[sq] = [EMPTY, ANY].filter((m) => letters.includes(m)).join('');
     });
     return b;
   }
 
-  /** The squares allowing more than one piece, for the search. */
+  /** The squares allowing more than the piece standing there (other
+   * pieces, nothing, any piece), for the search. */
   choices(): SquareChoice[] {
     const out: SquareChoice[] = [];
     this.alts.forEach((a, square) => {
-      if (a.length) out.push({ square, pieces: this.allowed(square).map(letterOf).join('') });
+      if (a.length || this.marks[square])
+        out.push({ square, pieces: this.allowed(square).map(letterOf).join('') + this.marks[square] });
     });
     return out;
   }
@@ -162,7 +175,9 @@ export class EditorBoard {
     const squares: (Piece | null)[] = Array(64).fill(null);
     const ids: (number | null)[] = Array(64).fill(null);
     const alts: Piece[][] = Array.from({ length: 64 }, () => []);
+    const marks: string[] = Array(64).fill('');
     const turn = (p: Piece): Piece => (swap ? { kind: p.kind, color: p.color === 'gold' ? 'silver' : 'gold' } : p);
+    this.marks.forEach((m, sq) => (marks[to(sq)] = m));
     this.squares.forEach((p, sq) => {
       if (!p) return;
       squares[to(sq)] = turn(p);
@@ -172,6 +187,7 @@ export class EditorBoard {
     this.squares = squares;
     this.ids = ids;
     this.alts = alts;
+    this.marks = marks;
   }
 
   /** The pieces for the board component. */

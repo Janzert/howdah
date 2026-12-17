@@ -461,8 +461,9 @@ plans the engine test and tournament runner.
   [gold|silver|KEY] [PLAYER]`.
   `explore.rs`: the move tree and position search. `Filter::position`
   (a `PositionQuery`: `Exact`, pieces and side to move, or `Pieces`, a
-  pattern, whose `choices` (`pieces_or`) are squares holding any one of
-  a few pieces of either color) makes `search`, `setup_stats` and `explore` use a scan
+  pattern, whose `choices` (`pieces_or`, an `Allowed` per square) are
+  squares holding any one of a few pieces of either color, nothing, or
+  any piece) makes `search`, `setup_stats` and `explore` use a scan
   (`Database::scan`): the filter's games replayed with `Replay` (raw
   steps, no legality checks) on up to 7 threads, each until it reaches
   the position or has lost a piece the position has; the last 8 scans
@@ -1114,9 +1115,19 @@ plans the engine test and tournament runner.
     board is a `PatternGrid` (below) of all 64 squares, both colors'
     letters (an empty square is anything), kept in step with its
     `EditorBoard` (`toPattern`/`fromPattern`: a square's first letter
-    stands there, the rest are `alts`); squares allowing several
-    pieces go as the form's `positionChoices` (`SquareChoice`: a square
-    and its letters) with Find these pieces only.
+    stands there, the rest are `alts`, and `marks` holds `EMPTY` (`.`,
+    the square may be empty) and `ANY` (`?`, any piece), from the
+    marks beside the board, drawn by `PatternMark.svelte`;
+    `addLetter` keeps any piece apart from pieces, and empty with any
+    piece is an open square again); squares allowing several things go
+    as the form's `positionChoices` (`SquareChoice`: a square and its
+    letters, read by `howdah_db::Allowed::from_letters`) with Find these
+    pieces only. A square that may be empty never counts in `conflicts`,
+    and any piece counts as all of them; a pattern with one matches only
+    after both setups (`Matcher.may_be_empty`). Searching, the panel
+    leaves out the move number, the short format, its copy buttons and
+    typed pieces, and the side to move is "Find position with" by the
+    search buttons.
     `HomeScreen.svelte`: Play and
     analyse (New game, Analysis board with the last analysis engine, Open
     record, Position editor, Puzzles, as cards), a note when arimaa.com

@@ -10,13 +10,18 @@
   // piece's letter (`keyLetter`) puts it on or takes it off the focused
   // square, Delete clears it, arrows move. The board theme is drawn
   // under the squares, cropped to the rows shown, and squares in a
-  // contradiction (`conflicts`) are tinted red.
+  // contradiction (`conflicts`) are tinted red. The position search's
+  // markers (`EMPTY`, `ANY`, in its `order`) go on and off as pieces do
+  // and are drawn by `PatternMark`.
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
   import BoardSurface from '@howdah/board/board/BoardSurface.svelte';
   import { SQ, squareXY } from '@howdah/board/geometry';
   import type { Theme } from '@howdah/board/theme';
   import type { Piece } from './bindings/Piece';
-  import { addLetter, layout, removeLetter, toggleLetter } from './patternGrid';
+  import PatternMark from './PatternMark.svelte';
+  import { ANY, EMPTY, addLetter, layout, removeLetter, toggleLetter } from './patternGrid';
+
+  const isMark = (l: string) => l === EMPTY || l === ANY;
 
   interface Props {
     /** Each square's letters ('' open), by the caller's square index. */
@@ -230,7 +235,11 @@
             {#if s}
               {#each layout(s.length) as p, k (k)}
                 <g data-letter={s[k]} transform="translate({p.x * SQ}, {p.y * SQ}) scale({p.s})">
-                  <PieceGlyph piece={pieceOf(s[k])} {theme} {flipped} />
+                  {#if isMark(s[k])}
+                    <PatternMark letter={s[k]} />
+                  {:else}
+                    <PieceGlyph piece={pieceOf(s[k])} {theme} {flipped} />
+                  {/if}
                 </g>
               {/each}
             {/if}
@@ -246,7 +255,11 @@
 
 {#if drag?.moved && drag.letter}
   <svg class="ghost" viewBox="0 0 {SQ} {SQ}" style:left="{drag.x}px" style:top="{drag.y}px" aria-hidden="true">
-    <PieceGlyph piece={pieceOf(drag.letter)} {theme} {flipped} />
+    {#if isMark(drag.letter)}
+      <PatternMark letter={drag.letter} />
+    {:else}
+      <PieceGlyph piece={pieceOf(drag.letter)} {theme} {flipped} />
+    {/if}
   </svg>
 {/if}
 

@@ -1,13 +1,25 @@
 // A pattern grid's squares: each the piece letters it allows, in the
 // grid's `order`; '' is open (anything, or any piece, as the caller
-// reads it). Shared by the setup search and the position search.
+// reads it). Shared by the setup search and the position search. The
+// position search's squares can also allow nothing (`EMPTY`) or any
+// piece (`ANY`), when its `order` has them.
+
+/** A square's marker letters: it may be empty, or hold any piece. */
+export const EMPTY = '.';
+export const ANY = '?';
 
 /** The letters of `square` and `letter` together, in `order`. */
 const sorted = (letters: string, order: string) => [...order].filter((k) => letters.includes(k)).join('');
 
-/** A square with `letter` among the pieces it allows. */
+/** A square with `letter` among what it allows. Any piece takes the
+ * place of the pieces, and a piece that of any piece; empty or any piece
+ * is anything, an open square. */
 export function addLetter(square: string, letter: string, order: string): string {
-  return sorted(square + letter, order);
+  let kept = square;
+  if (letter === ANY) kept = square.replace(/[^.]/g, '');
+  else if (letter !== EMPTY) kept = square.replace(ANY, '');
+  const out = sorted(kept + letter, order);
+  return out.includes(EMPTY) && out.includes(ANY) ? '' : out;
 }
 
 /** A square without `letter`: taking the last leaves it open. */
@@ -45,9 +57,17 @@ export interface Conflict {
  * letter). Open squares never count. A group containing a smaller one
  * that already fails isn't listed, so only the squares at fault are. */
 export function conflicts(squares: string[], counts: Record<string, number>): Conflict[] {
-  const letters = [...new Set(squares.join(''))].filter((l) => l in counts);
+  // A square that may be empty never needs a piece; one allowing any
+  // piece needs one of them all.
+  const any = squares.some((s) => s.includes(ANY) && !s.includes(EMPTY));
+  const letters = any ? Object.keys(counts) : [...new Set(squares.join(''))].filter((l) => l in counts);
+  const all = (1 << letters.length) - 1;
   const masks = squares.map((s) =>
-    s ? [...s].reduce((m, l) => (letters.includes(l) ? m | (1 << letters.indexOf(l)) : m), 0) : 0,
+    !s || s.includes(EMPTY)
+      ? 0
+      : s.includes(ANY)
+        ? all
+        : [...s].reduce((m, l) => (letters.includes(l) ? m | (1 << letters.indexOf(l)) : m), 0),
   );
   const failing: number[] = [];
   const out: Conflict[] = [];

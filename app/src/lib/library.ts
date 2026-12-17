@@ -152,10 +152,12 @@ export function toFilter(f: FilterForm): LibraryFilter {
   };
 }
 
-/** A position search's choices in words: `d4 E/M/h`. */
+/** A position search's choices in words: `d4 E/M/h`, `c3 empty/R`,
+ * `e5 any piece`. */
 export function choiceWords(choices: SquareChoice[]): string {
+  const word = (l: string) => (l === '.' ? 'empty' : l === '?' ? 'any piece' : l);
   return choices
-    .map((c) => `${'abcdefgh'[c.square % 8]}${Math.floor(c.square / 8) + 1} ${[...c.pieces].join('/')}`)
+    .map((c) => `${'abcdefgh'[c.square % 8]}${Math.floor(c.square / 8) + 1} ${[...c.pieces].map(word).join('/')}`)
     .join(', ');
 }
 

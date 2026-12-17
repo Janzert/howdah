@@ -44,6 +44,12 @@ young).
   second piece on a square making it either, and Find these pieces
   finds the games with any of them there. Gold's and silver's setups
   can be searched together this way.
+- The position search can mark a square Empty or Any piece (the marks
+  beside the board, dragged or clicked on like pieces, or `.` and `?`
+  on a square): a blank square is still anything. Empty with pieces finds the square
+  empty or holding one of them, so "a gold rabbit or nothing on c3" is
+  one square. A search with an empty square finds games from after the
+  setups, not the empty board before them.
 - The setup and position searches draw their squares on the chosen
   board theme, and mark in red the squares asking for more of some
   pieces than there are (two squares that must both hold the gold
@@ -63,6 +69,10 @@ young).
 
 ### Changed
 
+- The position editor opened for a search shows only what a search
+  uses: the side to move sits by Find position (the only search that
+  needs it), and the move number, the short format, the copy buttons
+  and typed pieces are left out.
 - Setups start from arimaa.com's default arrangement (gold's elephant
   on d2 and camel on e2, silver's the same turned round), and so does
   the position editor's starting position.

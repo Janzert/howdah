@@ -788,7 +788,12 @@ position filter.
   (this position, or these pieces), Edit position… and Any position.
   For Find these pieces a square can allow several pieces, of either
   color (a second piece dropped on it), matching any of them; that
-  also searches a gold and a silver setup pattern together.
+  also searches a gold and a silver setup pattern together. A square
+  can also be marked Empty (nothing there, or with pieces, nothing or
+  one of them) or Any piece (`.` and `?` in `SquareChoice`,
+  `howdah_db::Allowed`); a blank square is still anything. A pattern
+  with a square that may be empty matches only from the position after
+  both setups, since the board before them is all empty squares.
 - **Down the line from the setups.** In the Game database panel's Setups view a
   silver reply opens the moves played after the pair, and each move the
   moves after it, with a breadcrumb of the setups and moves to go back

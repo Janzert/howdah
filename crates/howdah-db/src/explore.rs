@@ -7,7 +7,8 @@
 //! (it has lost a piece the position still has). A [`PositionQuery`] is
 //! either a whole position (the pieces and the side to move), or a
 //! pattern: these pieces on these squares (or, on some, any of a few
-//! pieces), whatever else is on the board and whoever is to move.
+//! pieces, nothing, or any piece), whatever else is on the board and
+//! whoever is to move.
 //!
 //! The scan reads the blobs on the calling thread and replays them on up
 //! to 7 more, and its result is kept for the next few queries until the
@@ -52,9 +53,43 @@ pub enum PositionMatch {
 pub struct PositionQuery {
     pub position: Position,
     pub mode: PositionMatch,
-    /// With [`PositionMatch::Pieces`], squares that must hold any one of
-    /// a few pieces (of either color). The position leaves them empty.
-    pub choices: Vec<(Square, Vec<Piece>)>,
+    /// With [`PositionMatch::Pieces`], squares that must hold one of a
+    /// few things. The position leaves them empty.
+    pub choices: Vec<(Square, Allowed)>,
+}
+
+/// What a square of a [`PositionMatch::Pieces`] pattern may hold: any
+/// one of these.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Allowed {
+    /// These pieces (of either color).
+    pub pieces: Vec<Piece>,
+    /// Nothing. A pattern with such a square matches only once both
+    /// setups are on the board, or the empty rows before them would.
+    pub empty: bool,
+    /// Any piece at all.
+    pub any_piece: bool,
+}
+
+impl Allowed {
+    pub fn pieces(pieces: Vec<Piece>) -> Allowed {
+        Allowed { pieces, ..Default::default() }
+    }
+
+    /// Reads a square's choices as the short format writes pieces, with
+    /// `.` for nothing and `?` for any piece (`.R`: empty or a gold
+    /// rabbit). `None` for another letter, or none.
+    pub fn from_letters(letters: &str) -> Option<Allowed> {
+        let mut a = Allowed::default();
+        for c in letters.chars() {
+            match c {
+                '.' => a.empty = true,
+                '?' => a.any_piece = true,
+                _ => a.pieces.push(Piece::from_letter(c)?),
+            }
+        }
+        (!letters.is_empty()).then_some(a)
+    }
 }
 
 impl PositionQuery {
@@ -67,8 +102,8 @@ impl PositionQuery {
     }
 
     /// The position's pieces on their squares, and on each square of
-    /// `choices` one of its pieces. A square in both takes the choice.
-    pub fn pieces_or(position: Position, choices: Vec<(Square, Vec<Piece>)>) -> PositionQuery {
+    /// `choices` one of what it allows. A square in both takes the choice.
+    pub fn pieces_or(position: Position, choices: Vec<(Square, Allowed)>) -> PositionQuery {
         let mut position = position;
         for (sq, _) in &choices {
             position.set(*sq, None);
@@ -146,10 +181,13 @@ struct Matcher {
     mirror: Option<(u64, Position)>,
     boards: [u64; 12],
     counts: [u32; 12],
-    /// The squares with a choice of pieces, and for each piece the
-    /// squares of those where it may stand.
+    /// The squares with a choice, and for each piece the squares of
+    /// those where it may stand, those that may be empty and those that
+    /// may hold any piece.
     choice_squares: u64,
     choice_boards: [u64; 12],
+    may_be_empty: u64,
+    any_piece: u64,
 }
 
 impl Matcher {
@@ -157,10 +195,18 @@ impl Matcher {
         let boards = PIECES.map(|p| q.position.bitboard(p));
         let mut choice_squares = 0;
         let mut choice_boards = [0u64; 12];
+        let (mut may_be_empty, mut any_piece) = (0u64, 0u64);
         if q.mode == PositionMatch::Pieces {
-            for (sq, pieces) in &q.choices {
-                choice_squares |= 1 << sq.index();
-                for p in pieces {
+            for (sq, allowed) in &q.choices {
+                let bit = 1 << sq.index();
+                choice_squares |= bit;
+                if allowed.empty {
+                    may_be_empty |= bit;
+                }
+                if allowed.any_piece {
+                    any_piece |= bit;
+                }
+                for p in &allowed.pieces {
                     if let Some(i) = PIECES.iter().position(|x| x == p) {
                         choice_boards[i] |= 1 << sq.index();
                     }
@@ -170,6 +216,8 @@ impl Matcher {
         Matcher {
             choice_squares,
             choice_boards,
+            may_be_empty,
+            any_piece,
             hash: q.position.hash(),
             exact: q.mode != PositionMatch::Pieces,
             mirror: (q.mode == PositionMatch::Mirrored)
@@ -185,12 +233,14 @@ impl Matcher {
     /// Whether `pos` matches: `Some(true)` as the target's mirror image.
     fn matches(&self, pos: &Position) -> Option<bool> {
         if !self.exact {
-            let mut chosen = 0;
+            let (mut chosen, mut occupied) = (0, 0);
             let fixed = PIECES.iter().zip(&self.boards).zip(&self.choice_boards).all(|((&p, &b), &c)| {
                 let here = pos.bitboard(p);
                 chosen |= c & here;
+                occupied |= here;
                 b & !here == 0
             });
+            chosen |= self.may_be_empty & !occupied | self.any_piece & occupied;
             return (fixed && self.choice_squares & !chosen == 0).then_some(false);
         }
         let h = pos.hash();
@@ -337,7 +387,7 @@ fn find(m: &Matcher, row: Row) -> Option<Hit> {
     // mirrored for a match of the mirror image).
     let mut at_match: Option<(usize, bool)> = None;
     loop {
-        if at_match.is_none() {
+        if at_match.is_none() && (m.may_be_empty == 0 || replay.ply >= 2) {
             at_match = m.matches(&replay.position).map(|mirrored| (replay.ply, mirrored));
         }
         let played = replay.next_move();
@@ -685,7 +735,7 @@ mod tests {
         .unwrap();
         let either = |kinds: &[PieceKind]| {
             let pieces = kinds.iter().map(|&k| Piece::new(Color::Gold, k)).collect();
-            let q = PositionQuery::pieces_or(only_e.clone(), vec![(e4, pieces)]);
+            let q = PositionQuery::pieces_or(only_e.clone(), vec![(e4, Allowed::pieces(pieces))]);
             db.search(&Filter { position: Some(q), ..Default::default() }, 0, 10).unwrap().total
         };
         assert_eq!(either(&[PieceKind::Camel, PieceKind::Horse]), 2);
@@ -695,10 +745,38 @@ mod tests {
             pattern.clone(),
             vec![(
                 e4,
-                vec![Piece::new(Color::Gold, PieceKind::Dog), Piece::new(Color::Silver, PieceKind::Camel)],
+                Allowed::pieces(vec![
+                    Piece::new(Color::Gold, PieceKind::Dog),
+                    Piece::new(Color::Silver, PieceKind::Camel),
+                ]),
             )],
         );
         assert_eq!(db.search(&Filter { position: Some(q), ..Default::default() }, 0, 10).unwrap().total, 0);
+
+        // Empty squares and any piece. The camel's e2 is empty after 2g in
+        // A and B; with C's dog on a3 instead, a2 is: e2 empty matches A
+        // and B after 2g, never before the setups (ply 0 or 1).
+        let search = |choices: Vec<(&str, &str)>| {
+            let choices = choices
+                .into_iter()
+                .map(|(sq, letters)| (sq.parse().unwrap(), Allowed::from_letters(letters).unwrap()))
+                .collect();
+            let q = PositionQuery::pieces_or(Position::empty(Color::Gold), choices);
+            let page = db.search(&Filter { position: Some(q), ..Default::default() }, 0, 10).unwrap();
+            let mut found: Vec<(i64, Option<i64>)> =
+                page.games.iter().map(|g| (g.id, g.position_ply)).collect();
+            found.sort();
+            found
+        };
+        assert_eq!(search(vec![("e2", ".")]), [(ids[0], Some(3)), (ids[1], Some(3))]);
+        // Empty or the camel: every game at once after the setups.
+        assert_eq!(search(vec![("e2", ".M")]), [(ids[0], Some(2)), (ids[1], Some(2)), (ids[2], Some(2))]);
+        // A piece on e4 (A and B's camel after 2g) and d2 empty.
+        assert_eq!(search(vec![("e4", "?"), ("d2", ".")]), [(ids[0], Some(3)), (ids[1], Some(3))]);
+        // Any piece on a4: C's dog, after 2g; before that, never.
+        assert_eq!(search(vec![("a4", "?")]), [(ids[2], Some(3))]);
+        assert_eq!(Allowed::from_letters(""), None);
+        assert_eq!(Allowed::from_letters("x"), None);
 
         // With a player filter as well, and the setups over the same games.
         let f = Filter { termination: Some('r'), ..f };

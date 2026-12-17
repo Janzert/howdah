@@ -75,4 +75,26 @@ describe('EditorBoard', () => {
     b.addChoice(sq('a1'), pieceOf('C')!);
     expect([at(b, 'a1'), b.choices().length]).toEqual(['C', 0]);
   });
+  it('keeps the search marks through patterns, mirrors and swaps', () => {
+    const p: string[] = Array(64).fill('');
+    p[sq('c3')] = 'R.';
+    p[sq('e5')] = '?';
+    const b = EditorBoard.fromPattern(p);
+    expect([at(b, 'c3'), at(b, 'e5')]).toEqual(['R', null]);
+    expect(b.choices()).toEqual([
+      { square: sq('c3'), pieces: 'R.' },
+      { square: sq('e5'), pieces: '?' },
+    ]);
+    expect(b.toShort()).toBe(short('Rc3'));
+    b.swapColors();
+    b.mirror();
+    expect(b.choices()).toEqual([
+      { square: sq('d4'), pieces: '?' },
+      { square: sq('f6'), pieces: 'r.' },
+    ]);
+    expect(EditorBoard.fromPattern(b.toPattern()).toPattern()).toEqual(b.toPattern());
+    b.put(sq('f6'), pieceOf('E')!);
+    b.remove(sq('d4'));
+    expect(b.choices()).toEqual([]);
+  });
 });

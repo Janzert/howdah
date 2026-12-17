@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLetter, conflicts, layout, removeLetter, toggleLetter } from './patternGrid';
+import { ANY, EMPTY, addLetter, conflicts, layout, removeLetter, toggleLetter } from './patternGrid';
 
 describe('pattern grid squares', () => {
   it('adds, takes away and toggles letters in order', () => {
@@ -14,6 +14,16 @@ describe('pattern grid squares', () => {
     expect(toggleLetter('R', 'C', order)).toBe('RC');
     expect(toggleLetter('RC', 'C', order)).toBe('R');
     expect(toggleLetter('', 'e', order)).toBe('e');
+  });
+  it('keeps any piece apart from pieces, and empty with any piece open', () => {
+    const order = `RCDHMErcdhme${EMPTY}${ANY}`;
+    expect(addLetter('R', EMPTY, order)).toBe('R.');
+    expect(addLetter('Rc.', ANY, order)).toBe('');
+    expect(addLetter('Rc', ANY, order)).toBe('?');
+    expect(addLetter('?', 'E', order)).toBe('E');
+    expect(addLetter('?', EMPTY, order)).toBe('');
+    expect(toggleLetter('R.', EMPTY, order)).toBe('R');
+    expect(toggleLetter('?', ANY, order)).toBe('');
   });
   it('lays out one piece whole and more small', () => {
     expect(layout(1)).toEqual([{ x: 0, y: 0, s: 1 }]);
@@ -36,5 +46,11 @@ describe('pattern conflicts', () => {
     expect(conflicts(['E', 'e', 'R', 'R'], counts)).toEqual([]);
     expect(conflicts(['E', 'E', 'R'], counts).map((c) => c.letters)).toEqual(['E']);
     expect(conflicts(['ME', 'ME', 'ME'], counts)).toEqual([{ letters: 'ME', squares: [0, 1, 2], available: 2 }]);
+  });
+  it('never counts a square that may be empty, and counts any piece as all', () => {
+    expect(conflicts(['E', 'E.', '?'], counts)).toEqual([]);
+    const all = { E: 1, e: 1 };
+    expect(conflicts(['?', 'E', '.'], all)).toEqual([]);
+    expect(conflicts(['?', '?', 'E'], all)).toEqual([{ letters: 'Ee', squares: [0, 1, 2], available: 2 }]);
   });
 });
