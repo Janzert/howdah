@@ -5,9 +5,9 @@
   // clearing and symmetry tools; typed placements as in 4steps; and the
   // short format kept in step with the board. The backend checks every
   // change (`check_position`); the frontend only lays pieces out. When
-  // searching, a square can allow several pieces: a piece dropped (or
-  // clicked with its tool) on an occupied square is added to its choices,
-  // drawn small over it, and Find these pieces matches any of them.
+  // searching, the board is a `PatternGrid`, as in the setup search: a
+  // square can allow several pieces (drawn small), and Find these pieces
+  // matches any of them.
   import { onMount, untrack } from 'svelte';
   import { api, errorMessage } from '../api';
   import type { Color } from '../bindings/Color';
@@ -16,13 +16,14 @@
   import type { PositionSpec } from '../bindings/PositionSpec';
   import type { Square } from '../bindings/Square';
   import type { SquareChoice } from '../bindings/SquareChoice';
-  import { SQ, squareXY } from '@howdah/board/geometry';
+  import { TRAPS } from '@howdah/board/geometry';
+  import PatternGrid from '../PatternGrid.svelte';
   import Board from '@howdah/board/board/Board.svelte';
   import { BoardModel } from '@howdah/board/board/boardModel.svelte';
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
   import { registerEditor } from '../devHooks';
   import { settings } from '../settings.svelte';
-  import { viewBox, type Theme } from '@howdah/board/theme';
+  import type { Theme } from '@howdah/board/theme';
   import { EditorBoard, letterOf, palettePieces, pieceOf } from './editorBoard';
 
   interface Props {
@@ -62,8 +63,9 @@
   let moveNumber = $state(2);
   let tool = $state<Tool>({ kind: 'pointer' });
   let check = $state<PositionCheck | null>(null);
-  /** The squares allowing other pieces too, as drawn over the board. */
-  let alts = $state<{ square: Square; pieces: Piece[] }[]>([]);
+  /** Searching, each square's allowed piece letters, as the grid shows them. */
+  let pattern = $state<string[]>(Array(64).fill(''));
+  let gridRef = $state<ReturnType<typeof PatternGrid>>();
   let error = $state<string | null>(null);
   /** The short-format box, while the user edits it. */
   let positionText = $state('');
@@ -88,7 +90,7 @@
   /** Shows the board as it now stands and has the backend check it. */
   function changed() {
     model.snap(board.pieceViews());
-    alts = board.alts.flatMap((pieces, square) => (pieces.length ? [{ square, pieces }] : []));
+    if (onSearch) pattern = board.toPattern();
     const seq = ++checkSeq;
     api
       .checkPosition(spec())
@@ -133,9 +135,7 @@
     }
     if (button !== 0 || tool.kind === 'pointer') return false;
     const here = board.squares[sq];
-    if (onSearch && tool.kind === 'piece') {
-      board.toggleChoice(sq, tool.piece);
-    } else if (tool.kind === 'delete' || (here && here.kind === tool.piece.kind && here.color === tool.piece.color)) {
+    if (tool.kind === 'delete' || (here && here.kind === tool.piece.kind && here.color === tool.piece.color)) {
       board.remove(sq);
     } else {
       board.put(sq, tool.piece);
@@ -151,10 +151,7 @@
   }
 
   function onDropOff(from: Square) {
-    // Searching, the square's next choice takes the piece's place.
-    const p = board.squares[from];
-    if (onSearch && p) board.removeChoice(from, p);
-    else board.remove(from);
+    board.remove(from);
     changed();
   }
 
@@ -188,8 +185,7 @@
     }
     const sq = boardRef?.squareAtClient(e.clientX, e.clientY);
     if (sq != null) {
-      if (onSearch) board.addChoice(sq, d.piece);
-      else board.put(sq, d.piece);
+      board.put(sq, d.piece);
       changed();
     }
   }
@@ -256,6 +252,27 @@
   /** Any piece on the board, for a search by pieces. */
   const anyPiece = $derived(check != null && /[A-Za-z]/.test(check.short.replace(/^\[|\]$/g, '')));
 
+  // The search's grid: rows top first as the board is turned.
+  const FILES = 'abcdefgh';
+  const ORDER = 'RCDHMErcdhme';
+  const gridRows = $derived(
+    Array.from({ length: 8 }, (_, r) => {
+      const rank = flipped ? r : 7 - r;
+      return Array.from({ length: 8 }, (_, f) => rank * 8 + (flipped ? 7 - f : f));
+    }),
+  );
+  const pieceWords = (l: string) => {
+    const p = pieceOf(l)!;
+    return `${p.color} ${p.kind}`;
+  };
+  function squareWords(i: number): string {
+    const name = `${FILES[i % 8]}${Math.floor(i / 8) + 1}`;
+    const ps = [...pattern[i]].map(pieceWords);
+    return `${name}: ${ps.length ? ps.join(' or ') : 'anything'}`;
+  }
+  /** A square allows several pieces, which only Find these pieces takes. */
+  const several = $derived(pattern.some((sq) => sq.length > 1));
+
   function isTool(t: Tool, piece?: Piece): boolean {
     if (piece) return tool.kind === 'piece' && tool.piece.kind === piece.kind && tool.piece.color === piece.color;
     return tool.kind === t.kind;
@@ -274,7 +291,7 @@
         aria-pressed={isTool(tool, piece)}
         aria-label="{color} {piece.kind}, {n} left"
         title="{color} {piece.kind}: drag onto the board, or click to place with clicks"
-        onpointerdown={(e) => paletteDown(e, piece)}
+        onpointerdown={(e) => (onSearch ? gridRef?.startDrag(e, letterOf(piece)) : paletteDown(e, piece))}
         onkeydown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -297,40 +314,52 @@
     {@render palette(flipped ? 'gold' : 'silver')}
     <div class="board-wrap">
       <div class="board-box" class:placing={tool.kind === 'piece'} class:deleting={tool.kind === 'delete'}>
-        <Board
-          bind:this={boardRef}
-          {model}
-          {theme}
-          {flipped}
-          interactive={true}
-          pushPending={null}
-          lastMove={null}
-          coordinates={settings.coordinates === 'none' ? 'traps' : settings.coordinates}
-          hoverInput="off"
-          positionKey=""
-          {marked}
-          onStep={() => Promise.resolve(false)}
-          {onDrop}
-          {onDropOff}
-          {onSquareDown}
-          legalTargets={() => Promise.resolve([])}
-          planRoute={() => Promise.resolve(null)}
-        />
-        {#if alts.length}
-          <svg class="alts" viewBox={viewBox(theme)} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-            {#each alts as a (a.square)}
-              {@const at = squareXY(a.square, flipped)}
-              {@const lines = Math.ceil(a.pieces.length / 3)}
-              <g transform="translate({at.x}, {at.y})">
-                <rect x="2" y="2" width={SQ - 4} height={lines * 30 + 4} rx="6" class="alt-band" />
-                {#each a.pieces as piece, k (k)}
-                  <g transform="translate({4 + (k % 3) * 31}, {4 + Math.floor(k / 3) * 30}) scale(0.3)">
-                    <PieceGlyph {piece} {theme} {flipped} />
-                  </g>
-                {/each}
-              </g>
-            {/each}
-          </svg>
+        {#if onSearch}
+          <PatternGrid
+            bind:this={gridRef}
+            squares={pattern}
+            rows={gridRows}
+            rankLabels={gridRows.map((row) => String(Math.floor(row[0] / 8) + 1))}
+            fileLabels={[...(flipped ? 'hgfedcba' : FILES)]}
+            order={ORDER}
+            pieceOf={(l) => pieceOf(l)!}
+            words={squareWords}
+            shade={(i) => (TRAPS.includes(i) ? 'trap' : ((i % 8) + Math.floor(i / 8)) % 2 === 0 ? 'dark' : 'light')}
+            tool={tool.kind === 'piece' ? letterOf(tool.piece) : tool.kind === 'delete' ? 'clear' : null}
+            keyLetter={(e) => (e.key.length === 1 && ORDER.includes(e.key) ? e.key : null)}
+            fill
+            {flipped}
+            {theme}
+            label="Pieces to find"
+            onChange={(next) => {
+              board = EditorBoard.fromPattern(next);
+              changed();
+            }}
+            onPick={(l) => {
+              const piece = pieceOf(l)!;
+              tool = isTool(tool, piece) ? { kind: 'pointer' } : { kind: 'piece', piece };
+            }}
+          />
+        {:else}
+          <Board
+            bind:this={boardRef}
+            {model}
+            {theme}
+            {flipped}
+            interactive={true}
+            pushPending={null}
+            lastMove={null}
+            coordinates={settings.coordinates === 'none' ? 'traps' : settings.coordinates}
+            hoverInput="off"
+            positionKey=""
+            {marked}
+            onStep={() => Promise.resolve(false)}
+            {onDrop}
+            {onDropOff}
+            {onSquareDown}
+            legalTargets={() => Promise.resolve([])}
+            planRoute={() => Promise.resolve(null)}
+          />
         {/if}
       </div>
     </div>
@@ -388,8 +417,9 @@
         Checking…
       {:else if onSearch}
         <span
-          >Search the game database for this position ({side} to move), or for its pieces alone. Drop a second piece on a
-          square to allow either there.</span
+          >Search the game database for this position ({side} to move), or for its pieces alone. A square with several pieces
+          matches any of them: drop another on it, drag one off, or right-click to clear it. Keys: R C D H M E for gold, r
+          c d h m e for silver, Delete.</span
         >
       {:else if check.problems.length === 0}
         <span class="ok">Ready: {check.label}, {side} to move</span>
@@ -462,9 +492,9 @@
       {#if onSearch}
         <button
           class="primary"
-          disabled={check == null || alts.length > 0}
+          disabled={check == null || several}
           onclick={() => onSearch(spec(), 'exact', [])}
-          title={alts.length
+          title={several
             ? 'A square allows several pieces: find these pieces instead'
             : 'The games reaching this position, with this side to move'}
         >
@@ -554,17 +584,6 @@
   .palette {
     display: flex;
     gap: 4px;
-  }
-  .alts {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-  }
-  .alt-band {
-    fill: rgba(255, 255, 255, 0.75);
-    stroke: rgba(0, 0, 0, 0.35);
   }
   .spare {
     position: relative;

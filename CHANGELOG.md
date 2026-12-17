@@ -39,11 +39,11 @@ young).
   as you go, and mirror images count too unless unticked. Gold, Silver
   or Either: Either finds the games where either side played it.
 - The position search can allow several pieces on a square: in the
-  position editor opened from the game list, a second piece dropped on
-  a square (or clicked there with its palette piece) is added as a
-  choice, drawn small over it, and Find these pieces finds the games
-  with any of them there. Gold's and silver's setups can be searched
-  together this way.
+  position editor opened from the game list, the board works as the
+  setup search's does, pieces dragged on and off one at a time and a
+  second piece on a square making it either, and Find these pieces
+  finds the games with any of them there. Gold's and silver's setups
+  can be searched together this way.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved
   preset. The Setups menu marks it, and it can't be deleted there.

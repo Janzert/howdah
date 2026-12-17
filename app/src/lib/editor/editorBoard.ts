@@ -102,27 +102,6 @@ export class EditorBoard {
     this.alts[sq] = [...this.alts[sq], piece];
   }
 
-  /** Takes a piece out of those a square allows: taking its piece leaves
-   * the next one standing there. */
-  removeChoice(sq: Square, piece: Piece) {
-    const p = this.squares[sq];
-    if (p && same(p, piece)) {
-      const [next, ...rest] = this.alts[sq];
-      if (next) {
-        this.put(sq, next);
-        this.alts[sq] = rest;
-      } else this.remove(sq);
-    } else {
-      this.alts[sq] = this.alts[sq].filter((a) => !same(a, piece));
-    }
-  }
-
-  /** Adds a piece to a square's choices, or takes it away if there. */
-  toggleChoice(sq: Square, piece: Piece) {
-    if (this.allowed(sq).some((p) => same(p, piece))) this.removeChoice(sq, piece);
-    else this.addChoice(sq, piece);
-  }
-
   /** Moves a square's pieces (keeping the id), replacing what stood on `to`. */
   move(from: Square, to: Square) {
     if (from === to || !this.squares[from]) return;
@@ -136,6 +115,25 @@ export class EditorBoard {
     this.squares.fill(null);
     this.ids.fill(null);
     this.alts = this.alts.map(() => []);
+  }
+
+  /** Each square's pieces as letters, the one standing there first
+   * ('' empty): a search's pattern. */
+  toPattern(): string[] {
+    return this.squares.map((_, sq) => this.allowed(sq).map(letterOf).join(''));
+  }
+
+  /** A board from a search's pattern: each square's first letter stands
+   * there, the rest are its other pieces. */
+  static fromPattern(pattern: string[]): EditorBoard {
+    const b = new EditorBoard();
+    pattern.forEach((letters, sq) => {
+      for (const l of letters) {
+        const p = pieceOf(l);
+        if (p) b.addChoice(sq, p);
+      }
+    });
+    return b;
   }
 
   /** The squares allowing more than one piece, for the search. */

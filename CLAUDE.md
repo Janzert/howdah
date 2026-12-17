@@ -1085,9 +1085,11 @@ plans the engine test and tournament runner.
     setup… beside a setup filter) opens `SetupSearchDialog.svelte`, the
     setup search: one side's home rows, each square a piece, several
     (`[CD]`) or any piece (`lib/setupSearch.ts` reads and writes the
-    pattern), filled as the position editor fills a board: pieces
-    dragged from the palette onto squares one at a time (adding to a
-    square's choices), dragged off or to another square, a palette piece
+    pattern), on a `PatternGrid.svelte` (shared with the position
+    search; `lib/patternGrid.ts`: a square's letters, '' open): pieces
+    dragged from a palette (`startDrag`) onto squares one at a time
+    (adding to a square's choices, drawn small by `layout`), each
+    dragged off or to another square on its own, a palette piece
     clicked as a tool that puts it on and takes it off squares, a right
     click clearing a square; started from a named setup or rabbit structure, with a live
     count, and Mirror images count too, off as the form's
@@ -1103,13 +1105,13 @@ plans the engine test and tournament runner.
     (`FilterForm.position`, short format, side and `positionMatch`) is
     set in the position editor shown over the panel
     (`PositionEditor`'s `onSearch`: Find position, Find these pieces);
-    a listed game then opens at `positionPly`. Searching, the editor
-    lets a square allow several pieces (`EditorBoard.alts`: a piece
-    dropped or clicked onto an occupied square is added, drawn small
-    along the square's top by an overlay with the board's view box;
-    dragging the piece off leaves the next), sent as the form's
-    `positionChoices` (`SquareChoice`: a square and its letters) with
-    Find these pieces only.
+    a listed game then opens at `positionPly`. Searching, the editor's
+    board is a `PatternGrid` (below) of all 64 squares, both colors'
+    letters (an empty square is anything), kept in step with its
+    `EditorBoard` (`toPattern`/`fromPattern`: a square's first letter
+    stands there, the rest are `alts`); squares allowing several
+    pieces go as the form's `positionChoices` (`SquareChoice`: a square
+    and its letters) with Find these pieces only.
     `HomeScreen.svelte`: Play and
     analyse (New game, Analysis board with the last analysis engine, Open
     record, Position editor, Puzzles, as cards), a note when arimaa.com

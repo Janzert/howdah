@@ -58,16 +58,17 @@ describe('EditorBoard', () => {
     b.addChoice(d4, pieceOf('M')!);
     expect(b.choices()).toEqual([{ square: d4, pieces: 'EMh' }]);
     expect(b.toShort()).toBe(short('Ed4'));
-    // Taking the piece standing there leaves the next one.
-    b.toggleChoice(d4, pieceOf('E')!);
-    expect(at(b, 'd4')).toBe('M');
-    expect(b.choices()).toEqual([{ square: d4, pieces: 'Mh' }]);
     // Moved, mirrored and swapped with the square; put replaces it all.
     b.move(d4, sq('c3'));
     b.swapColors();
-    expect(b.choices()).toEqual([{ square: sq('c6'), pieces: 'mH' }]);
+    expect(b.choices()).toEqual([{ square: sq('c6'), pieces: 'emH' }]);
     b.mirror();
-    expect(b.choices()).toEqual([{ square: sq('f6'), pieces: 'mH' }]);
+    expect(b.choices()).toEqual([{ square: sq('f6'), pieces: 'emH' }]);
+    // To a pattern and back.
+    const p = b.toPattern();
+    expect([p[sq('f6')], p[sq('a1')]]).toEqual(['emH', '']);
+    const back = EditorBoard.fromPattern(p);
+    expect([at(back, 'f6'), back.choices()]).toEqual(['e', [{ square: sq('f6'), pieces: 'emH' }]]);
     b.put(sq('f6'), pieceOf('R')!);
     expect(b.choices()).toEqual([]);
     // An empty square takes the first piece as its own.
