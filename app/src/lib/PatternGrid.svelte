@@ -8,9 +8,12 @@
   // A piece dragged off the grid leaves its square, dragged to another
   // square moves there, and a right click clears a square. Keys: a
   // piece's letter (`keyLetter`) puts it on or takes it off the focused
-  // square, Delete clears it, arrows move.
+  // square, Delete clears it, arrows move. The board theme is drawn
+  // under the squares, cropped to the rows shown, and squares in a
+  // contradiction (`conflicts`) are tinted red.
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
-  import { SQ } from '@howdah/board/geometry';
+  import BoardSurface from '@howdah/board/board/BoardSurface.svelte';
+  import { SQ, squareXY } from '@howdah/board/geometry';
   import type { Theme } from '@howdah/board/theme';
   import type { Piece } from './bindings/Piece';
   import { addLetter, layout, removeLetter, toggleLetter } from './patternGrid';
@@ -28,10 +31,10 @@
     pieceOf: (letter: string) => Piece;
     /** A square's name and pieces, for its accessible name. */
     words: (index: number) => string;
-    /** How a square is shaded. */
-    shade: (index: number) => 'light' | 'dark' | 'trap';
-    /** What an open square shows ('' nothing). */
-    openMark?: string;
+    /** The board square (0 = a1) each square stands for, as drawn. */
+    boardSquare: (index: number) => number;
+    /** Squares in a contradiction, drawn red. */
+    conflicts?: number[];
     /** The palette's tool: a letter clicks it on and off squares, `clear`
      * clears them; null only moves the focus. */
     tool: string | null;
@@ -54,8 +57,8 @@
     order,
     pieceOf,
     words,
-    shade,
-    openMark = '',
+    boardSquare,
+    conflicts = [],
     tool,
     keyLetter,
     fill = false,
@@ -69,6 +72,14 @@
   // svelte-ignore state_referenced_locally
   let cursor = $state(rows[rows.length - 1][0]);
   let grid: HTMLDivElement;
+
+  /** The board's part under the squares, in board units. */
+  const crop = $derived.by(() => {
+    const at = rows.flat().map((i) => squareXY(boardSquare(i), flipped));
+    const x = Math.min(...at.map((p) => p.x));
+    const y = Math.min(...at.map((p) => p.y));
+    return `${x} ${y} ${Math.max(...at.map((p) => p.x)) + SQ - x} ${Math.max(...at.map((p) => p.y)) + SQ - y}`;
+  });
 
   function change(i: number, f: (square: string) => string) {
     onChange(squares.map((s, j) => (j === i ? f(s) : s)));
@@ -179,20 +190,35 @@
 
 <svelte:window onpointermove={windowMove} onpointerup={windowUp} />
 
-<div class="pattern" class:fill class:placing={tool != null} bind:this={grid} role="grid" aria-label={label}>
+<div
+  class="pattern"
+  class:fill
+  class:placing={tool != null}
+  style:--cols={rows[0].length}
+  style:--rows={rows.length}
+  bind:this={grid}
+  role="grid"
+  aria-label={label}
+>
+  <svg class="surface" viewBox={crop} preserveAspectRatio="none" aria-hidden="true">
+    <BoardSurface {theme} {flipped} coordinates="none" />
+  </svg>
   {#each rows as row, r (r)}
     <div class="row" role="row">
-      <span class="rank" aria-hidden="true">{rankLabels[r]}</span>
-      {#each row as i (i)}
+      <span class="rank" style:grid-row={r + 1} aria-hidden="true">{rankLabels[r]}</span>
+      {#each row as i, c (i)}
         {@const s = squares[i]}
         <button
           type="button"
           role="gridcell"
-          class="square {shade(i)}"
+          class="square"
+          class:conflict={conflicts.includes(i)}
           class:target={drag?.moved && drag.letter !== ''}
+          style:grid-row={r + 1}
+          style:grid-column={c + 2}
           data-index={i}
           tabindex={i === cursor ? 0 : -1}
-          aria-label={words(i)}
+          aria-label={conflicts.includes(i) ? `${words(i)}, contradicts other squares` : words(i)}
           onpointerdown={(e) => squareDown(e, i)}
           oncontextmenu={(e) => {
             e.preventDefault();
@@ -201,9 +227,7 @@
           onkeydown={(e) => onKey(e, i)}
         >
           <svg viewBox="0 0 {SQ} {SQ}" aria-hidden="true">
-            {#if !s}
-              {#if openMark}<text x={SQ / 2} y={SQ / 2} class="open">{openMark}</text>{/if}
-            {:else}
+            {#if s}
               {#each layout(s.length) as p, k (k)}
                 <g data-letter={s[k]} transform="translate({p.x * SQ}, {p.y * SQ}) scale({p.s})">
                   <PieceGlyph piece={pieceOf(s[k])} {theme} {flipped} />
@@ -215,10 +239,9 @@
       {/each}
     </div>
   {/each}
-  <div class="files" aria-hidden="true">
-    <span class="rank"></span>
-    {#each fileLabels as f, k (k)}<span>{f}</span>{/each}
-  </div>
+  {#each fileLabels as f, k (k)}
+    <span class="file" style:grid-column={k + 2} aria-hidden="true">{f}</span>
+  {/each}
 </div>
 
 {#if drag?.moved && drag.letter}
@@ -230,69 +253,63 @@
 <style>
   .pattern {
     --sq: var(--pattern-sq, 52px);
-    display: inline-flex;
-    flex-direction: column;
+    display: inline-grid;
+    grid-template-columns: 24px repeat(var(--cols), var(--sq));
+    grid-template-rows: repeat(var(--rows), var(--sq)) auto;
     touch-action: none;
     user-select: none;
   }
   .pattern.fill {
-    display: flex;
+    display: grid;
     width: 100%;
+    grid-template-columns: 24px repeat(var(--cols), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows), auto) auto;
   }
-  .row,
-  .files {
-    display: flex;
-    align-items: center;
+  .row {
+    display: contents;
+  }
+  .surface {
+    grid-column: 2 / -1;
+    grid-row: 1 / span var(--rows);
+    width: 100%;
+    height: 100%;
   }
   .rank {
-    flex: none;
-    width: 24px;
+    grid-column: 1;
+    align-self: center;
     color: var(--muted);
     font-size: 11px;
   }
-  .files span:not(.rank) {
-    width: var(--sq);
+  .file {
+    grid-row: calc(var(--rows) + 1);
     text-align: center;
     color: var(--muted);
     font-size: 11px;
   }
-  .fill .files span:not(.rank) {
-    flex: 1;
-    width: auto;
-  }
   .square {
-    width: var(--sq);
-    height: var(--sq);
+    position: relative;
+    width: 100%;
+    height: 100%;
     padding: 2px;
     border: none;
     border-radius: 0;
-    background: var(--setup-light, #e9dfc8);
+    background: transparent;
     outline-offset: -3px;
     cursor: grab;
   }
   .fill .square {
-    flex: 1;
-    width: auto;
-    height: auto;
     aspect-ratio: 1;
     min-width: 0;
   }
-  .square.dark {
-    background: var(--setup-dark, #d8caa9);
-  }
-  .square.trap {
-    background: var(--setup-trap, #b9a98a);
-  }
-  /* Keep the board's colours on hover, a shade darker. */
   .square:hover:not(:disabled) {
-    background: var(--setup-light, #e9dfc8);
-    filter: brightness(0.93);
+    background: rgba(0, 0, 0, 0.08);
   }
-  .square.dark:hover:not(:disabled) {
-    background: var(--setup-dark, #d8caa9);
+  .square.conflict {
+    background: rgba(220, 40, 40, 0.3);
+    box-shadow: inset 0 0 0 3px rgba(200, 30, 30, 0.85);
   }
-  .square.trap:hover:not(:disabled) {
-    background: var(--setup-trap, #b9a98a);
+  .square.conflict:hover:not(:disabled) {
+    background: rgba(220, 40, 40, 0.4);
   }
   .placing .square {
     cursor: pointer;
@@ -304,13 +321,6 @@
     display: block;
     width: 100%;
     height: 100%;
-  }
-  .open {
-    text-anchor: middle;
-    dominant-baseline: central;
-    font-size: 40px;
-    fill: #000;
-    opacity: 0.25;
   }
   .ghost {
     position: fixed;

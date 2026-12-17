@@ -1091,7 +1091,12 @@ plans the engine test and tournament runner.
     (adding to a square's choices, drawn small by `layout`), each
     dragged off or to another square on its own, a palette piece
     clicked as a tool that puts it on and takes it off squares, a right
-    click clearing a square; started from a named setup or rabbit structure, with a live
+    click clearing a square; the board theme under the squares
+    (`BoardSurface`, cropped to the rows shown by `boardSquare`), and
+    the squares of each contradiction red (`conflicts` in
+    `patternGrid.ts`: the smallest sets of pieces more squares are
+    limited to than there are of them, Hall's condition; they also
+    disable the search); started from a named setup or rabbit structure, with a live
     count, and Mirror images count too, off as the form's
     `setupsAsPlaced` (`Filter::setups_as_placed`: `howdah_setup_like`'s
     `gx`/`sx`, the setup as played), and Either, the form's

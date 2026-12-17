@@ -18,9 +18,11 @@
   import {
     ANY,
     KIND_LETTERS,
+    conflictWords,
+    gridSquares,
     isOpen,
-    problems,
     readPattern,
+    setupConflicts,
     type SetupSide,
     squareWords,
     writePattern,
@@ -53,7 +55,8 @@
 
   const theme = $derived(findTheme(settings.board, settings.pieces));
   const pattern = $derived(writePattern(squares));
-  const wrong = $derived(problems(squares));
+  const clash = $derived(setupConflicts(squares));
+  const wrong = $derived(clash.map(conflictWords));
 
   const KIND: Record<string, PieceKind> = {
     R: 'rabbit',
@@ -170,21 +173,21 @@
   </div>
 
   <p class="hint">
-    Drag pieces onto squares; a square with several matches any of them. Drag one off to take it away, or right-click a
-    square to clear it. Or click a piece below, then squares. Keys: R C D H M E, Delete.
+    Drag pieces onto squares; a square with several matches any of them, and an empty one any piece. Drag one off to
+    take it away, or right-click a square to clear it. Or click a piece below, then squares. Keys: R C D H M E, Delete.
   </p>
 
   <PatternGrid
     bind:this={gridRef}
-    squares={squares.map((sq) => (sq === ANY ? '' : sq))}
+    squares={gridSquares(squares)}
     rows={rows.map((start) => Array.from({ length: 8 }, (_, f) => start + f))}
     rankLabels={rows.map(rank)}
     fileLabels={[...FILES]}
     order={KIND_LETTERS}
     pieceOf={(l) => ({ color: pieceColor, kind: KIND[l] })}
     words={(i) => `${squareName(i)}: ${squareWords(squares[i])}`}
-    shade={(i) => ((i % 8) % 2 === (i < 8 ? 0 : 1) ? 'dark' : 'light')}
-    openMark="?"
+    boardSquare={(i) => (pieceColor === 'silver' ? (i < 8 ? 56 + i : 40 + i) : i)}
+    conflicts={clash.flatMap((c) => c.squares)}
     {tool}
     keyLetter={(e) => {
       const k = e.key.toUpperCase();
@@ -239,7 +242,7 @@
     {:else if counting}
       Counting…
     {:else if count != null}
-      {count.toLocaleString()} {count === 1 ? 'game' : 'games'} match.
+      {count.toLocaleString()} {count === 1 ? 'game matches' : 'games match'}.
     {/if}
   </p>
 

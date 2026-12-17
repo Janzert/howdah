@@ -31,3 +31,37 @@ export function layout(n: number): { x: number; y: number; s: number }[] {
     s,
   }));
 }
+
+/** Squares that can't all be filled: more of them allow only `letters`
+ * than there are of those pieces (`available`). */
+export interface Conflict {
+  letters: string;
+  squares: number[];
+  available: number;
+}
+
+/** The pattern's contradictions: each smallest set of letters with more
+ * squares limited to it than there are of those pieces (`counts`, per
+ * letter). Open squares never count. A group containing a smaller one
+ * that already fails isn't listed, so only the squares at fault are. */
+export function conflicts(squares: string[], counts: Record<string, number>): Conflict[] {
+  const letters = [...new Set(squares.join(''))].filter((l) => l in counts);
+  const masks = squares.map((s) =>
+    s ? [...s].reduce((m, l) => (letters.includes(l) ? m | (1 << letters.indexOf(l)) : m), 0) : 0,
+  );
+  const failing: number[] = [];
+  const out: Conflict[] = [];
+  const subsets = Array.from({ length: 1 << letters.length }, (_, m) => m).slice(1);
+  const bits = (m: number) => m.toString(2).replace(/0/g, '').length;
+  subsets.sort((a, b) => bits(a) - bits(b));
+  for (const m of subsets) {
+    if (failing.some((f) => (f & m) === f)) continue;
+    const inside = masks.flatMap((k, i) => (k && (k & m) === k ? [i] : []));
+    const available = letters.reduce((n, l, b) => (m & (1 << b) ? n + counts[l] : n), 0);
+    if (inside.length > available) {
+      failing.push(m);
+      out.push({ letters: letters.filter((_, b) => m & (1 << b)).join(''), squares: inside, available });
+    }
+  }
+  return out;
+}

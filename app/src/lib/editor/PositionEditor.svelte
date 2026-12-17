@@ -18,6 +18,7 @@
   import type { SquareChoice } from '../bindings/SquareChoice';
   import { TRAPS } from '@howdah/board/geometry';
   import PatternGrid from '../PatternGrid.svelte';
+  import { conflicts, type Conflict } from '../patternGrid';
   import Board from '@howdah/board/board/Board.svelte';
   import { BoardModel } from '@howdah/board/board/boardModel.svelte';
   import PieceGlyph from '@howdah/board/board/PieceGlyph.svelte';
@@ -270,6 +271,13 @@
     const ps = [...pattern[i]].map(pieceWords);
     return `${name}: ${ps.length ? ps.join(' or ') : 'anything'}`;
   }
+  /** Squares asking for more of some pieces than there are. */
+  const COUNTS: Record<string, number> = { R: 8, C: 2, D: 2, H: 2, M: 1, E: 1, r: 8, c: 2, d: 2, h: 2, m: 1, e: 1 };
+  const clash = $derived(onSearch ? conflicts(pattern, COUNTS) : []);
+  function clashWords(c: Conflict): string {
+    const what = [...c.letters].map(pieceWords).join(' or ');
+    return `${c.squares.length} squares need a ${what}, but there ${c.available === 1 ? 'is' : 'are'} ${c.available}`;
+  }
   /** A square allows several pieces, which only Find these pieces takes. */
   const several = $derived(pattern.some((sq) => sq.length > 1));
 
@@ -324,7 +332,8 @@
             order={ORDER}
             pieceOf={(l) => pieceOf(l)!}
             words={squareWords}
-            shade={(i) => (TRAPS.includes(i) ? 'trap' : ((i % 8) + Math.floor(i / 8)) % 2 === 0 ? 'dark' : 'light')}
+            boardSquare={(i) => i}
+            conflicts={clash.flatMap((c) => c.squares)}
             tool={tool.kind === 'piece' ? letterOf(tool.piece) : tool.kind === 'delete' ? 'clear' : null}
             keyLetter={(e) => (e.key.length === 1 && ORDER.includes(e.key) ? e.key : null)}
             fill
@@ -421,6 +430,11 @@
           matches any of them: drop another on it, drag one off, or right-click to clear it. Keys: R C D H M E for gold, r
           c d h m e for silver, Delete.</span
         >
+        {#if clash.length}
+          <ul class="problems" aria-label="Contradictions">
+            {#each clash as c (c.letters)}<li>No game matches: {clashWords(c)}.</li>{/each}
+          </ul>
+        {/if}
       {:else if check.problems.length === 0}
         <span class="ok">Ready: {check.label}, {side} to move</span>
       {:else}
@@ -492,7 +506,7 @@
       {#if onSearch}
         <button
           class="primary"
-          disabled={check == null || several}
+          disabled={check == null || several || clash.length > 0}
           onclick={() => onSearch(spec(), 'exact', [])}
           title={several
             ? 'A square allows several pieces: find these pieces instead'
@@ -501,7 +515,7 @@
           Find position
         </button>
         <button
-          disabled={!anyPiece}
+          disabled={!anyPiece || clash.length > 0}
           onclick={() => onSearch(spec(), 'pieces', board.choices())}
           title="The games where these pieces stand on these squares (any of a square's pieces), whatever else is on the board"
         >

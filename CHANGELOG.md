@@ -44,6 +44,12 @@ young).
   second piece on a square making it either, and Find these pieces
   finds the games with any of them there. Gold's and silver's setups
   can be searched together this way.
+- The setup and position searches draw their squares on the chosen
+  board theme, and mark in red the squares asking for more of some
+  pieces than there are (two squares that must both hold the gold
+  elephant, or five that allow only cats and dogs), saying why. In the
+  setup search an empty square, which any piece may fill, is left
+  blank.
 - A default setup to start from, chosen in Settings beside the board
   and pieces, whose preview shows it: Omar (arimaa.com's), or a saved
   preset. The Setups menu marks it, and it can't be deleted there.

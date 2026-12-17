@@ -5,6 +5,7 @@
 // `?` or a set such as `[CD]` per square).
 import type { Color } from './bindings/Color';
 import { setupSquares } from './library';
+import { conflicts, type Conflict } from './patternGrid';
 
 /** The side the search looks at: gold's setups, silver's, or either's
  * (games where either side played the pattern). */
@@ -50,16 +51,22 @@ export function squareWords(square: string): string {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
 }
 
-/** What makes the pattern match no setup: more squares that must hold a
- * piece than the side has of it. */
-export function problems(squares: string[]): string[] {
-  const out: string[] = [];
-  for (const k of KIND_LETTERS) {
-    const n = squares.filter((s) => s === k).length;
-    if (n > PIECE_COUNTS[k]) out.push(`${n} ${WORDS[k][1]}, but a side has ${PIECE_COUNTS[k]}`);
-  }
-  return out;
+/** The pattern's squares for the grid: '' where any piece goes. */
+export const gridSquares = (squares: string[]) => squares.map((s) => (s === ANY ? '' : s));
+
+/** The squares asking for more of some pieces than a side has. */
+export const setupConflicts = (squares: string[]) => conflicts(gridSquares(squares), PIECE_COUNTS);
+
+/** A contradiction in words: "2 elephants, but a side has 1". */
+export function conflictWords(c: Conflict): string {
+  const n = c.squares.length;
+  return c.letters.length === 1
+    ? `${n} ${WORDS[c.letters][1]}, but a side has ${c.available}`
+    : `${n} squares for a ${squareWords(c.letters)}, but a side has ${c.available}`;
 }
+
+/** What makes the pattern match no setup. */
+export const problems = (squares: string[]) => setupConflicts(squares).map(conflictWords);
 
 /** Whether every square allows any piece (every setup matches). */
 export const isOpen = (squares: string[]) => squares.every((s) => s === ANY);
