@@ -133,6 +133,41 @@ async fn a_paused_test_stays_paused_across_a_restart_and_resumes() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_test_paused_during_its_last_games_ends_when_they_do() {
+    let tmp = tempfile::tempdir().unwrap();
+    let daemon = Daemon::start(tmp.path(), 2).unwrap();
+    let mut rx = daemon.subscribe();
+    let t = daemon.submit(spec("last", "max_pairs = 1\nconcurrency = 2", &["--think-ms", "100"]), 0).unwrap();
+    let mut started = 0;
+    events_until(&mut rx, |e| {
+        started += matches!(e, DaemonEvent::GameStarted { .. }) as u32;
+        started == 2
+    })
+    .await;
+    assert_eq!(daemon.pause(&t.id).unwrap().status, TestStatus::Paused);
+    events_until(&mut rx, |e| finished(e, &t.id)).await;
+    let info = daemon.info(&t.id).unwrap();
+    assert_eq!(
+        (info.status, info.end, info.summary.games),
+        (TestStatus::Finished, Some(RunEnd::MaxPairs), 2)
+    );
+    close(&daemon).await;
+
+    // A test an older daemon left paused with every game played: a
+    // restart, or a resume, ends it as done.
+    let state = tmp.path().join("tests").join(&t.id).join("state.json");
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    saved["status"] = "paused".into();
+    saved["end"] = serde_json::Value::Null;
+    std::fs::write(&state, saved.to_string()).unwrap();
+    let daemon = Daemon::start(tmp.path(), 0).unwrap();
+    let info = daemon.info(&t.id).unwrap();
+    assert_eq!((info.status, info.end), (TestStatus::Finished, Some(RunEnd::MaxPairs)));
+    close(&daemon).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_halted_test_can_be_resumed_and_a_finished_one_extended() {
     let tmp = tempfile::tempdir().unwrap();
     let daemon = Daemon::start(tmp.path(), 1).unwrap();

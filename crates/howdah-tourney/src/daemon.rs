@@ -449,9 +449,11 @@ impl Entry {
         self.settle();
     }
 
-    /// Marks an active test finished once it has ended.
+    /// Marks an active or paused test finished once it has ended. A test
+    /// paused while its last games were running ends when they finish:
+    /// nothing is left for a resume to start.
     fn settle(&mut self) {
-        if self.saved.status == TestStatus::Active
+        if matches!(self.saved.status, TestStatus::Active | TestStatus::Paused)
             && let Some(end) = self.run.outcome()
         {
             self.saved.status = TestStatus::Finished;
@@ -691,11 +693,15 @@ impl Daemon {
             if !e.run.clear_halt() {
                 return Err(TourneyError::Refused(format!("the SPRT decided {id}; it can't be resumed")));
             }
+            // Only a test already done is refused: one that ends here
+            // (stopped with every pair played) is done, not left as it was.
+            let was_done = e.saved.end == Some(RunEnd::MaxPairs);
             e.run.hold.clear();
             e.saved.status = TestStatus::Active;
             e.saved.end = None;
             e.settle();
-            if e.saved.end == Some(RunEnd::MaxPairs) {
+            if was_done && e.saved.end == Some(RunEnd::MaxPairs) {
+                e.run.hold.stop();
                 let raise = if e.run.dir.spec.spsa.is_some() { "" } else { "; raise its max pairs" };
                 return Err(TourneyError::Refused(format!("{id} has played all its pairs{raise}")));
             }
