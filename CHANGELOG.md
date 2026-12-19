@@ -76,7 +76,6 @@ young).
 - Setups start from arimaa.com's default arrangement (gold's elephant
   on d2 and camel on e2, silver's the same turned round), and so does
   the position editor's starting position.
-
 - Clocks and move times show fractions of a second under 10 s whenever
   the move time is under 10 s, whole-second time controls included, and
   never otherwise, so each turn starts in the form it ends in rather
@@ -96,6 +95,13 @@ young).
 - The tooltip on a player bar's captured pieces names only the pieces
   ("Horse, 2 rabbits"), since the bar says whose they are; screen
   readers still hear "captured: silver horse, 2 silver rabbits".
+- A player bar lists first the captures the other side hasn't matched
+  with one of the same kind, then the traded ones, faded, so the
+  material difference reads at a glance.
+- The chat room's people are the same chips as the overview's online
+  list: the name opens the player's page, bots are shaded, and Invite
+  shows for those who take invitations. Your own chip has a bold name
+  and a dashed border, which now stands out in both appearances.
 
 ### Fixed
 
@@ -119,6 +125,18 @@ young).
 - Closing another client playing the same arimaa.com game (the
   browser's, say) no longer leaves you shown as away while Howdah
   plays on: Howdah sits back down.
+- Moves arriving from arimaa.com together (a quick reply in the same
+  update, or what was missed during a reconnect) animate one after
+  another instead of the board jumping to the new position, in watched
+  and played games, the chat room's live boards and followed engine
+  test games.
+- An engine's near-instant reply no longer flashes across the board: a
+  move plays at the usual speed, and fits its animation into the time
+  it took only once another move is waiting behind it.
+- The captured pieces' tooltip counts every kind ("2 dogs"), not only
+  rabbits.
+- An engine test paused while its last games were running now ends
+  when they finish; before, it stayed paused and refused to resume.
 
 ## [0.11.0] - 2026-12-12
 
