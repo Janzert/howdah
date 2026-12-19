@@ -1962,21 +1962,41 @@ mod tests {
         };
         let stored = |node| {
             let s = lock(&session);
-            s.stored_analysis(s.generation(), &spec.id, node).cloned().unwrap()
+            s.stored_analysis(s.generation(), &spec.id, node).cloned()
         };
+        // Waits on what's stored rather than for set times, which slow CI
+        // runners (macOS) overran.
+        async fn until<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                if let Some(v) = f() {
+                    return v;
+                }
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
         controller.poke();
-        tokio::time::sleep(Duration::from_millis(1200)).await;
-        let first = stored(line[2]);
+        until("the first search's line", || stored(line[2]).filter(|l| l.time_ms.is_some_and(|t| t >= 600)))
+            .await;
         lock(&session).goto(2).unwrap();
         controller.poke();
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        until("a line for the position before", || stored(line[1])).await;
+        let before = stored(line[2]).unwrap();
+        let back = Instant::now();
         lock(&session).goto(3).unwrap();
         controller.poke();
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        let again = stored(line[2]);
-        let (t1, t2) = (first.time_ms.unwrap(), again.time_ms.unwrap());
-        assert!(t2 >= t1 + 200, "{t1} ms, then {t2} ms in all");
-        assert!(again.nodes.unwrap() > first.nodes.unwrap());
+        let again = until("the line searched again", || {
+            stored(line[2]).filter(|l| (l.time_ms, l.nodes) != (before.time_ms, before.nodes))
+        })
+        .await;
+        let (t1, t2) = (before.time_ms.unwrap(), again.time_ms.unwrap());
+        // On its own, the second search could only have replaced the line
+        // after searching longer than the first, and longer than it ran.
+        let ran = back.elapsed().as_millis() as u64;
+        assert!(t2 > t1, "{t1} ms, then {t2} ms in all");
+        assert!(t2 > ran, "{t2} ms in all after {ran} ms back on the line");
+        assert!(again.nodes.unwrap() > before.nodes.unwrap());
     }
 
     #[test]
