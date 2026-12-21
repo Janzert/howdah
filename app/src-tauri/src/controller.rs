@@ -1986,15 +1986,18 @@ mod tests {
         let back = Instant::now();
         lock(&session).goto(3).unwrap();
         controller.poke();
+        // Waits for a line that has searched past the first: the second
+        // search's first report, at 0 ms of its own, already has more
+        // playouts in all but the same time.
+        let t1 = before.time_ms.unwrap();
         let again = until("the line searched again", || {
-            stored(line[2]).filter(|l| (l.time_ms, l.nodes) != (before.time_ms, before.nodes))
+            stored(line[2]).filter(|l| l.time_ms.is_some_and(|t| t > t1))
         })
         .await;
-        let (t1, t2) = (before.time_ms.unwrap(), again.time_ms.unwrap());
+        let t2 = again.time_ms.unwrap();
         // On its own, the second search could only have replaced the line
         // after searching longer than the first, and longer than it ran.
         let ran = back.elapsed().as_millis() as u64;
-        assert!(t2 > t1, "{t1} ms, then {t2} ms in all");
         assert!(t2 > ran, "{t2} ms in all after {ran} ms back on the line");
         assert!(again.nodes.unwrap() > before.nodes.unwrap());
     }
