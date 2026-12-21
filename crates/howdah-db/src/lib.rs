@@ -280,6 +280,31 @@ impl Database {
         Ok(ratings)
     }
 
+    /// The player on `site` who goes by `name` (in any case), as their id
+    /// there and their name as last seen: the player whose name it is
+    /// now, else the one player who had it before. `None` when no player
+    /// here with an id had it, or when several did.
+    pub fn site_player_named(&self, site: &str, name: &str) -> Result<Option<(String, String)>> {
+        let queries = [
+            "SELECT site_id, name FROM players \
+             WHERE site = ?1 AND site_id IS NOT NULL AND name = ?2 COLLATE NOCASE",
+            "SELECT DISTINCT p.site_id, p.name FROM player_names n JOIN players p ON p.id = n.player \
+             WHERE p.site = ?1 AND p.site_id IS NOT NULL AND n.name = ?2 COLLATE NOCASE",
+        ];
+        for query in queries {
+            let mut stmt = self.conn.prepare_cached(query)?;
+            let found = stmt
+                .query_map((site, name), |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            match found.len() {
+                0 => continue,
+                1 => return Ok(found.into_iter().next()),
+                _ => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
+
     /// Whether archive files have been imported (`import_archive`).
     pub fn has_imported_archive(&self) -> Result<bool> {
         Ok(self.conn.query_row("SELECT EXISTS (SELECT 1 FROM archive_files)", [], |r| r.get(0))?)

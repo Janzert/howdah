@@ -108,6 +108,14 @@ pub struct PlayerRecord {
     pub opponents: Vec<RecordLine>,
 }
 
+/// The player id a player page is for, from its link to their games
+/// (`pastgames.cgi?id=`): the page asked for by username doesn't say it
+/// otherwise.
+pub fn player_page_id(page: &str) -> Option<String> {
+    let i = page.find("pastgames.cgi?id=")?;
+    Some(digits(&page[i + 17..])).filter(|id| !id.is_empty())
+}
+
 /// Reads a player page.
 pub fn parse_player_page(page: &str) -> Option<PlayerProfile> {
     let username = between(page, "<h2", "</h2>").and_then(|h| Some(text_of(&h[h.find('>')? + 1..])))?;
@@ -455,6 +463,13 @@ Recent Games
         assert_eq!((p.rating, p.rating_uncertainty), (Some(1938), Some(49)));
         assert_eq!(p.last_seen.as_deref(), Some("Yesterday"));
         assert_eq!(p.utc_offset, Some(0));
+    }
+
+    #[test]
+    fn player_page_ids() {
+        assert_eq!(player_page_id(PAGE).as_deref(), Some("397"));
+        assert_eq!(player_page_id(&PAGE.replace("pastgames.cgi?id=397", "pastgames.cgi?id=")), None);
+        assert_eq!(player_page_id("<html><body>Error</body></html>"), None);
     }
 
     #[test]

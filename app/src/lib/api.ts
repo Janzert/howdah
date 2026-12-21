@@ -381,6 +381,9 @@ function makeApi(sid: () => SessionId | null) {
       invoke<void>('cancel_gameroom_invitation', { otherId, created }),
     /** The arimaa.com players whose username or real name contains `text`. */
     searchGameroomPlayers: (text: string) => invoke<PlayerMatchView[]>('search_gameroom_players', { text }),
+    /** The arimaa.com player who goes by `username` (any case): from the
+     * game database when it knows them, else from their page. */
+    findGameroomPlayer: (username: string) => invoke<PlayerMatchView>('gameroom_find_player', { username }),
     /** A player's finished games, newest first, 50 from `offset`. */
     gameroomPlayerGames: (playerId: string, offset: number) =>
       invoke<PlayerGamesView>('gameroom_player_games', { playerId, offset }),

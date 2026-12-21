@@ -658,6 +658,14 @@ pub async fn gameroom_player_profile(
 }
 
 #[tauri::command]
+pub async fn gameroom_find_player(
+    state: State<'_, Backend>,
+    username: String,
+) -> Result<PlayerMatchView, ApiError> {
+    state.gameroom_find_player(&username).await
+}
+
+#[tauri::command]
 pub async fn gameroom_rating_history(
     state: State<'_, Backend>,
     username: String,

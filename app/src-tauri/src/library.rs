@@ -581,6 +581,12 @@ impl Library {
         .flatten()
     }
 
+    /// The arimaa.com player who goes by `name` here, as their player id
+    /// and their name as last seen (`Database::site_player_named`).
+    pub fn arimaa_player_named(&self, name: &str) -> Option<(String, String)> {
+        self.with("finding a player", |db| db.site_player_named(ARIMAA_COM, name)).flatten()
+    }
+
     /// Gold's and silver's ratings before the arimaa.com games with these
     /// permanent ids, for those here with a rating.
     pub fn arimaa_ratings(&self, gids: &[&str]) -> HashMap<String, [Option<i64>; 2]> {

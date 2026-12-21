@@ -277,6 +277,42 @@ fn latest_ratings_by_player() {
     assert!(!db.has_imported_archive().unwrap());
 }
 
+#[test]
+fn site_player_by_name() {
+    let mut db = Database::open_in_memory().unwrap();
+    let player = |name: &str, id: Option<&str>| PlayerInfo {
+        name: Some(name.into()),
+        site_id: id.map(String::from),
+        ..PlayerInfo::default()
+    };
+    // Old_Name became Alice (7); bob (8) was renamed too, and carol (9)
+    // took his old name; a local engine shares Alice's name.
+    let games = [
+        (Some("1"), player("Old_Name", Some("7")), player("bob_was", Some("8"))),
+        (Some("2"), player("Alice", Some("7")), player("Bob", Some("8"))),
+        (Some("3"), player("bob_was", Some("9")), player("Alice", Some("7"))),
+        (None, player("Alice", None), player("Bob", None)),
+    ];
+    for (id, gold, silver) in games {
+        let mut data = GameData::new();
+        if let Some(id) = id {
+            data.source = Some(SourceKey::arimaa_com(id));
+            data.gid = gid_for(data.source.as_ref().unwrap());
+        }
+        data.tree = None;
+        data.players = [gold, silver];
+        db.save(&data).unwrap();
+    }
+    let named = |name: &str| db.site_player_named("arimaa.com", name).unwrap();
+    let found = |id: &str, name: &str| Some((id.to_string(), name.to_string()));
+    assert_eq!(named("alice"), found("7", "Alice"));
+    assert_eq!(named("OLD_NAME"), found("7", "Alice"));
+    // Carol has the name now, so it's hers rather than bob's.
+    assert_eq!(named("bob_was"), found("9", "bob_was"));
+    assert_eq!(named("nobody"), None);
+    assert_eq!(db.site_player_named("other.site", "Alice").unwrap(), None);
+}
+
 /// `RECORD` with its `Site` replaced (or dropped) and a `GameId`.
 fn record_from(site: Option<&str>, id: &str) -> GameRecord {
     let mut r = record();

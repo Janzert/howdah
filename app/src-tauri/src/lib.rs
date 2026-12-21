@@ -212,6 +212,7 @@ pub fn run() {
             commands::search_gameroom_players,
             commands::gameroom_player_games,
             commands::gameroom_player_profile,
+            commands::gameroom_find_player,
             commands::gameroom_rating_history,
             commands::gameroom_player_record,
             commands::gameroom_games_against,

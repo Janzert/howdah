@@ -1138,6 +1138,22 @@ impl Backend {
         self.gameroom.player_profile(player_id).await
     }
 
+    /// The arimaa.com player who goes by `username` (in any case): from
+    /// the game database when it knows them, which asks the server
+    /// nothing, else from their page.
+    pub async fn gameroom_find_player(&self, username: &str) -> Result<PlayerMatchView, ApiError> {
+        let library = self.library.clone();
+        let wanted = username.to_string();
+        let known = tauri::async_runtime::spawn_blocking(move || library.arimaa_player_named(&wanted))
+            .await
+            .ok()
+            .flatten();
+        match known {
+            Some((id, username)) => Ok(PlayerMatchView { id, username, name: None }),
+            None => self.gameroom.player_named(username).await,
+        }
+    }
+
     /// An arimaa.com player's rating before each rated game, oldest first.
     pub async fn gameroom_rating_history(&self, username: &str) -> Result<Vec<RatingPointView>, ApiError> {
         self.gameroom.rating_history(username).await
@@ -2060,6 +2076,9 @@ impl Backend {
             "gameroom_game_comments" => ok(self.gameroom_game_comments(&arg::<String>(args, "gid")?).await?),
             "gameroom_player_profile" => {
                 ok(self.gameroom_player_profile(&arg::<String>(args, "playerId")?).await?)
+            }
+            "gameroom_find_player" => {
+                ok(self.gameroom_find_player(&arg::<String>(args, "username")?).await?)
             }
             "gameroom_rating_history" => {
                 ok(self.gameroom_rating_history(&arg::<String>(args, "username")?).await?)

@@ -251,6 +251,25 @@ class PlayerPages {
 
 export const playerPages = new PlayerPages();
 
+/** Players found by name, by their name in lower case, so asking again
+ * costs nothing. */
+const byName = new Map<string, Promise<PlayerRef>>();
+
+/** The player who goes by `name` (any case), for someone known only by
+ * name, such as a chat room user who isn't in the gameroom's online list:
+ * from the game database when it has them, else from arimaa.com. */
+export function findPlayer(name: string): Promise<PlayerRef> {
+  const key = name.toLowerCase();
+  let found = byName.get(key);
+  if (!found) {
+    found = api.findGameroomPlayer(name).then(({ id, username }) => ({ id, username }));
+    // A failure is asked about again next time.
+    found.catch(() => byName.delete(key));
+    byName.set(key, found);
+  }
+  return found;
+}
+
 /** Shows a player's page in its own arimaa.com panel: the one already open
  * for them, or a new one. */
 export function showPlayerPage(player: PlayerRef) {

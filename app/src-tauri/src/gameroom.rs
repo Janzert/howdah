@@ -779,6 +779,12 @@ impl Gameroom {
         })
     }
 
+    /// The player who goes by `username`, from their page.
+    pub async fn player_named(&self, username: &str) -> Result<PlayerMatchView, ApiError> {
+        let (id, p) = with_lobby!(self, |l| l.player_profile_named(username))?;
+        Ok(PlayerMatchView { id, username: p.username, name: p.name })
+    }
+
     /// Player `username`'s rating before each rated game, oldest first.
     pub async fn rating_history(&self, username: &str) -> Result<Vec<RatingPointView>, ApiError> {
         let points = with_lobby!(self, |l| l.rating_history(username))?;

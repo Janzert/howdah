@@ -7,6 +7,12 @@ young).
 
 ## [Unreleased]
 
+### Changed
+
+- The chat room's people all open their player pages, including those
+  in the chat room only and not logged in to the gameroom. Howdah finds
+  them by name in the game database, or else on arimaa.com.
+
 ## [0.12.0] - 2026-12-18
 
 ### Added

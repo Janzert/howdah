@@ -2,12 +2,14 @@
   // One player as a chip: the overview's who's online and the chat room's
   // who's in. The name opens their page, with their rating after it (unless
   // `rating` is off: the chat room leaves it out to save space), and
-  // Invite (+) beside it when they take invitations. Bots are shaded, and
+  // Invite (+) beside it when they take invitations. Someone not in the
+  // online list (in the chat room only) is found by name when clicked. Bots are shaded, and
   // the user's own name is bold, as in the chat room's log, in a dashed
   // border.
   import Icon from '../Icon.svelte';
   import type { OnlinePlayerView } from '../bindings/OnlinePlayerView';
-  import { showPlayerPage } from './player.svelte';
+  import { errorMessage } from '../api';
+  import { findPlayer, showPlayerPage } from './player.svelte';
   import { gameroom } from './store.svelte';
 
   let {
@@ -17,7 +19,7 @@
   }: {
     name: string;
     /** Their entry in the online list, when they're in it: without one
-     * the chip is only the name (no page, rating or Invite). */
+     * the chip has no rating or Invite, and their page is found by name. */
     player?: OnlinePlayerView | null;
     /** Whether to show their rating after the name. */
     rating?: boolean;
@@ -26,6 +28,23 @@
   const me = $derived(name.toLowerCase() === gameroom.user?.toLowerCase());
   const bot = $derived(player?.bot ?? name.toLowerCase().startsWith('bot_'));
   const invitable = $derived(player != null && gameroom.invitable.has(player.username));
+
+  /** Finding the page of someone not in the online list, and why it failed. */
+  let finding = $state(false);
+  let notFound = $state<string | null>(null);
+
+  async function findPage() {
+    if (finding) return;
+    finding = true;
+    notFound = null;
+    try {
+      showPlayerPage(await findPlayer(name));
+    } catch (e) {
+      notFound = errorMessage(e);
+    } finally {
+      finding = false;
+    }
+  }
 </script>
 
 <li class="chip" class:me class:invitable class:bot>
@@ -38,7 +57,15 @@
       {name}{#if rating && player.rating}<span class="rating">{player.rating}</span>{/if}
     </button>
   {:else}
-    <span class="chip-name">{name}</span>
+    <button
+      class="chip-name"
+      class:finding
+      onclick={findPage}
+      aria-busy={finding}
+      title={notFound ? `Couldn't find ${name}'s page: ${notFound}` : `${name}'s page`}
+    >
+      {name}
+    </button>
   {/if}
   {#if player && invitable}
     <button
@@ -75,6 +102,10 @@
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
+  }
+  .chip-name.finding {
+    cursor: progress;
+    opacity: 0.6;
   }
   .chip-invite {
     padding: 2px 6px;

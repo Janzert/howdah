@@ -26,7 +26,7 @@ use crate::players::{
 };
 use crate::profile::{
     PlayerProfile, PlayerRecord, RatingPoint, RecordFilter, parse_player_page, parse_rating_history,
-    parse_record, plain_username,
+    parse_record, plain_username, player_page_id,
 };
 use crate::state::{GameState, Role};
 use crate::wire::{Format, Record, encode_request};
@@ -1183,6 +1183,20 @@ impl Lobby {
         let url = format!("{}playerpage.cgi?id={}", self.base, player_query(player_id)?);
         let page = self.http.get_page(&url, None).await?;
         parse_player_page(&page).ok_or_else(|| Error::Server(format!("no player page for id {player_id}")))
+    }
+
+    /// Player `username`'s page (`playerpage.cgi?u=`), for someone known
+    /// only by name: their player id, read from the page, and what it
+    /// says about them.
+    pub async fn player_profile_named(&self, username: &str) -> Result<(String, PlayerProfile), Error> {
+        if !plain_username(username) {
+            return Err(Error::Server(format!("not a username: {username:?}")));
+        }
+        let url = format!("{}playerpage.cgi?u={username}", self.base);
+        let page = self.http.get_page(&url, None).await?;
+        let not_found = || Error::Server(format!("no player page for {username}"));
+        let id = player_page_id(&page).ok_or_else(not_found)?;
+        Ok((id, parse_player_page(&page).ok_or_else(not_found)?))
     }
 
     /// Player `username`'s rating before each rated game, oldest first
