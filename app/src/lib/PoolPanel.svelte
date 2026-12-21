@@ -18,10 +18,11 @@
     eloOfScore,
     eloText,
     headToHeadError,
-    matchupFor,
+    matchupFinder,
     signedEloText,
     zShade,
     type CrossMode,
+    type PoolMatchup,
   } from './tests';
 
   interface Props {
@@ -32,6 +33,8 @@
   let { test, onChanged }: Props = $props();
 
   const pool = $derived(test.pool);
+  /** The crosstable's lookups, indexed once per update. */
+  const matchup = $derived(matchupFinder(pool));
 
   const MODE_KEY = 'pool.crossMode';
   function savedMode(): CrossMode {
@@ -97,8 +100,7 @@
 
   /** A cell's tooltip: the result, what the ratings expect, and how far
    * apart they are. */
-  function cellTitle(i: number, j: number): string {
-    const m = matchupFor(pool, i, j);
+  function cellTitle(i: number, j: number, m: PoolMatchup | null): string {
     if (!m) return `${name(i)} and ${name(j)} haven't played yet`;
     const n = m.wins + m.losses;
     const pairs = m.pairs === 1 ? '1 pair' : `${m.pairs} pairs`;
@@ -216,11 +218,11 @@
                 {#if i === j}
                   <td class="self">·</td>
                 {:else}
-                  {@const m = matchupFor(pool, i, j)}
+                  {@const m = matchup(i, j)}
                   <td
                     class:outlier={m?.outlier}
                     style:background={m ? zShade(m.z, pool.outlierZ) : null}
-                    title={cellTitle(i, j)}>{m ? crossCellText(m, mode) : ''}{m?.outlier ? '*' : ''}</td
+                    title={cellTitle(i, j, m)}>{m ? crossCellText(m, mode) : ''}{m?.outlier ? '*' : ''}</td
                   >
                 {/if}
               {/each}

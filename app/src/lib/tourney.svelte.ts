@@ -8,7 +8,9 @@ import { on } from './events';
 
 class TourneyStore {
   status = $state<TourneyStatusView | null>(null);
-  tests = $state<TestView[]>([]);
+  /** Raw: a test is replaced whole, never changed in place, and a pool's
+   * standings read through deep proxies made its panel take seconds. */
+  tests = $state.raw<TestView[]>([]);
   error = $state<string | null>(null);
   /** What the last archive, delete or restore did. */
   notice = $state<string | null>(null);
@@ -41,7 +43,7 @@ class TourneyStore {
       if (u.test) {
         const t = u.test;
         const i = this.tests.findIndex((x) => x.id === t.id);
-        if (i >= 0) this.tests[i] = t;
+        if (i >= 0) this.tests = this.tests.map((x, k) => (k === i ? t : x));
         else this.tests = [...this.tests, t];
       }
       if (u.slots != null && this.status) this.status.slots = u.slots;

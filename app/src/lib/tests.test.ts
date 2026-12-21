@@ -21,6 +21,7 @@ import {
   crossCellText,
   eloOfScore,
   headToHeadError,
+  matchupFinder,
   matchupFor,
   oddsText,
   signedEloText,
@@ -346,6 +347,13 @@ describe('time left', () => {
     expect([back.wins, back.losses, back.z]).toEqual([9, 3, 2.1]);
     expect(back.expected).toBeCloseTo(0.53);
     expect(matchupFor(p, 0, 3)).toBeNull();
+  });
+
+  it('finds every matchup as matchupFor does', () => {
+    const p = pool();
+    const find = matchupFinder(p);
+    for (let i = 0; i < p.engines.length; i++)
+      for (let j = 0; j < p.engines.length; j++) if (i !== j) expect(find(i, j)).toEqual(matchupFor(p, i, j));
   });
 
   it('shows a cell in each crosstable mode', () => {

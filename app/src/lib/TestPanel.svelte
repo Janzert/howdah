@@ -48,7 +48,9 @@
   /** Finished games listed at first, and added by each Show more. */
   const GAMES_PAGE = 100;
 
-  let test = $state<TestView | null>(null);
+  // Raw (replaced whole, never changed in place): a pool's crosstable read
+  // through deep proxies took seconds to draw.
+  let test = $state.raw<TestView | null>(null);
   let games = $state.raw<TestGameView[]>([]);
   let error = $state<string | null>(null);
   let busy = $state(false);

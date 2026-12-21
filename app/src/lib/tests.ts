@@ -1,5 +1,6 @@
 // Engine tests (the howdah-tourney daemon): how the lobby words a test's
 // state and results.
+import type { MatchupView } from './bindings/MatchupView';
 import type { PoolEngineView } from './bindings/PoolEngineView';
 import type { PoolView } from './bindings/PoolView';
 import type { TestGameView } from './bindings/TestGameView';
@@ -230,14 +231,17 @@ export function poolLeaderText(p: PoolView): string | null {
 
 /** Engine `i` against engine `j` in a pool, from `i`'s side: its wins
  * and losses, the score the ratings predict for it, and how far out of
- * line (z) the result is; null if they haven't played. */
-export function matchupFor(
-  p: PoolView,
-  i: number,
-  j: number,
-): { wins: number; losses: number; pairs: number; expected: number; z: number; outlier: boolean } | null {
-  const m = p.matchups.find((m) => m.a === Math.min(i, j) && m.b === Math.max(i, j));
-  if (!m) return null;
+ * line (z) the result is. */
+export interface PoolMatchup {
+  wins: number;
+  losses: number;
+  pairs: number;
+  expected: number;
+  z: number;
+  outlier: boolean;
+}
+
+function fromSide(m: MatchupView, i: number): PoolMatchup {
   const mine = m.a === i;
   return {
     wins: mine ? m.wins[0] : m.wins[1],
@@ -246,6 +250,23 @@ export function matchupFor(
     expected: mine ? m.expected : 1 - m.expected,
     z: mine ? m.z : -m.z,
     outlier: m.outlier,
+  };
+}
+
+/** [`PoolMatchup`] of `i` against `j`; null if they haven't played. */
+export function matchupFor(p: PoolView, i: number, j: number): PoolMatchup | null {
+  const m = p.matchups.find((m) => m.a === Math.min(i, j) && m.b === Math.max(i, j));
+  return m ? fromSide(m, i) : null;
+}
+
+/** [`matchupFor`] for many lookups: indexes the matchups once, so a
+ * crosstable of n engines takes n² lookups, not n² scans. */
+export function matchupFinder(p: PoolView): (i: number, j: number) => PoolMatchup | null {
+  const n = p.engines.length;
+  const index = new Map(p.matchups.map((m) => [m.a * n + m.b, m]));
+  return (i, j) => {
+    const m = index.get(Math.min(i, j) * n + Math.max(i, j));
+    return m ? fromSide(m, i) : null;
   };
 }
 
