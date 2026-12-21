@@ -9,6 +9,9 @@ young).
 
 ### Changed
 
+- A finished game shown beside the chat room stays on its final
+  position, with its result, until it's hidden, rather than going as
+  soon as arimaa.com stops listing it.
 - The chat room's people all open their player pages, including those
   in the chat room only and not logged in to the gameroom. Howdah finds
   them by name in the game database, or else on arimaa.com.

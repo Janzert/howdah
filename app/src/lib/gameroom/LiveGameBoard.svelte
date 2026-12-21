@@ -1,14 +1,15 @@
 <script lang="ts">
   // One live game shown small beside the chat room's log (`livePreviews`):
   // the players with their clocks, the position, and how the game stands,
-  // with Watch to open it on a board and a button to hide it.
+  // with Watch to open it on a board and a button to hide it. A finished
+  // game stays on its final position, with its result, until hidden.
   import type { Color } from '../bindings/Color';
   import MiniBoard from '@howdah/board/board/MiniBoard.svelte';
   import { formatClock, sideTimes } from '@howdah/board/clock';
   import { findTheme } from '@howdah/board/theme';
   import Icon from '../Icon.svelte';
   import { barProps } from '../playerBar';
-  import { describeResult } from '../result';
+  import { shortResult } from '../result';
   import { settings } from '../settings.svelte';
   import { livePreviews, type GamePreview } from './livePreview.svelte';
   import { gameroom } from './store.svelte';
@@ -43,11 +44,14 @@
   const status = $derived.by(() => {
     if (preview.error) return preview.error;
     if (!view) return 'Opening the game…';
-    if (view.result) return describeResult(view.result).title;
+    if (view.result) return null;
     if (watch?.state === 'reconnecting') return 'Reconnecting to arimaa.com…';
     if (watch?.state === 'failed') return watch.detail ?? 'Lost the game';
+    if (watch?.state === 'ended') return watch.detail ?? 'The game ended';
     return null;
   });
+
+  const result = $derived(view?.result ? shortResult(view.result) : null);
 
   function watchOnBoard() {
     void gameroom.open(preview.gid);
@@ -71,7 +75,9 @@
     {#if view}<MiniBoard position={view.position} {theme} flipped={false} model={preview.model} />{/if}
   </div>
   {@render bar('gold')}
-  {#if status}<p class="status" role="status">{status}</p>{/if}
+  {#if result}
+    <p class="status" role="status"><strong>{result}</strong></p>
+  {:else if status}<p class="status" role="status">{status}</p>{/if}
   <div class="actions">
     <button onclick={watchOnBoard} disabled={gameroom.busy || !view} title="Open the game on a board">Watch</button>
     <span class="spacer"></span>
@@ -136,6 +142,9 @@
   .status {
     margin: 0;
     color: var(--muted);
+  }
+  .status strong {
+    color: var(--text);
   }
   .actions {
     display: flex;

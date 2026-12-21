@@ -130,11 +130,17 @@ export class GamePreview {
 
   /** The sessions open now are `open`: if the board it was shown from
    * closed, a game still being played goes on here on a session of its
-   * own, the position kept meanwhile; otherwise the preview goes. */
+   * own, the position kept meanwhile, and a finished one stays on its
+   * final position until it's hidden; otherwise the preview goes. */
   sessionsChanged(open: SessionId[]) {
     if (this.session == null || open.includes(this.session)) return;
+    if (!this.owned && this.view?.result) {
+      this.session = null;
+      this.#owner.noteSessions();
+      return;
+    }
     const live = gameroom.games?.live.some((g) => g.gid === this.gid) ?? true;
-    if (!this.owned && !this.view?.result && live) void this.open(true);
+    if (!this.owned && live) void this.open(true);
     else void this.#owner.close(this.gid);
   }
 

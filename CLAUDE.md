@@ -1347,8 +1347,9 @@ plans the engine test and tournament runner.
     own again, the position kept meanwhile); the lobby leaves those sessions out of
     its boards (`owns`), Watch hands one over as the board
     (`release`), and a preview is closed when hidden, all of them on
-    leaving the room or logging out (`closeAll`), and each once its game
-    has ended and left the list; a lobby that reloads closes the ones it
+    leaving the room or logging out (`closeAll`); a finished game stays on
+    its final position with its result until hidden, even once its board
+    closes or it leaves the list; a lobby that reloads closes the ones it
     left (`chat.previewSession`, a JSON list of ids). The
     chat room's store is `chatroom.svelte.ts` (the
     backend's view, unread count for the sidebar's badge, the earlier

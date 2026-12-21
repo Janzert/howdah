@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameResult } from './bindings/GameResult';
 import type { SessionView } from './bindings/SessionView';
 import type { MoveNodeView } from './bindings/MoveNodeView';
-import { describeResult, justEnded, lineEnd, scoreLimit } from './result';
+import { describeResult, justEnded, lineEnd, scoreLimit, shortResult } from './result';
 
 function view(notations: string[], ply = notations.length, result: GameResult | null = null): SessionView {
   return {
@@ -19,6 +19,14 @@ function live(notations: string[], result: GameResult | null = null): SessionVie
 }
 
 const goal: GameResult = { winner: 'gold', reason: 'goal' };
+
+describe('shortResult', () => {
+  it('names the winner and how, in a word or two', () => {
+    expect(shortResult(goal)).toBe('Gold wins by goal');
+    expect(shortResult({ winner: 'silver', reason: 'immobilization' })).toBe('Silver wins by immobilization');
+    expect(shortResult({ winner: 'gold', reason: 'illegalMove' })).toBe('Gold wins by illegal move');
+  });
+});
 
 describe('describeResult', () => {
   it('names the winner and the reason', () => {

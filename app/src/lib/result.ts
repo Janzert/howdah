@@ -46,6 +46,12 @@ export function describeResult(
   return { title: `${winner} wins`, reason };
 }
 
+/** The result in a few words, e.g. "Gold wins by goal". */
+export function shortResult(r: GameResult): string {
+  const how = r.reason === 'illegalMove' ? 'illegal move' : r.reason;
+  return `${sideWord(r.winner)} wins by ${how}`;
+}
+
 /**
  * Whether `next` shows a game ending as it was played: `prev` was at the
  * live end of the same game, without a result, and `next` adds at most the

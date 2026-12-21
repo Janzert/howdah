@@ -246,13 +246,6 @@
     const out = (chatroom.view?.state ?? 'out') === 'out' || gameroom.user === null;
     if (out && livePreviews.items.length > 0) untrack(() => void livePreviews.closeAll());
   });
-  // A finished game goes once arimaa.com's list no longer has it.
-  $effect(() => {
-    const live = gameroom.games?.live;
-    if (!live) return;
-    for (const p of livePreviews.items)
-      if (p.view?.result && !live.some((g) => g.gid === p.gid)) untrack(() => void livePreviews.close(p.gid));
-  });
 
   // Clocks tick while any game's runs.
   $effect(() => {
