@@ -92,7 +92,9 @@ window, where `PuzzlePanel` goes, not a new tab.
   they're back, apart from those beside mistakes still to do. The marks
   themselves, the evals and the graph stay.
 - **Show answer** adds the engine's line as a variation (up to 8 turns, as
-  marks do) and shows its first move. From there, and after a right try,
+  marks do) and plays its first move on the board, going back to the
+  mistake's position first if something else is shown
+  (`SessionUpdate.animation_from`). From there, and after a right try,
   everything hidden is back and the board is an ordinary analysis board.
 - **Flipping the board** only flips it (lichess starts over and forgets
   what was done). The other side is offered at the end, and turns the

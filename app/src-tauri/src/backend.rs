@@ -129,6 +129,7 @@ pub fn emit_moves(
         view: session.view(),
         earlier,
         animation,
+        animation_from: None,
         animation_budget_ms: budget.map(|d| d.as_millis() as u64),
         animation_together: false,
     };
@@ -142,8 +143,23 @@ fn emit_together(events: &Events, session: &Session, animation: Vec<AnimStep>) {
         view: session.view(),
         earlier: Vec::new(),
         animation,
+        animation_from: None,
         animation_budget_ms: None,
         animation_together: true,
+    };
+    emit(events, GAME_CHANGED, update);
+}
+
+/// [`emit_session`] for a move shown from the position before it, wherever
+/// the board was (`SessionUpdate.animation_from`).
+fn emit_replay(events: &Events, session: &Session, replay: MoveReplay) {
+    let update = SessionUpdate {
+        view: session.view(),
+        earlier: Vec::new(),
+        animation: replay.animation,
+        animation_from: Some(replay.before),
+        animation_budget_ms: None,
+        animation_together: false,
     };
     emit(events, GAME_CHANGED, update);
 }
@@ -664,7 +680,18 @@ impl Backend {
     }
 
     pub fn retro_action(&self, id: SessionId, action: RetroAction) -> Result<(), ApiError> {
-        self.mutate(id, |s| s.retro_action(action).map(|_| Vec::new()))
+        let handle = self.handle(id)?;
+        {
+            let mut session = handle.lock();
+            session.retro_action(action)?;
+            // The answer is played on the board, from the mistake's position.
+            match session.move_replay().filter(|_| action == RetroAction::Answer) {
+                Some(replay) => emit_replay(&handle.events, &session, replay),
+                None => emit_session(&handle.events, &session, Vec::new(), None),
+            }
+        }
+        handle.controller.poke();
+        Ok(())
     }
 
     /// The shown source's analysis of the game as an analysis file, written
@@ -2337,6 +2364,7 @@ fn link_status(l: &crate::analysis_link::LinkRecord, now: i64) -> crate::dto::An
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::dto::{AnalysisLine, Eval, PvTurn};
 
     struct NullSink;
     impl EventSink for NullSink {
@@ -2399,6 +2427,64 @@ pub(crate) mod tests {
         let e = b.get_state(other).unwrap_err();
         assert_eq!(e.message, format!("no session {other}"));
         assert!(b.close_session(other).is_err());
+    }
+
+    /// Show answer plays the engine's move from the mistake's position,
+    /// whatever the board was showing.
+    #[test]
+    fn the_answer_to_a_mistake_is_animated_from_its_position() {
+        let recorder = Arc::new(Recorder::default());
+        let b = backend(recorder.clone());
+        let id = b.open_session();
+        let record = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2\n\
+            1s ra8 rb8 rc8 rd8 re8 rf8 rg8 rh8 ha7 db7 cc7 ed7 me7 cf7 dg7 hh7\n\
+            2g Ha2n\n2s ha7s\n";
+        b.load_game(id, record).unwrap();
+        let nodes: Vec<NodeId> = b.get_state(id).unwrap().tree.iter().map(|n| n.id).collect();
+        {
+            let handle = b.handle(id).unwrap();
+            let mut s = handle.lock();
+            // `e`'s evals are the ones shown, with no engine running.
+            let e = AnalysisEngine { id: "e".into(), name: "E".into(), options: vec![] };
+            s.set_analysis(Some(e)).unwrap();
+            s.set_engine_author("e", "E 1".into());
+            s.set_analysis(None).unwrap();
+            for (node, value, pv) in [(nodes[1], 0, "Ee2n Ee3n"), (nodes[2], -300, "")] {
+                let turn = PvTurn { label: String::new(), notation: pv.into(), steps: None };
+                let line = AnalysisLine {
+                    node,
+                    depth: None,
+                    eval: Some(Eval::CentiRabbits { value, chance: None }),
+                    pv: if pv.is_empty() { vec![] } else { vec![turn] },
+                    nodes: None,
+                    time_ms: Some(1000),
+                    runner_up_lead: None,
+                };
+                let generation = s.generation();
+                s.store_analysis(generation, "e", &line);
+            }
+        }
+        b.start_retro(id, Color::Gold, None).unwrap();
+        let before = b.get_state(id).unwrap();
+        assert_eq!(before.ply, 2);
+        // From the position itself, with a step entered, and from the end.
+        for away in ["here", "stepped", "end"] {
+            match away {
+                "stepped" => b.try_step(id, "d2".parse().unwrap(), "d3".parse().unwrap()).unwrap(),
+                "end" => b.goto_node(id, nodes[3]).unwrap(),
+                _ => {}
+            }
+            recorder.0.lock().unwrap().clear();
+            b.retro_action(id, RetroAction::Answer).unwrap();
+            let events = recorder.0.lock().unwrap().clone();
+            let (_, update) = events.iter().find(|(name, _)| name == GAME_CHANGED).unwrap();
+            assert_eq!(update["view"]["retro"]["status"], "shown", "{away}");
+            let pieces = serde_json::to_value(&before.position.pieces).unwrap();
+            assert_eq!(update["animationFrom"], pieces, "{away}");
+            assert_eq!(update["animation"].as_array().unwrap().len(), 2, "{away}");
+            b.retro_action(id, RetroAction::Again).unwrap();
+            assert_eq!(b.get_state(id).unwrap().ply, 2, "{away}");
+        }
     }
 
     #[test]

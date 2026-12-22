@@ -188,24 +188,26 @@ export class BoardModel {
   }
 
   /**
-   * Shows `before`, then plays `anim` to `final` (which should be what's
-   * displayed already): replaying the shown move. Cancels any animation.
+   * Shows `before`, then plays `anim` to `final`: replaying the shown move,
+   * or playing one from elsewhere in the game. Cancels any animation.
    */
   async replay(before: PieceView[], final: PieceView[], anim: AnimStep[], hooks: AnimHooks = {}) {
     const gen = ++this.generation;
     this.dropped = null;
-    this.queue = [];
     this.resetSpeed();
     // Animating from here on, so the last-move display stays hidden.
     this.animating = true;
     this.snap(before);
+    // Queued now, so an update that comes before it starts goes by `final`:
+    // one without a move doesn't cancel it, and a later move waits behind.
+    this.target = final;
+    this.queue = [{ final, anim, hooks, budgetMs: null, together: false }];
     // Let the jump back paint without transitions before sliding.
     await frame();
     await frame();
     await frame();
     if (gen !== this.generation) return;
-    this.animating = false;
-    this.apply(final, anim, hooks);
+    this.drain();
   }
 
   /** Updates frozen flags without touching positions. */

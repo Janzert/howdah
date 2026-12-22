@@ -1137,6 +1137,10 @@ pub struct SessionUpdate {
     /// on (a server's moves arriving together).
     pub earlier: Vec<QueuedMove>,
     pub animation: Vec<AnimStep>,
+    /// The pieces `animation` starts from, when the board may be showing
+    /// something else: it goes there first, without sliding (the answer to
+    /// a mistake, asked for from anywhere in the game).
+    pub animation_from: Option<Vec<PieceView>>,
     /// For a live move: how long it took off the clock. Once a later move
     /// waits behind it, the rest of its animation fits into this.
     #[ts(type = "number | null")]

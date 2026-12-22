@@ -274,6 +274,27 @@ describe('BoardModel', () => {
     expect(m.stepMs).toBe(STEP_MS);
   });
 
+  it('replays a move from the position before it, wherever the board was', async () => {
+    const m = new BoardModel();
+    m.snap(rabbit(40));
+    const onSlide = vi.fn();
+    m.replay(rabbit(0), rabbit(8), step(0, 8), { onSlide });
+    expect(m.pieces.map((p) => [p.square, p.instant])).toEqual([[0, true]]);
+    expect(m.animating).toBe(true);
+    // An update that changes nothing on the board (an engine starting)
+    // doesn't cut it short, and a move played already waits its turn.
+    m.apply(rabbit(8), []);
+    expect(m.pieces.map((p) => p.square)).toEqual([0]);
+    m.apply(rabbit(16), step(8, 16), { onSlide });
+    expect(onSlide).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3 * 16);
+    expect(m.pieces.map((p) => [p.square, p.instant])).toEqual([[8, false]]);
+    await vi.advanceTimersByTimeAsync(3 * STEP_MS);
+    expect(m.pieces.map((p) => p.square)).toEqual([16]);
+    expect(onSlide).toHaveBeenCalledTimes(2);
+    expect(m.animating).toBe(false);
+  });
+
   it('base speed is settable', async () => {
     const m = new BoardModel();
     m.setBaseSpeed(100);
