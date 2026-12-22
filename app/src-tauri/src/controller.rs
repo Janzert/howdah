@@ -462,7 +462,7 @@ impl Coordinator {
             // A run's timed search replaced before its time was up was cut
             // short: charge what it had.
             if let Some(from) = a.timed_from.take()
-                && let Some(old) = a.target.as_ref().filter(|t| t.time.is_some())
+                && let Some(old) = a.target.as_ref().filter(|t| t.time.is_some() && t.probe.is_none())
             {
                 let elapsed = a.stopping.take().unwrap_or_else(|| from.elapsed());
                 let total = a.searched_total(elapsed);
@@ -546,6 +546,7 @@ impl Coordinator {
             let mut s = lock(&self.session);
             if s.analysis_engine().is_some_and(|a| a.id == engine.id) {
                 let _ = s.set_analysis(None);
+                s.retro_engine_failed(&engine.id);
                 self.emit(&s, Vec::new());
             }
         }
@@ -571,7 +572,13 @@ impl Coordinator {
         if !(force || (a.dirty && due)) {
             return;
         }
+        let probing = a.target.as_ref().is_some_and(|t| t.probe.is_some());
+        if probing {
+            // What it finds isn't shown: it may be the answer.
+            a.log.clear();
+        }
         let (line, stored) = match &a.target {
+            Some(_) if probing => (None, false),
             Some(t) => {
                 let mut s = lock(&self.session);
                 let kept = s.stored_analysis(t.generation, &a.engine_id, t.node).cloned();
@@ -636,9 +643,14 @@ impl Coordinator {
         let stopped = a.stopping.take();
         let Some(from) = a.timed_from.take() else { return };
         let Some(t) = a.target.as_ref().filter(|t| t.time.is_some()) else { return };
+        let mut s = lock(&self.session);
+        if let Some(probe) = t.probe {
+            s.retro_searched(t.generation, &a.engine_id, probe, a.line.as_ref());
+            emit_session(&self.events, &s, Vec::new(), None);
+            return;
+        }
         let elapsed = stopped.unwrap_or_else(|| from.elapsed());
         let total = a.searched_total(elapsed);
-        let mut s = lock(&self.session);
         s.sweep_done(t.generation, t.node, elapsed, total, ended && stopped.is_none());
         emit_session(&self.events, &s, Vec::new(), None);
     }
@@ -1902,6 +1914,54 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let off = lock(&recorder.0).iter().rev().find(|(e, _)| e == ANALYSIS_UPDATE).unwrap().1.clone();
         assert_eq!(off["state"], "off");
+    }
+
+    #[tokio::test]
+    async fn a_try_at_a_mistake_is_searched_and_nothing_is_given_away() {
+        let path = std::env::temp_dir().join(format!("arimaa-retro-test-{}.json", std::process::id()));
+        let mut registry = EngineRegistry::load(path.clone());
+        let spec = registry.save(test_engine(&["--until-stop"])).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let session = Arc::new(Mutex::new(Session::new()));
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let (controller, run) = new(recorder.clone(), session.clone(), Arc::new(Mutex::new(registry)));
+        tokio::spawn(run);
+        {
+            let mut s = lock(&session);
+            s.load(&format!("1g {}\n1s {}\n2g Ee2n Ee3n\n2s ed7s ed6s\n", SETUPS[0], SETUPS[1])).unwrap();
+            let line = s.view().tree.iter().map(|m| m.id).collect::<Vec<_>>();
+            let engine = AnalysisEngine { id: spec.id.clone(), name: spec.name.clone(), options: vec![] };
+            s.set_analysis(Some(engine.clone())).unwrap();
+            for (node, value, pv) in [(line[1], 0, "Ee2n"), (line[2], -300, "ed7s")] {
+                let turn = crate::dto::PvTurn { label: String::new(), notation: pv.into(), steps: None };
+                let found = AnalysisLine {
+                    node,
+                    depth: None,
+                    eval: Some(Eval::CentiRabbits { value, chance: None }),
+                    pv: vec![turn],
+                    nodes: None,
+                    time_ms: Some(60_000),
+                    runner_up_lead: None,
+                };
+                let generation = s.generation();
+                s.store_analysis(generation, &spec.id, &found);
+            }
+            s.set_engine_author(&spec.id, "test 1".into());
+            s.set_analysis(None).unwrap();
+            s.start_retro(Color::Gold, Some(engine)).unwrap();
+            s.try_step("a2".parse().unwrap(), "a3".parse().unwrap()).unwrap();
+            s.commit_turn(false).unwrap();
+            assert_eq!(s.view().retro.unwrap().status, crate::dto::RetroStatus::Checking);
+        }
+        controller.poke();
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        let r = lock(&session).view().retro.unwrap();
+        assert!(!r.unchecked && r.status != crate::dto::RetroStatus::Checking, "judged: {r:?}");
+        let updates = lock(&recorder.0);
+        assert!(
+            updates.iter().filter(|(e, _)| e == ANALYSIS_UPDATE).all(|(_, u)| u["line"].is_null()),
+            "the searches' lines aren't sent"
+        );
     }
 
     #[tokio::test]

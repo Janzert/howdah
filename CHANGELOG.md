@@ -7,6 +7,18 @@ young).
 
 ## [Unreleased]
 
+### Added
+
+- Learn from mistakes: once a game is analysed, the analysis panel's
+  *Review mistakes* goes through the positions where a side went
+  wrong (its `?` and `??` moves) and asks for a better move, as lichess
+  does. The engine's own choice is right at once; any other move is
+  searched and compared with it, and is right if it's about as good. Try
+  as often as you like, skip a position, or show the answer, then explore
+  from there; the other side's mistakes come after. The engine's lines
+  and evals stay hidden while you look. It uses whichever engine's
+  analysis is shown.
+
 ### Changed
 
 - A time control of two fields (`2m/5m`) adds all of the unused move

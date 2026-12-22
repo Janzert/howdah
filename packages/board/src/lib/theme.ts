@@ -132,6 +132,9 @@ export const LAST_MOVE_COLORS = { lastMove: 'rgba(255, 205, 40, 0.6)', lastMoveD
 /** The analysis engine's next move, drawn like the last move. */
 export const PV_MOVE_COLORS = { move: 'rgba(40, 125, 225, 0.65)', displaced: 'rgba(150, 70, 215, 0.75)' };
 
+/** A move to improve on (Learn from mistakes): red, over any board. */
+export const MISTAKE_MOVE_COLOR = 'rgba(200, 30, 30, 0.7)';
+
 /** A board theme: a `*.board.json` manifest. */
 export interface BoardTheme {
   id: string;

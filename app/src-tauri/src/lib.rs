@@ -169,6 +169,8 @@ pub fn run() {
             commands::start_sweep,
             commands::stop_sweep,
             commands::focus_sweep,
+            commands::start_retro,
+            commands::retro_action,
             commands::annotate_game,
             commands::add_line,
             commands::preview_line,

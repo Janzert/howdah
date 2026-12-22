@@ -50,6 +50,7 @@ import type { PostalGameView } from './bindings/PostalGameView';
 import type { PositionView } from './bindings/PositionView';
 import type { ServerBotsView } from './bindings/ServerBotsView';
 import type { SessionId } from './bindings/SessionId';
+import type { RetroAction } from './bindings/RetroAction';
 import type { SessionView } from './bindings/SessionView';
 import type { Square } from './bindings/Square';
 import type { StartedBotView } from './bindings/StartedBotView';
@@ -283,6 +284,11 @@ function makeApi(sid: () => SessionId | null) {
     focusSweep: (node: NodeId) => invoke<void>('focus_sweep', { session: sid(), node }),
     /** Ends the run over the main line. */
     stopSweep: () => invoke<void>('stop_sweep', { session: sid() }),
+    /** Starts going through a side's mistakes; `engineId` judges the moves
+     * tried, unless an engine is analysing already. */
+    startRetro: (side: Color, engineId: string | null) =>
+      invoke<void>('start_retro', { session: sid(), side, engineId }),
+    retroAction: (action: RetroAction) => invoke<void>('retro_action', { session: sid(), action }),
     /** Adds analysis's marks to the game, with the engine's lines. */
     annotateGame: () => invoke<void>('annotate_game', { session: sid() }),
     /** Adds moves (in notation) as a line from a node and shows its end. */

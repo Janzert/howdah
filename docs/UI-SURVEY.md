@@ -254,9 +254,10 @@ The current engine panel shows depth, eval, PV and log per side.
   - [have] Mark inaccuracies, mistakes and blunders from eval swings
     (lichess `nodeFinder.evalSwings`).
   - Cache results per position hash (lichess `evalCache`).
-- **[P3] "Learn from your mistakes"** (lichess `retrospect`): step through
+- **[have] "Learn from your mistakes"** (lichess `retrospect`): step through
   your large eval drops and try to find the better move. It builds on
-  whole-game analysis.
+  whole-game analysis. Asked for by a user; built 2026-12-22
+  (`MISTAKES.md`).
 - **[P3] Restrict search to chosen moves** (Nibbler's `searchmoves`). AEI
   has no equivalent, so this would need an extension.
 

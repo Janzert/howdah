@@ -56,6 +56,8 @@ game archive offline. It runs on Windows, Linux and macOS.
   stopped. It marks the doubtful moves and the mistakes with the line the
   engine prefers, and draws the evaluation through the game as a graph
   under the board; click the graph to go to a move.
+- *Review mistakes* takes you back to the positions where a side went
+  wrong and asks for a better move, with an engine to judge your tries.
 - What an engine finds is kept by position, so it shows again in any
   game reaching that position without the engine running.
 

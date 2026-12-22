@@ -35,6 +35,7 @@
   import NewGameDialog from './lib/NewGameDialog.svelte';
   import PositionEditor from './lib/editor/PositionEditor.svelte';
   import PuzzlePanel from './lib/PuzzlePanel.svelte';
+  import RetroPanel from './lib/RetroPanel.svelte';
   import type { PuzzleGroupView } from './lib/bindings/PuzzleGroupView';
   import { markSolved, nextPuzzle } from './lib/puzzles';
   import type { PositionSpec } from './lib/bindings/PositionSpec';
@@ -183,6 +184,8 @@
 
   /** Which puzzle the board was last turned for. */
   let shownPuzzle = '';
+  /** The side whose mistakes the board was last turned for. */
+  let retroSide: Color | null = null;
 
   // Bumped when a new match starts, to clear the engine output panel.
   let matchKey = $state(0);
@@ -213,6 +216,9 @@
       }
     }
     shownPuzzle = puzzleSig;
+    // The side learning from its mistakes at the bottom, as they start.
+    if (v.retro && v.retro.side !== retroSide) flipped = v.retro.side === 'silver';
+    retroSide = v.retro?.side ?? null;
     view = v;
     receivedAt = performance.now();
     now = receivedAt;
@@ -372,9 +378,11 @@
     unlockOnInteraction();
     const unlisten = on('game://changed', (u) => {
       const prev = view;
-      // A puzzle says how it went in its panel, not the game-end dialog.
-      const ended = justEnded(prev, u.view) && !u.view.puzzle;
+      // A puzzle, or a move tried at a mistake, says how it went in its
+      // panel, not the game-end dialog.
+      const ended = justEnded(prev, u.view) && !u.view.puzzle && !u.view.retro;
       puzzleChanged(prev, u.view);
+      retroChanged(prev, u.view);
       const setupCommitted =
         view != null && view.phase === 'setup' && u.view.ply > view.ply && u.animation.length === 0;
       setView(u.view);
@@ -612,10 +620,16 @@
   const startEngine = $derived(
     view ? engineForSource(engines, view.analysisSources, view.shownSource, settings.analysisEngine) : null,
   );
+  /** Looking for a better move than a mistake: nothing may give it away. */
+  const solving = $derived(view?.retro?.solving ?? false);
+  /** The mistake to improve on, drawn at its position between tries. */
+  const mistakeMove = $derived(
+    solving && view?.retro?.atPosition && !view.turn?.steps.length ? (view.retro.played?.steps ?? null) : null,
+  );
   /** What analysis found for the shown node: this search's line once it
    * arrives, until then the one kept from an earlier visit (or stored). */
   const shown = $derived.by((): { line: AnalysisLine | null; stored: boolean } => {
-    if (!view || !analysisOpen) return { line: null, stored: false };
+    if (!view || !analysisOpen || solving) return { line: null, stored: false };
     if (analysing && analysis?.node === view.cursor && analysis.line) {
       return { line: analysis.line, stored: analysis.stored };
     }
@@ -676,6 +690,20 @@
         play('illegal');
       }
     }
+  }
+
+  function retroChanged(prev: SessionView | null, v: SessionView) {
+    const status = v.retro?.status;
+    if (!prev?.retro || status === prev.retro.status) return;
+    if (status === 'right') play('win');
+    else if (status === 'wrong') play('illegal');
+  }
+
+  /** Starts on the mistakes of the side at the bottom of the board. The
+   * shown lines' engine judges the moves tried, or else the one used last. */
+  function learn() {
+    const judge = startEngine ?? engines.find((e) => e.id === settings.analysisEngine) ?? engines[0];
+    run(api.startRetro(flipped ? 'silver' : 'gold', judge?.id ?? null));
   }
 
   function openPuzzle(id: string) {
@@ -815,6 +843,8 @@
   function goto(ply: number, fromPlayback = false) {
     if (!view) return;
     if (!fromPlayback) playing = false;
+    // Not on to the mistake, which is what's to be improved on.
+    if (solving && view.retro?.atPosition && ply === view.ply + 1) return;
     // Forward from the latest move replays it, since there's nothing after it.
     if (ply === view.ply + 1 && view.ply === view.moves.length) replayShownMove();
     else if (ply >= 0 && ply <= view.moves.length && ply !== view.ply) run(api.gotoPly(ply));
@@ -843,7 +873,7 @@
       playing = false;
       return;
     }
-    if (!view || view.ply >= view.moves.length) return;
+    if (!view || view.ply >= view.moves.length || (solving && view.retro?.atPosition)) return;
     playing = true;
     try {
       while (playing && view && view.ply < view.moves.length && !view.turn?.steps.length) {
@@ -1052,6 +1082,7 @@
             pushPending={view?.turn?.pushPending ?? null}
             lastMove={lastMoveShown}
             {pvMove}
+            {mistakeMove}
             coordinates={settings.coordinates}
             hoverInput={settings.hoverInput}
             positionKey={view
@@ -1131,19 +1162,20 @@
         {#if view.puzzle}
           <PuzzlePanel {view} {run} next={nextPuzzleId} onNext={openPuzzle} />
         {/if}
+        {#if view.retro}<RetroPanel retro={view.retro} {run} />{/if}
         {#if !view.puzzle && !watch && gameInfoParts(view.gameInfo).length}
           <div class="game-info" title="From the game's record"><MetaLine parts={gameInfoParts(view.gameInfo)} /></div>
         {/if}
         <MoveList {view} {receivedAt} {now} onGoto={goto} onGotoNode={(id) => run(api.gotoNode(id))} {run} />
         <CommentBox {view} {run} />
-        {#if !view.puzzle}<ExplorerPanel {view} {run} />{/if}
+        {#if !view.puzzle && !solving}<ExplorerPanel {view} {run} />{/if}
         {#if watch}
           <WatchPanel {watch} {view} {run} {receivedAt} {now} onNewGame={newOnlineGame} />
         {/if}
-        {#if (hasEngine || view.testGame) && view.players}
+        {#if (hasEngine || view.testGame) && view.players && !solving}
           <EnginePanel players={view.players} resetKey={matchKey} {engines} daemon={view.testGame != null} {flipped} />
         {/if}
-        {#if analysisOpen}
+        {#if analysisOpen && !solving}
           <AnalysisPanel
             {view}
             {analysis}
@@ -1160,6 +1192,8 @@
             onMode={useAnalysisMode}
             onAdd={addPv}
             preview={(line, i) => api.previewLine(line.node, pvMoves(line, i))}
+            onLearn={learn}
+            bottom={flipped ? 'silver' : 'gold'}
             {run}
           />
         {/if}

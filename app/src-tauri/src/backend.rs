@@ -37,9 +37,10 @@ use crate::dto::{
     EngineOutput, EngineSpec, ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter,
     LibraryPageView, MatchSpec, MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView,
     PlayerProfileView, PlayerRecordView, PlayerSpec, PositionCheck, PositionProblemView, PositionSpec,
-    PositionView, PostalGameView, PuzzleGroupView, QueuedMove, RatingPointView, ServerBotsView, SessionId,
-    SessionUpdate, SessionView, SessionsChanged, SetupStatsView, ShowBoard, SpsaStepView, StartedBotView,
-    StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView, WatchView,
+    PositionView, PostalGameView, PuzzleGroupView, QueuedMove, RatingPointView, RetroAction, ServerBotsView,
+    SessionId, SessionUpdate, SessionView, SessionsChanged, SetupStatsView, ShowBoard, SpsaStepView,
+    StartedBotView, StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView,
+    WatchView,
 };
 use crate::engine_install::{self, EngineCatalog};
 use crate::engines::{self, EngineRegistry};
@@ -642,20 +643,28 @@ impl Backend {
     /// Turns analysis on with the engine `engine_id`, or off with `None`.
     /// Turning it on is refused while the user plays an online game.
     pub fn set_analysis(&self, id: SessionId, engine_id: Option<&str>) -> Result<(), ApiError> {
-        let engine = match engine_id {
-            Some(e) => {
-                let spec = self
-                    .engines()
-                    .get(e)
-                    .ok_or_else(|| ApiError::illegal(format!("unknown engine {e:?}")))?;
-                Some(AnalysisEngine { id: spec.id, name: spec.name, options: Vec::new() })
-            }
-            None => None,
-        };
+        let engine = engine_id.map(|e| self.analysis_engine(e)).transpose()?;
         self.mutate(id, |s| {
             s.set_analysis(engine)?;
             Ok(Vec::new())
         })
+    }
+
+    fn analysis_engine(&self, id: &str) -> Result<AnalysisEngine, ApiError> {
+        let spec =
+            self.engines().get(id).ok_or_else(|| ApiError::illegal(format!("unknown engine {id:?}")))?;
+        Ok(AnalysisEngine { id: spec.id, name: spec.name, options: Vec::new() })
+    }
+
+    /// Starts going through `side`'s mistakes ([`Session::start_retro`]),
+    /// with engine `engine_id` to judge the moves tried.
+    pub fn start_retro(&self, id: SessionId, side: Color, engine_id: Option<&str>) -> Result<(), ApiError> {
+        let engine = engine_id.map(|e| self.analysis_engine(e)).transpose()?;
+        self.mutate(id, |s| s.start_retro(side, engine).map(|_| Vec::new()))
+    }
+
+    pub fn retro_action(&self, id: SessionId, action: RetroAction) -> Result<(), ApiError> {
+        self.mutate(id, |s| s.retro_action(action).map(|_| Vec::new()))
     }
 
     /// The shown source's analysis of the game as an analysis file, written
@@ -1959,6 +1968,12 @@ impl Backend {
             "set_analysis" => {
                 ok(self.set_analysis(sid()?, arg::<Option<String>>(args, "engineId")?.as_deref())?)
             }
+            "start_retro" => ok(self.start_retro(
+                sid()?,
+                arg(args, "side")?,
+                arg::<Option<String>>(args, "engineId")?.as_deref(),
+            )?),
+            "retro_action" => ok(self.retro_action(sid()?, arg(args, "action")?)?),
             "export_analysis" => {
                 ok(self.export_analysis(sid()?, arg::<Option<String>>(args, "path")?.as_deref())?)
             }

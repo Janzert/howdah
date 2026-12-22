@@ -660,6 +660,14 @@ plans the engine test and tournament runner.
       A node keeps the line from the most search (`more_search`: nodes,
       then depth, then time, as `howdah-db`'s merge does). `judge_move` marks moves
       from the evals around them; `annotate_game` adds the marks to the game.
+      `session/retro.rs` is "Learn from your mistakes" (design in
+      `docs/MISTAKES.md`): `Retro` holds the side, the mistake being
+      solved and what's done; `check_retro_move` judges a move played at
+      it, through timed searches (`Probe`, on `AnalysisTarget.probe`)
+      whose results come back by `retro_searched` and never go to the
+      frontend. While `concealed`, the view leaves out the shown and
+      prior lines, and `retro_hidden` every variation and engine line in
+      the move list.
       No analysis while the user plays an online game
       (`Session::plays_online`): `set_analysis` refuses an engine,
       `start_match` turns it off, and `SessionView.analysisAllowed`
@@ -1219,6 +1227,11 @@ plans the engine test and tournament runner.
     the status (`puzzleStatus`), Try again, Hint, Show answer and Next
     puzzle. App plays win or illegal as the status changes, keeps the
     game-end dialog away, and turns the board to the solver.
+  - `RetroPanel.svelte` (words in `lib/retro.ts`), in the same place, is
+    learning from mistakes (`SessionView.retro`), started from the
+    analysis panel. App hides the analysis, explorer and engine panels
+    while `retro.solving`, and draws the move played in red
+    (`Board`'s `mistakeMove`).
   - `lib/devBridge.ts`: in dev outside Tauri (`main.ts` checks), `mockIPC`
     forwards every `invoke` to the dev bridge (Vite proxies `/bridge`) and
     replays its event stream as Tauri events.

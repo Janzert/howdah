@@ -54,6 +54,10 @@ use crate::dto::{
 };
 use crate::library::StoredEval;
 
+mod retro;
+
+pub use retro::Probe;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Player {
     Human,
@@ -307,13 +311,16 @@ pub struct AnalysisTarget {
     /// `time` is to be searched on top of what a kept tree holds: a run's
     /// search capped at a game's pace (`sweep::Run::capped_search`).
     pub added: bool,
+    /// The search judges a move for "Learn from your mistakes": its result
+    /// goes to [`Session::retro_searched`], not among the game's evals.
+    pub probe: Option<Probe>,
 }
 
 impl AnalysisTarget {
     /// Whether two targets are the same search.
     pub fn same(&self, other: &AnalysisTarget) -> bool {
-        (self.generation, self.node, self.time, self.added)
-            == (other.generation, other.node, other.time, other.added)
+        (self.generation, self.node, self.time, self.added, self.probe)
+            == (other.generation, other.node, other.time, other.added, other.probe)
     }
 }
 
@@ -617,6 +624,8 @@ pub struct Session {
     continue_turns: bool,
     /// The puzzle being solved, if the game is one.
     puzzle: Option<Puzzle>,
+    /// Going through a side's mistakes, while the mode is open.
+    retro: Option<retro::Retro>,
     /// The engine test game shown, if the game is one.
     test_game: Option<TestGameTag>,
     /// Each side's latest engine output in the match (gold, silver), for
@@ -717,6 +726,7 @@ impl Session {
             sweep: None,
             continue_turns: true,
             puzzle: None,
+            retro: None,
             test_game: None,
             engine_output: Default::default(),
             output_seq: 0,
@@ -2333,6 +2343,9 @@ impl Session {
             self.run_end = None;
         }
         self.analysis = engine.map(|e| AnalysisEngine { options, ..e });
+        if let Some(a) = self.analysis.clone() {
+            self.set_retro_engine(a);
+        }
         self.begin_game_run(false);
         Ok(())
     }
@@ -2605,13 +2618,19 @@ impl Session {
 
     /// The main line as a run sees it, up to the live node in a match
     /// (plans after it aren't the game).
-    fn sweep_entries(&self) -> Vec<sweep::Entry> {
+    fn played_line(&self) -> Vec<NodeId> {
         let mut line = self.tree.main_line();
         if self.matchup.is_some()
             && let Some(i) = line.iter().position(|&n| n == self.live())
         {
             line.truncate(i + 1);
         }
+        line
+    }
+
+    /// The played line's positions, for a run over the game.
+    fn sweep_entries(&self) -> Vec<sweep::Entry> {
+        let line = self.played_line();
         let shown = self.shown_evals();
         (0..line.len())
             .map(|i| {
@@ -2703,6 +2722,8 @@ impl Session {
             return Err(ApiError::state("analysis is off"));
         };
         a.options = options;
+        let engine = a.clone();
+        self.set_retro_engine(engine);
         Ok(())
     }
 
@@ -2720,8 +2741,10 @@ impl Session {
             && self.live_result().is_none()
     }
 
+    /// The engine to keep running: the one analysing, or one that only
+    /// judges tries at the game's mistakes.
     pub fn analysis_engine(&self) -> Option<&AnalysisEngine> {
-        self.analysis.as_ref()
+        self.analysis.as_ref().or_else(|| self.retro_engine())
     }
 
     /// What analysis should search now: the run over the game's position
@@ -2741,8 +2764,20 @@ impl Session {
     }
 
     pub fn analysis_target(&self) -> Option<AnalysisTarget> {
+        if let Some(t) = self.retro_target() {
+            return Some(t);
+        }
+        self.game_target().or_else(|| self.retro_ahead())
+    }
+
+    /// [`Session::analysis_target`], apart from what judging tries needs.
+    fn game_target(&self) -> Option<AnalysisTarget> {
         self.analysis.as_ref()?;
         let sweep = self.sweep_node();
+        // The shown position's answer isn't wanted while looking for it.
+        if sweep.is_none() && self.concealed() {
+            return None;
+        }
         let node = sweep.map_or_else(|| self.cursor_node(), |(n, _)| n);
         if self.tree[node].is_terminal() {
             return None;
@@ -2761,6 +2796,7 @@ impl Session {
             added: sweep.is_some_and(|(n, time)| {
                 time.is_some() && self.sweep.as_ref().is_some_and(|r| r.capped_search(n))
             }),
+            probe: None,
         })
     }
 
@@ -2930,9 +2966,23 @@ impl Session {
     /// Nothing if the move already has a glyph, or is the engine's own
     /// choice (its eval just changed its mind). Setups aren't judged.
     fn judge_move(&self, id: NodeId) -> Option<(Glyph, &AnalysisLine)> {
+        if self.tree[id].annotation().glyphs.iter().any(|g| g.symbol().is_some()) {
+            return None;
+        }
+        let (drop, line) = self.drop_of(id)?;
+        let &(_, glyph) = (MARK_DROPS.iter().find(|(d, _)| drop >= *d))
+            .or_else(|| MARK_GAINS.iter().find(|(g, _)| -drop >= *g))?;
+        Some((glyph, line))
+    }
+
+    /// How much of the eval bar's share `id`'s move lost its mover, by the
+    /// shown engine's evals before and after it (less than 0: gained), and
+    /// the line the engine preferred. Nothing for its own choice, a setup,
+    /// or without both evals.
+    fn drop_of(&self, id: NodeId) -> Option<(f64, &AnalysisLine)> {
         let node = &self.tree[id];
         let parent = node.parent()?;
-        if self.tree.setup_due(parent) || node.annotation().glyphs.iter().any(|g| g.symbol().is_some()) {
+        if self.tree.setup_due(parent) {
             return None;
         }
         let line = self.shown_eval(parent)?;
@@ -2945,9 +2995,7 @@ impl Session {
         if line.pv.first().is_some_and(|t| same_move(&self.tree, parent, &t.notation, id)) {
             return None;
         }
-        let &(_, glyph) = (MARK_DROPS.iter().find(|(d, _)| drop >= *d))
-            .or_else(|| MARK_GAINS.iter().find(|(g, _)| -drop >= *g))?;
-        Some((glyph, line))
+        Some((drop, line))
     }
 
     /// Adds analysis's marks on the main line to the game: each move's
@@ -3115,6 +3163,7 @@ impl Session {
             }
         }
         self.refresh();
+        self.retro_tree_changed();
         Ok(Vec::new())
     }
 
@@ -3236,8 +3285,9 @@ impl Session {
     /// it doesn't end the game.
     fn full_turn(&self) -> Option<Turn> {
         let tb = self.turn.as_ref().filter(|tb| self.continue_turns && tb.steps_left() == 0)?;
-        // A puzzle's move is checked when it's played, not run into.
-        if self.puzzle.as_ref().is_some_and(|p| p.frontier == self.cursor_node()) {
+        // A puzzle's move, or a try at a mistake, is checked when it's
+        // played, not run into.
+        if self.puzzle.as_ref().is_some_and(|p| p.frontier == self.cursor_node()) || self.at_mistake() {
             return None;
         }
         let turn = tb.clone().finish().ok()?;
@@ -3497,7 +3547,9 @@ impl Session {
         }
         let (mover, ply, parent) = (turn.start.side_to_move(), self.cursor, self.cursor_node());
         if plan || !self.plays_live() || self.server_game() {
+            let known = self.tree[parent].children().len();
             let node = self.tree.add_turn(parent, turn).map_err(ApiError::illegal)?;
+            let new = self.tree[parent].children().len() > known;
             if !plan && self.plays_live() {
                 self.send(node);
             }
@@ -3505,6 +3557,7 @@ impl Session {
             if !plan {
                 self.check_puzzle_move(parent, node);
             }
+            self.check_retro_move(parent, node, new);
             return Ok(());
         }
         if self.clock_move(Instant::now()) {
@@ -3522,6 +3575,7 @@ impl Session {
         let node = self.cursor_node();
         self.turn.is_none()
             && self.puzzle.is_none()
+            && !self.concealed()
             && (self.matchup.is_none() || self.live_result().is_some())
             && !self.tree.setup_due(node)
             && !self.tree[node].is_terminal()
@@ -3873,13 +3927,15 @@ impl Session {
             shown_source: self.view_source(),
             db_id: self.db_id,
             puzzle: self.puzzle_view(),
+            retro: self.retro_view(),
+            mistakes: self.mistake_counts(),
             analysis_options: self.analysis.as_ref().map(|a| a.options.clone()).unwrap_or_default(),
             analysis_allowed: self.analysis_allowed(),
             record_evals,
             record_chances,
             stuck: self.stuck(),
-            stored_analysis: self.shown_eval(self.cursor_node()).cloned(),
-            prior_analysis: self.prior_analysis(),
+            stored_analysis: self.shown_eval(self.cursor_node()).filter(|_| !self.concealed()).cloned(),
+            prior_analysis: self.prior_analysis().filter(|_| !self.concealed()),
             sweep: self.sweep_view(),
             test_game: self.test_game.clone(),
         }
@@ -3888,37 +3944,54 @@ impl Session {
     /// The game tree in display order, as the record format writes it.
     fn tree_view(&self) -> Vec<MoveNodeView> {
         let mut out = Vec::new();
-        self.tree_view_from(GameTree::ROOT, 0, &mut out);
+        self.tree_view_from(GameTree::ROOT, 0, &self.retro_hidden(), &mut out);
         out
     }
 
     /// Adds the moves after `node` on its line, each followed by the
-    /// variations that replace it.
-    fn tree_view_from(&self, mut node: NodeId, depth: usize, out: &mut Vec<MoveNodeView>) {
+    /// variations that replace it. Those `hidden` may hold an answer the
+    /// user is looking for, so only one being shown is listed.
+    fn tree_view_from(
+        &self,
+        mut node: NodeId,
+        depth: usize,
+        hidden: &retro::Hidden,
+        out: &mut Vec<MoveNodeView>,
+    ) {
         let tree = &self.tree;
+        let shown = |n: NodeId| self.line[..=self.cursor].contains(&n);
         loop {
             let children = tree[node].children();
             if tree[node].result().is_some() {
                 // After the game's end, every move is a continuation.
-                for &c in children {
-                    self.variation_view(c, depth + 1, out);
+                for &c in children.iter().filter(|&&c| !hidden.beside(node) || shown(c)) {
+                    self.variation_view(c, depth + 1, hidden, out);
                 }
                 return;
             }
             let Some(&main) = children.first() else { return };
-            out.push(self.node_view(main, depth));
+            out.push(self.node_view(main, depth, hidden));
             for &v in &children[1..] {
-                self.variation_view(v, depth + 1, out);
+                if hidden.beside(main) && !shown(v) {
+                    continue;
+                }
+                self.variation_view(v, depth + 1, hidden, out);
             }
             node = main;
         }
     }
 
-    fn variation_view(&self, first: NodeId, depth: usize, out: &mut Vec<MoveNodeView>) {
+    fn variation_view(
+        &self,
+        first: NodeId,
+        depth: usize,
+        hidden: &retro::Hidden,
+        out: &mut Vec<MoveNodeView>,
+    ) {
         let start = out.len();
-        out.push(self.node_view(first, depth));
+        out.push(self.node_view(first, depth, hidden));
         out[start].starts_variation = true;
-        self.tree_view_from(first, depth, out);
+        self.tree_view_from(first, depth, hidden, out);
         let rest = (out.len() - start - 1) as u32;
         out[start].collapsible = rest > 0;
         // A folded variation still opens while the board shows a move inside it.
@@ -3936,7 +4009,8 @@ impl Session {
         self.tree.path(id)[1..].iter().map(|&n| self.tree[n].annotation().elapsed()).sum()
     }
 
-    fn node_view(&self, id: NodeId, depth: usize) -> MoveNodeView {
+    fn node_view(&self, id: NodeId, depth: usize, hidden: &retro::Hidden) -> MoveNodeView {
+        let hidden = hidden.beside(id);
         let node = &self.tree[id];
         let annotation = node.annotation();
         MoveNodeView {
@@ -3960,10 +4034,10 @@ impl Session {
             eval: self.shown_eval(id).and_then(|l| l.eval),
             mark: self.judge_move(id).map(|(glyph, line)| MoveMark {
                 glyph: glyph.to_string(),
-                best: line.pv.first().map(|t| t.notation.clone()),
+                best: line.pv.first().filter(|_| !hidden).map(|t| t.notation.clone()),
                 provisional: self.mark_provisional(id),
                 eval: line.eval,
-                line: if is_gain(glyph) || self.has_child_move(line.node, line.pv.first()) {
+                line: if hidden || is_gain(glyph) || self.has_child_move(line.node, line.pv.first()) {
                     Vec::new()
                 } else {
                     line.pv.iter().take(ANNOTATED_TURNS).cloned().collect()
@@ -6410,8 +6484,225 @@ mod tests {
         s
     }
 
+    use crate::dto::{RetroAction, RetroStatus, RetroView};
+
     fn mark_of(s: &Session) -> Option<MoveMark> {
         s.view().tree[2].mark.clone()
+    }
+
+    /// `SAMPLE` learning from gold's 2g, a mistake where `Ee2n` was better,
+    /// with engine `e` to judge the tries but none analysing.
+    fn learning() -> (Session, NodeId, NodeId) {
+        let mut s = judged(0, -300, "Ee2n");
+        s.set_engine_author("e", "E 1".into());
+        s.set_analysis(None).unwrap();
+        let line = s.tree.main_line();
+        assert_eq!(s.view().mistakes, [1, 0]);
+        let judge = AnalysisEngine { id: "e".into(), name: "E".into(), options: vec![] };
+        s.start_retro(Color::Gold, Some(judge)).unwrap();
+        (s, line[2], line[3])
+    }
+
+    fn retro(s: &Session) -> RetroView {
+        s.view().retro.expect("learning")
+    }
+
+    fn play_at(s: &mut Session, from: &str, to: &str) {
+        s.try_step(sq(from), sq(to)).unwrap();
+        s.commit_turn(false).unwrap();
+    }
+
+    /// Ends the search wanted now, from gold's side.
+    fn probed(s: &mut Session, value: i32) -> Probe {
+        let t = s.analysis_target().expect("a search");
+        let probe = t.probe.expect("one judging a move");
+        let line = AnalysisLine {
+            node: t.node,
+            depth: None,
+            eval: Some(Eval::CentiRabbits { value, chance: None }),
+            pv: vec![],
+            nodes: None,
+            time_ms: Some(300),
+            runner_up_lead: None,
+        };
+        s.retro_searched(s.generation(), "e", probe, Some(&line));
+        probe
+    }
+
+    #[test]
+    fn learning_asks_for_a_better_move_and_keeps_the_answer_back() {
+        let (mut s, before, played) = learning();
+        let v = s.view();
+        let r = v.retro.clone().unwrap();
+        assert_eq!((r.status, r.position, r.at_position), (RetroStatus::Find, Some(before), true));
+        assert_eq!((r.done, r.total), (0, 1));
+        assert_eq!(r.played.unwrap().label, "2g");
+        assert!(r.choice.is_none() && v.stored_analysis.is_none());
+        let mark = v.tree[2].mark.clone().expect("still marked");
+        assert!(mark.best.is_none() && mark.line.is_empty());
+        // The answer as a variation (from "Add marks") isn't listed either.
+        s.tree.add_notation(before, "Ee2n").unwrap();
+        // Nor is any other variation, whoever it's from, or another mark's line.
+        s.tree.add_notation(played, "ha7s").unwrap();
+        let line = s.tree.main_line();
+        for (node, value, pv) in [(line[3], -300, "hh7s"), (line[4], 300, "")] {
+            let turn = PvTurn { label: "".into(), notation: pv.into(), steps: None };
+            let found = AnalysisLine {
+                node,
+                depth: None,
+                eval: Some(Eval::CentiRabbits { value, chance: None }),
+                pv: if pv.is_empty() { vec![] } else { vec![turn] },
+                nodes: None,
+                time_ms: Some(5000),
+                runner_up_lead: None,
+            };
+            s.evals.get_mut("E 1").unwrap().insert(node, found);
+        }
+        let tree = s.view().tree;
+        assert!(tree.iter().all(|m| m.depth == 0));
+        let other = tree[3].mark.as_ref().expect("silver's 2s is marked too");
+        assert!(other.best.is_none() && other.line.is_empty());
+        // On the move played, the line from before it would give it away.
+        s.goto_node(played).unwrap();
+        assert!(s.view().prior_analysis.is_none() && !retro(&s).at_position);
+        s.retro_action(RetroAction::Resume).unwrap();
+        assert!(retro(&s).at_position);
+        // The engine's choice is right at once, and everything is shown.
+        play_at(&mut s, "e2", "e3");
+        let v = s.view();
+        let r = v.retro.unwrap();
+        assert_eq!((r.status, r.done, r.total), (RetroStatus::Right, 1, 1));
+        assert_eq!(r.choice.unwrap().notation, "Ee2n");
+        assert!(v.prior_analysis.is_some_and(|p| p.agrees) && v.tree.iter().any(|m| m.depth == 1));
+        assert!(v.tree.iter().any(|m| m.notation == "ha7s"), "the other variations are back");
+        assert!(v.tree.iter().filter_map(|m| m.mark.as_ref()).any(|m| m.best.as_deref() == Some("hh7s")));
+        s.retro_action(RetroAction::Next).unwrap();
+        assert_eq!(retro(&s).status, RetroStatus::Done);
+        s.retro_action(RetroAction::Again).unwrap();
+        assert_eq!((retro(&s).status, retro(&s).done), (RetroStatus::Find, 0));
+        s.retro_action(RetroAction::OtherSide).unwrap();
+        let r = retro(&s);
+        assert_eq!((r.side, r.status, r.total), (Color::Silver, RetroStatus::Find, 1));
+        s.retro_action(RetroAction::Close).unwrap();
+        assert!(s.view().retro.is_none() && s.analysis_engine().is_none(), "its engine stops");
+    }
+
+    #[test]
+    fn a_try_is_judged_against_the_engines_choice() {
+        let (mut s, before, _) = learning();
+        let moves = s.tree[before].children().len();
+        play_at(&mut s, "a2", "a3");
+        assert_eq!(retro(&s).status, RetroStatus::Checking);
+        // The choice's position, the same side to move as after the try.
+        let t = s.analysis_target().unwrap();
+        assert_eq!((t.moves.len(), t.moves[2].as_str(), t.time), (3, "Ee2n", Some(retro::SEARCH_TIME)));
+        probed(&mut s, -100);
+        assert_eq!(s.analysis_target().unwrap().moves[2], "Ha2n");
+        // Well below it: wrong, and taken out again.
+        probed(&mut s, -200);
+        let r = retro(&s);
+        assert_eq!((r.status, r.unchecked, r.at_position), (RetroStatus::Wrong, false, true));
+        assert_eq!(r.last_try.unwrap().notation, "Ha2n");
+        assert_eq!(s.tree[before].children().len(), moves);
+        // Nearly as good: right, though it's below the eval before the move.
+        play_at(&mut s, "b2", "b3");
+        probed(&mut s, -110);
+        assert_eq!(retro(&s).status, RetroStatus::Right);
+        let node = s.cursor_node();
+        assert!(s.shown_eval(node).is_some(), "its eval is kept");
+        assert_eq!(s.tree[before].children().len(), moves + 1);
+    }
+
+    #[test]
+    fn the_move_played_is_wrong_at_once_and_stays() {
+        let (mut s, before, played) = learning();
+        for (from, to) in [("e2", "e3"), ("e3", "e4"), ("e4", "e5"), ("e5", "f5")] {
+            s.try_step(sq(from), sq(to)).unwrap();
+        }
+        // The next step must not run into the reply.
+        s.set_continue_turns(true);
+        assert!(s.try_step(sq("a7"), sq("a6")).is_err());
+        s.commit_turn(false).unwrap();
+        assert_eq!(retro(&s).status, RetroStatus::Wrong);
+        assert!(s.tree.contains(played) && s.cursor_node() == before);
+    }
+
+    #[test]
+    fn without_an_engine_only_the_choice_is_right() {
+        let (mut s, _, _) = learning();
+        s.retro_engine_failed("e");
+        assert!(s.analysis_engine().is_none() && s.analysis_target().is_none());
+        play_at(&mut s, "a2", "a3");
+        assert_eq!((retro(&s).status, retro(&s).unchecked), (RetroStatus::Wrong, true));
+        play_at(&mut s, "e2", "e3");
+        assert_eq!(retro(&s).status, RetroStatus::Right);
+        // One failing while a try waits.
+        let (mut s, _, _) = learning();
+        play_at(&mut s, "a2", "a3");
+        s.retro_engine_failed("e");
+        assert_eq!((retro(&s).status, retro(&s).unchecked), (RetroStatus::Wrong, true));
+    }
+
+    #[test]
+    fn the_answer_is_added_and_marks_in_the_game_change_nothing() {
+        let mut s = judged(0, -300, "Ee2n");
+        s.annotate_game().unwrap();
+        assert!(s.view().tree[2].mark.is_none());
+        assert_eq!(s.view().mistakes, [1, 0]);
+        s.start_retro(Color::Gold, None).unwrap();
+        s.retro_action(RetroAction::Answer).unwrap();
+        let r = retro(&s);
+        assert_eq!((r.status, r.done), (RetroStatus::Shown, 1));
+        assert_eq!(s.tree[s.cursor_node()].mv().unwrap().notation(), "Ee2n");
+        assert!(s.retro_action(RetroAction::Answer).is_err(), "it's shown");
+        // Free to explore from there.
+        assert_eq!(s.analysis_target().unwrap().node, s.cursor_node());
+        play_at(&mut s, "a7", "a6");
+        assert_eq!(retro(&s).status, RetroStatus::Shown);
+    }
+
+    #[test]
+    fn a_move_that_holds_up_is_let_off() {
+        let quick = |s: &mut Session| {
+            for lines in s.evals.values_mut() {
+                lines.values_mut().for_each(|l| l.time_ms = Some(200));
+            }
+        };
+        let (mut s, _, played) = learning();
+        assert_eq!(probed(&mut s, -100), Probe { mistake: played, kind: retro::ProbeKind::Choice });
+        assert!(s.analysis_target().is_none(), "it had more search than a check would get");
+        quick(&mut s);
+        assert_eq!(probed(&mut s, -105).kind, retro::ProbeKind::Played);
+        let r = retro(&s);
+        assert_eq!((r.status, r.solving, r.total), (RetroStatus::Fine, false, 0));
+        s.retro_action(RetroAction::Next).unwrap();
+        assert_eq!(retro(&s).status, RetroStatus::Done);
+        // Not once the user has begun on it.
+        let (mut s, _, _) = learning();
+        quick(&mut s);
+        s.try_step(sq("a2"), sq("a3")).unwrap();
+        probed(&mut s, -100);
+        probed(&mut s, -105);
+        assert_eq!(retro(&s).status, RetroStatus::Find);
+    }
+
+    #[test]
+    fn deleting_moves_and_new_games_end_what_they_take_away() {
+        let (mut s, _, played) = learning();
+        play_at(&mut s, "a2", "a3");
+        let tried = s.cursor_node();
+        s.delete_from(tried).unwrap();
+        assert_eq!(retro(&s).status, RetroStatus::Find);
+        play_at(&mut s, "a2", "a3");
+        s.retro_action(RetroAction::Skip).unwrap();
+        assert!(!s.tree.contains(s.tree[played].children()[0]) || retro(&s).status == RetroStatus::Done);
+        s.retro_action(RetroAction::Again).unwrap();
+        s.delete_from(played).unwrap();
+        assert_eq!((retro(&s).status, retro(&s).total), (RetroStatus::Done, 0));
+        s.new_game();
+        assert!(s.view().retro.is_none());
+        s.start_match([Player::Human, Player::Human], [None, None], false);
+        assert!(s.start_retro(Color::Gold, None).is_err(), "still being played");
     }
 
     #[test]

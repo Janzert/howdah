@@ -17,6 +17,7 @@ import type { PlayersView } from "./PlayersView";
 import type { PositionView } from "./PositionView";
 import type { PriorAnalysis } from "./PriorAnalysis";
 import type { PuzzleView } from "./PuzzleView";
+import type { RetroView } from "./RetroView";
 import type { RunEnd } from "./RunEnd";
 import type { StartSetupView } from "./StartSetupView";
 import type { SweepView } from "./SweepView";
@@ -29,6 +30,15 @@ export type SessionView = {
  * The puzzle being solved, if the game is one.
  */
 puzzle: PuzzleView | null, 
+/**
+ * Learning from a side's mistakes, while that's open.
+ */
+retro: RetroView | null, 
+/**
+ * How many mistakes gold and silver could learn from by the shown
+ * analysis; 0 where that isn't offered.
+ */
+mistakes: [number, number], 
 /**
  * The line being shown, one entry per move.
  */

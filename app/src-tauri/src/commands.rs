@@ -12,9 +12,9 @@ use crate::dto::{
     EngineOutput, EngineSpec, ExplorerView, GameCommentView, GameroomGames, GameroomStatus, LibraryFilter,
     LibraryPageView, MatchSpec, MoveReplay, NewTestSpec, PastGameView, PlayerGamesView, PlayerMatchView,
     PlayerProfileView, PlayerRecordView, PositionCheck, PositionSpec, PositionView, PostalGameView,
-    PuzzleGroupView, RatingPointView, ServerBotsView, SessionId, SessionView, SetupStatsView, SpsaStepView,
-    StartedBotView, StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView, UpdateView,
-    WatchView,
+    PuzzleGroupView, RatingPointView, RetroAction, ServerBotsView, SessionId, SessionView, SetupStatsView,
+    SpsaStepView, StartedBotView, StepTarget, SystemClock, TestDetailView, TestView, TourneyStatusView,
+    UpdateView, WatchView,
 };
 use crate::library::SetupGroupSpec;
 
@@ -427,6 +427,21 @@ pub fn focus_sweep(state: State<Backend>, session: SessionId, node: NodeId) -> R
 #[tauri::command]
 pub fn stop_sweep(state: State<Backend>, session: SessionId) -> Result<(), ApiError> {
     state.stop_sweep(session)
+}
+
+#[tauri::command]
+pub fn start_retro(
+    state: State<Backend>,
+    session: SessionId,
+    side: Color,
+    engine_id: Option<String>,
+) -> Result<(), ApiError> {
+    state.start_retro(session, side, engine_id.as_deref())
+}
+
+#[tauri::command]
+pub fn retro_action(state: State<Backend>, session: SessionId, action: RetroAction) -> Result<(), ApiError> {
+    state.retro_action(session, action)
 }
 
 #[tauri::command]

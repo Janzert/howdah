@@ -2,7 +2,8 @@
   // The move that produced the shown position: a faint path per moved piece
   // (dashed for enemy pieces that were pushed or pulled) and a ghost of each
   // piece captured on a trap. Drawn under the pieces. With `pv`, an engine's
-  // next move instead, in the engine color and without ghosts.
+  // next move instead, in the engine color and without ghosts; with
+  // `mistake`, a move to improve on, in red and without ghosts.
   import type { LastMoveView, Square } from '../types';
   import { SQ, squareXY } from '../geometry';
   import { CAPTURED_DEFAULTS, type Theme } from '../theme';
@@ -14,7 +15,8 @@
     theme,
     flipped,
     pv = false,
-  }: { lastMove: LastMoveView; theme: Theme; flipped: boolean; pv?: boolean } = $props();
+    mistake = false,
+  }: { lastMove: LastMoveView; theme: Theme; flipped: boolean; pv?: boolean; mistake?: boolean } = $props();
 
   const drawn = $derived(lastMoveTrails(lastMove));
   const ghost = $derived({ ...CAPTURED_DEFAULTS, ...theme.ui.captured });
@@ -57,12 +59,12 @@
 </script>
 
 <g
-  class={pv ? 'pv-move' : 'last-move'}
+  class={mistake ? 'mistake-move' : pv ? 'pv-move' : 'last-move'}
   aria-hidden="true"
   style:--ghost-opacity={ghost.opacity}
   style:--ghost-grayscale={ghost.grayscale}
 >
-  {#each pv ? [] : drawn.captured as c (c.square)}
+  {#each pv || mistake ? [] : drawn.captured as c (c.square)}
     {@const p = squareXY(c.square, flipped)}
     <g class="ghost" transform="translate({p.x}, {p.y})">
       <PieceGlyph piece={c.piece} {theme} {flipped} />
@@ -79,7 +81,8 @@
 
 <style>
   .last-move,
-  .pv-move {
+  .pv-move,
+  .mistake-move {
     pointer-events: none;
   }
   .ghost {
@@ -97,6 +100,10 @@
   }
   .pv-move .trail.displaced {
     --c: var(--pv-move-displaced);
+  }
+  .mistake-move .trail,
+  .mistake-move .trail.displaced {
+    --c: var(--mistake-move);
   }
   polyline {
     fill: none;
