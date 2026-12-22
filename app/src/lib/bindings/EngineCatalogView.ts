@@ -10,4 +10,8 @@ export type EngineCatalogView = {
 /**
  * This computer's platform, as manifests name it (`linux-x86_64`).
  */
-platform: string, manifests: Array<ManifestView>, suggested: Array<SuggestedEngine>, };
+platform: string, manifests: Array<ManifestView>, suggested: Array<SuggestedEngine>, 
+/**
+ * The engines (by id) whose downloaded files go when they're deleted.
+ */
+withFiles: Array<string>, };

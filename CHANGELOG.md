@@ -28,6 +28,8 @@ young).
 
 - *Home* offers Sharp and Clew to start with when there are no engines.
   OpFor is still there to download in *Engines*.
+- Deleting a downloaded engine asks plainly, with a Cancel button, and
+  says whether its files go too.
 - An engine's settings page says when it has unsaved changes, and its
   Save button stays in view however many options there are. Changes left
   unsaved by going to another page are still there on coming back.

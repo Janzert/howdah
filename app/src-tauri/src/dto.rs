@@ -947,6 +947,8 @@ pub struct EngineCatalogView {
     pub platform: String,
     pub manifests: Vec<ManifestView>,
     pub suggested: Vec<SuggestedEngine>,
+    /// The engines (by id) whose downloaded files go when they're deleted.
+    pub with_files: Vec<String>,
 }
 
 /// An engine Howdah suggests, by the URL of its newest manifest.

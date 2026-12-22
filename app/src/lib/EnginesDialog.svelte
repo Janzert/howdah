@@ -64,8 +64,8 @@
   /** After an update: the new engine, and the earlier ones from the same
    * manifest, which stay installed until the user removes them. */
   let updated = $state<{ manifest: string; engine: EngineSpec; earlier: EngineSpec[] } | null>(null);
-  /** The installed engine whose Delete was clicked once; the second click
-   * deletes it and its files. */
+  /** The installed engine whose Delete was clicked, until it's confirmed
+   * or cancelled. */
   let confirmDelete = $state<string | null>(null);
   let adding = $state(false);
   let manifestUrl = $state('');
@@ -263,13 +263,14 @@
     }
   }
 
+  /** Deletes `e`; an installed one asks first, since its files may go too
+   * and a "latest release" manifest may not offer that version again. */
+  function askRemove(e: EngineSpec) {
+    if (e.installed) confirmDelete = e.id;
+    else void remove(e);
+  }
+
   async function remove(e: EngineSpec) {
-    // An installed engine's files go too, and a "latest release" manifest
-    // may not offer that version again: ask twice.
-    if (e.installed && confirmDelete !== e.id) {
-      confirmDelete = e.id;
-      return;
-    }
     confirmDelete = null;
     if (updated) updated.earlier = updated.earlier.filter((x) => x.id !== e.id);
     await act(e.id, () => api.deleteEngine(e.id));
@@ -329,13 +330,25 @@
             >
             <code>{[e.program, ...e.args].join(' ')}</code>
           </div>
-          <button onclick={() => edit(e)}>Edit</button>
-          <button
-            onclick={() => remove(e)}
-            onblur={() => confirmDelete === e.id && (confirmDelete = null)}
-            title={e.installed ? 'Remove this engine and its downloaded files' : 'Remove this engine from the list'}
-            >{confirmDelete === e.id ? 'Delete files too?' : 'Delete'}</button
-          >
+          {#if confirmDelete === e.id}
+            <span class="desc" role="status"
+              >{catalog?.withFiles.includes(e.id)
+                ? 'Delete it and its downloaded files?'
+                : 'Remove it from the list? Its files stay.'}</span
+            >
+            <button {@attach (b) => b.focus()} onclick={() => (confirmDelete = null)}>Cancel</button>
+            <button class="danger" onclick={() => remove(e)}
+              >{catalog?.withFiles.includes(e.id) ? 'Delete' : 'Remove'}</button
+            >
+          {:else}
+            <button onclick={() => edit(e)}>Edit</button>
+            <button
+              onclick={() => askRemove(e)}
+              title={catalog?.withFiles.includes(e.id)
+                ? 'Delete this engine and its downloaded files'
+                : 'Remove this engine from the list'}>Delete</button
+            >
+          {/if}
         </li>
       {/each}
     </ul>
@@ -488,6 +501,9 @@
     gap: 6px;
     padding: 6px 0;
     border-bottom: 1px solid var(--border);
+  }
+  .danger {
+    color: var(--warn);
   }
   .notice .desc {
     flex: 1;

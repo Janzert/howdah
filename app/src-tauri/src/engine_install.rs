@@ -58,17 +58,20 @@ impl EngineCatalog {
         EngineCatalog { path, root, entries, http: None }
     }
 
+    /// The directory [`Self::remove_files`] would delete with `engine`.
+    fn own_files(&self, engine: &EngineSpec, remaining: &[EngineSpec]) -> Option<PathBuf> {
+        let i = engine.installed.as_ref()?;
+        let dir = self.root.join(dir_name(&i.manifest)).join(dir_name(&i.version));
+        let inside = |e: &EngineSpec| Path::new(&e.program).starts_with(&dir);
+        (inside(engine) && !remaining.iter().any(inside) && dir.exists()).then_some(dir)
+    }
+
     /// Deletes the files installed for `engine` (its version's directory),
     /// unless one of the `remaining` engines still runs from there. Engines
     /// not installed from a manifest, or whose program lies elsewhere, are
     /// left alone.
     pub fn remove_files(&self, engine: &EngineSpec, remaining: &[EngineSpec]) -> Result<(), ApiError> {
-        let Some(i) = &engine.installed else { return Ok(()) };
-        let dir = self.root.join(dir_name(&i.manifest)).join(dir_name(&i.version));
-        let inside = |e: &EngineSpec| Path::new(&e.program).starts_with(&dir);
-        if !inside(engine) || remaining.iter().any(inside) || !dir.exists() {
-            return Ok(());
-        }
+        let Some(dir) = self.own_files(engine, remaining) else { return Ok(()) };
         std::fs::remove_dir_all(&dir)
             .map_err(|e| ApiError::state(format!("couldn't delete {}: {e}", dir.display())))?;
         // The manifest's directory too, once no version is left in it.
@@ -87,7 +90,15 @@ impl EngineCatalog {
             .filter(|(_, url, _)| !self.entries.iter().any(|e| e.source.as_deref() == Some(*url)))
             .map(|&(name, url, starter)| SuggestedEngine { name: name.into(), url: url.into(), starter })
             .collect();
-        EngineCatalogView { platform: platform(), manifests, suggested }
+        let with_files = engines
+            .iter()
+            .filter(|e| {
+                let others: Vec<_> = engines.iter().filter(|o| o.id != e.id).cloned().collect();
+                self.own_files(e, &others).is_some()
+            })
+            .map(|e| e.id.clone())
+            .collect();
+        EngineCatalogView { platform: platform(), manifests, suggested, with_files }
     }
 
     fn manifest(&self, id: &str) -> Result<&Entry, ApiError> {
@@ -695,6 +706,10 @@ mod tests {
             std::fs::create_dir_all(dir(v)).unwrap();
             std::fs::write(dir(v).join("bot"), "").unwrap();
         }
+        // The view says whose files would go: not a program from elsewhere.
+        let mut outside = engine("3.0");
+        outside.program = tmp.path().join("bot").display().to_string();
+        assert_eq!(catalog.view(&[engine("1.0"), engine("2.0"), outside]).with_files, ["1.0", "2.0"]);
         // Another entry still runs 1.0 from there: kept.
         catalog.remove_files(&engine("1.0"), &[engine("1.0")]).unwrap();
         assert!(dir("1.0").exists());
