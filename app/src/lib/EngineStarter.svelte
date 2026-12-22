@@ -66,7 +66,7 @@
     onChanged();
   }
 
-  const names = $derived(suggested.map((s) => s.name).join(' and '));
+  const names = $derived(new Intl.ListFormat('en').format(suggested.map((s) => s.name)));
 </script>
 
 {#if needed && suggested.length > 0}
