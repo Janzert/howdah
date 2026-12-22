@@ -27,6 +27,10 @@ young).
   their clocks and descriptions still say so. Howdah has read them all
   as adding none since 0.8.0, so a game or test spec saved by those
   versions with two fields now reads as 100%.
+- An engine installed from a manifest is started in the directory its
+  download was unpacked into, as the manifest format says, rather than
+  the program's own, so a manifest's arguments can name files that come
+  with it.
 - The percent is always written out (`2m/5m/100`, `2m/5m/0`) in games
   Howdah saves and tests it makes. Creating a game on arimaa.com, or
   inviting a player to one, always sends it too, so the server plays the

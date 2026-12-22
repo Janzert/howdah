@@ -247,12 +247,12 @@ pub async fn install(
     let bytes = fetch(&http, &download.url, MAX_DOWNLOAD_BYTES).await?;
     // Unpacking writes many files; keep it off the async threads.
     let dir = version_dir(&root, &manifest);
-    let download2 = download.clone();
-    let program = tokio::task::spawn_blocking(move || unpack_verified(&bytes, &download2, &dir))
+    let (dir2, download2) = (dir.clone(), download.clone());
+    let program = tokio::task::spawn_blocking(move || unpack_verified(&bytes, &download2, &dir2))
         .await
         .map_err(|e| ApiError::state(format!("installing stopped: {e}")))??;
     let mut registry = lock(registry);
-    register(&mut registry, &manifest, &download, &program)
+    register(&mut registry, &manifest, &download, &dir, &program)
 }
 
 /// `<root>/<id>/<version>`, with both made safe as directory names.
@@ -273,11 +273,13 @@ fn dir_name(s: &str) -> String {
 /// (keeping its id, name and options). A new engine takes the options of
 /// the newest one installed from the same manifest, and is named with its
 /// version appended if another engine has the manifest's name; the user
-/// can rename it.
+/// can rename it. It's started in `dir`, where its download was unpacked,
+/// as the manifest format says, so its arguments can name files there.
 fn register(
     registry: &mut EngineRegistry,
     manifest: &Manifest,
     download: &Download,
+    dir: &Path,
     program: &Path,
 ) -> Result<EngineSpec, ApiError> {
     let installed = InstalledFrom { manifest: manifest.id.clone(), version: manifest.version.clone() };
@@ -296,7 +298,7 @@ fn register(
         name,
         program: program.display().to_string(),
         args: manifest.args_for(download).to_vec(),
-        working_dir: program.parent().map(|d| d.display().to_string()),
+        working_dir: Some(dir.display().to_string()),
         options: same.or(earlier).map(|e| e.options.clone()).unwrap_or_default(),
         installed: Some(installed),
     };
@@ -622,18 +624,29 @@ mod tests {
         let mut registry = EngineRegistry::load(tmp.path().join("engines.json"));
         let m1 = manifest("1.0");
         let d = m1.download().unwrap().clone();
-        let first = register(&mut registry, &m1, &d, &tmp.path().join("bot/1.0/bot")).unwrap();
+        let first =
+            register(&mut registry, &m1, &d, &tmp.path().join("bot/1.0"), &tmp.path().join("bot/1.0/x/bot"))
+                .unwrap();
         assert_eq!((first.name.as_str(), &first.args[..]), ("Bot", &["aei".to_string()][..]));
         assert_eq!(first.working_dir.as_deref(), Some(tmp.path().join("bot/1.0").to_str().unwrap()));
         // The user sets an option; a reinstall of 1.0 keeps the entry.
         let mut edited = first.clone();
         edited.options = vec![crate::dto::EngineOption { name: "hash".into(), value: "64".into() }];
         registry.save(edited).unwrap();
-        let again = register(&mut registry, &m1, &d, &tmp.path().join("bot/1.0/bot")).unwrap();
+        let again =
+            register(&mut registry, &m1, &d, &tmp.path().join("bot/1.0"), &tmp.path().join("bot/1.0/x/bot"))
+                .unwrap();
         assert_eq!((again.id.as_str(), again.options.len()), (first.id.as_str(), 1));
         assert_eq!(registry.list().len(), 1);
         // 2.0 is added beside it, named apart, with the same options.
-        let second = register(&mut registry, &manifest("2.0"), &d, &tmp.path().join("bot/2.0/bot")).unwrap();
+        let second = register(
+            &mut registry,
+            &manifest("2.0"),
+            &d,
+            &tmp.path().join("bot/2.0"),
+            &tmp.path().join("bot/2.0/x/bot"),
+        )
+        .unwrap();
         assert_ne!(second.id, first.id);
         assert_eq!(second.name, "Bot 2.0");
         assert_eq!(second.options.len(), 1);
@@ -646,10 +659,19 @@ mod tests {
         let mut registry = EngineRegistry::load(tmp.path().join("engines.json"));
         let m1 = manifest("1.0");
         let d = m1.download().unwrap().clone();
-        let mut first = register(&mut registry, &m1, &d, &tmp.path().join("bot/1.0/bot")).unwrap();
+        let mut first =
+            register(&mut registry, &m1, &d, &tmp.path().join("bot/1.0"), &tmp.path().join("bot/1.0/x/bot"))
+                .unwrap();
         first.name = "Old bot".into();
         registry.save(first).unwrap();
-        let second = register(&mut registry, &manifest("2.0"), &d, &tmp.path().join("bot/2.0/bot")).unwrap();
+        let second = register(
+            &mut registry,
+            &manifest("2.0"),
+            &d,
+            &tmp.path().join("bot/2.0"),
+            &tmp.path().join("bot/2.0/x/bot"),
+        )
+        .unwrap();
         assert_eq!(second.name, "Bot");
     }
 
