@@ -64,7 +64,7 @@
   /** After an update: the new engine, and the earlier ones from the same
    * manifest, which stay installed until the user removes them. */
   let updated = $state<{ manifest: string; engine: EngineSpec; earlier: EngineSpec[] } | null>(null);
-  /** The installed engine whose Delete was clicked, until it's confirmed
+  /** The engine whose Delete was clicked, until it's confirmed
    * or cancelled. */
   let confirmDelete = $state<string | null>(null);
   let adding = $state(false);
@@ -263,13 +263,6 @@
     }
   }
 
-  /** Deletes `e`; an installed one asks first, since its files may go too
-   * and a "latest release" manifest may not offer that version again. */
-  function askRemove(e: EngineSpec) {
-    if (e.installed) confirmDelete = e.id;
-    else void remove(e);
-  }
-
   async function remove(e: EngineSpec) {
     confirmDelete = null;
     if (updated) updated.earlier = updated.earlier.filter((x) => x.id !== e.id);
@@ -343,7 +336,7 @@
           {:else}
             <button onclick={() => edit(e)}>Edit</button>
             <button
-              onclick={() => askRemove(e)}
+              onclick={() => (confirmDelete = e.id)}
               title={catalog?.withFiles.includes(e.id)
                 ? 'Delete this engine and its downloaded files'
                 : 'Remove this engine from the list'}>Delete</button

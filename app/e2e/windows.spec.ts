@@ -228,3 +228,15 @@ test("an engine's unsaved changes are plain, and kept while elsewhere", async ({
   await expect(page.getByText('Unsaved changes')).toBeHidden();
   await expect(save).toBeDisabled();
 });
+
+test('deleting an engine asks first', async ({ page }) => {
+  await lobby(page);
+  await page.getByRole('navigation', { name: 'Lobby' }).getByRole('button', { name: 'Engines', exact: true }).click();
+  const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Edit' }) });
+  await expect(row.first()).toBeVisible();
+  const count = await row.count();
+  await row.first().getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('Remove it from the list? Its files stay.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row).toHaveCount(count);
+});
