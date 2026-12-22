@@ -1,7 +1,7 @@
 <script lang="ts">
   // Home's first-run card: with no engine but the bundled test engine,
-  // offers the suggested engines (Sharp, OpFor) to download and install
-  // all in one click, as the Engines panel's Download does for each.
+  // offers the suggested engines to start with (Sharp and Clew) to download
+  // and install in one click, as the Engines panel's Download does for each.
   import { onMount } from 'svelte';
   import { api, errorMessage } from './api';
   import type { EngineSpec } from './bindings/EngineSpec';
@@ -26,9 +26,11 @@
   let working = $state<string | null>(null);
   let error = $state<string | null>(null);
 
+  const starters = async () => (await api.engineCatalog()).suggested.filter((s) => s.starter);
+
   onMount(async () => {
     try {
-      suggested = (await api.engineCatalog()).suggested;
+      suggested = await starters();
     } catch {
       suggested = [];
     }
@@ -43,7 +45,7 @@
     await api.installEngine(added.id);
   }
 
-  /** Downloads every suggested engine, one after another; one that fails
+  /** Downloads each of them, one after another; one that fails
    * doesn't stop the others. */
   async function downloadAll() {
     error = null;
@@ -59,7 +61,7 @@
     working = null;
     if (failed.length > 0) error = failed.join('; ');
     try {
-      suggested = (await api.engineCatalog()).suggested;
+      suggested = await starters();
     } catch {
       /* keep the list */
     }

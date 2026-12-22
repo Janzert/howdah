@@ -956,6 +956,8 @@ pub struct EngineCatalogView {
 pub struct SuggestedEngine {
     pub name: String,
     pub url: String,
+    /// Home's first-run card offers it.
+    pub starter: bool,
 }
 
 /// An engine manifest the user added.

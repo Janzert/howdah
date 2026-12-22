@@ -3,4 +3,8 @@
 /**
  * An engine Howdah suggests, by the URL of its newest manifest.
  */
-export type SuggestedEngine = { name: string, url: string, };
+export type SuggestedEngine = { name: string, url: string, 
+/**
+ * Home's first-run card offers it.
+ */
+starter: boolean, };

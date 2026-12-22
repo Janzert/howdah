@@ -838,7 +838,7 @@ plans the engine test and tournament runner.
   - `engine_install.rs`: engine manifests (`howdah_aei::manifest`; plan
     in `docs/ENGINES.md`). `EngineCatalog` keeps the added manifests and
     where each came from in `engine-manifests.json` (config dir) and
-    suggests `SUGGESTED` (Sharp's and OpFor's GitHub
+    suggests `SUGGESTED` (Sharp's, OpFor's and Clew's GitHub
     `releases/latest/download/engine.json`). `install` fetches this
     platform's file (https only, redirects included, size-capped),
     checks its SHA-256, unpacks a bare file, `zip` or `tar.gz` into a
@@ -1718,8 +1718,9 @@ plans the engine test and tournament runner.
     from `app.css`'s `dialog` rule; each component sets only its width.
     `SidePicker.svelte` is the Random/Gold/Silver toggle (arimaa.com's New
     game and Bots). `EngineStarter.svelte` is Home's first-run card: with
-    no engine but the bundled test engine, one Download button for all the
-    catalog's suggested engines (Sharp and OpFor), installed one after
+    no engine but the bundled test engine, one Download button for the
+    catalog's suggested engines marked `starter` (Sharp and Clew; OpFor is
+    on the Engines page only), installed one after
     another. `boardTitle`
     (`lib/windowList.ts`) names a board without players ("Analysis
     board", "Game record", "New board"); the lobby's list shows a loading

@@ -87,10 +87,11 @@ game archive offline. It runs on Windows, Linux and macOS.
 **Engines**
 
 - Play against an engine, or watch two engines play each other.
-- [Sharp](https://github.com/Janzert/arimaasharp) and
-  [OpFor](https://github.com/Janzert/OpFor) can be installed from the
-  Engines panel with a click, and kept up to date there. Any other
-  engine that speaks [AEI](https://github.com/Janzert/AEI) can be added
+- [Sharp](https://github.com/Janzert/arimaasharp),
+  [OpFor](https://github.com/Janzert/OpFor) and
+  [Clew](https://github.com/Janzert/arimaa-clew), a neural network
+  engine with a choice of nets, can be installed from the Engines panel
+  with a click, and kept up to date there. Any other engine that speaks [AEI](https://github.com/Janzert/AEI) can be added
   by its program path or a manifest.
 - Set an engine's options for every game, for one game, or for analysis.
 
@@ -155,7 +156,7 @@ has new versions, and [CHANGELOG.md](CHANGELOG.md) what changed.
 
 - **arimaa.com:** click *arimaa.com* in the sidebar and log in with your
   gameroom account to play, watch, chat or start games.
-- **Play an engine:** install Sharp and OpFor from *Home* (or from
+- **Play an engine:** install Sharp and Clew from *Home* (or any engine from
   *Engines*), then start a *New game* with an engine on one side.
 - **Analyse:** on a board, turn on *Analysis* and pick an engine. It
   follows the position as you step through the game. *Analysis board*

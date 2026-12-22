@@ -210,7 +210,7 @@ user picks. The design:
 - **Adding:** the Engines dialog adds a manifest from a URL or a file.
   Howdah keeps the manifest's contents and where it came from in its own
   config; the file isn't needed again. A short built-in list of known
-  manifest URLs (Sharp's and OpFor's, as GitHub
+  manifest URLs (Sharp's, OpFor's and Clew's, as GitHub
   `releases/latest/download/engine.json`) shows them in the dialog with a
   Download button from the first run.
 - **Installing** (only when the user clicks): fetch this platform's file
@@ -282,3 +282,7 @@ release, and downloads the files back to check them. Run by hand
   needs the VC++ runtime DLLs. There's no macOS x86_64 build: macOS 27 is
   Apple Silicon only.
 - Sharp's workflow is packaging only, with no change to its source.
+- [Clew](https://github.com/Janzert/arimaa-clew) releases the same way,
+  with its nets in the archives and a `net` option that lists them. Its
+  Linux build needs glibc 2.38 or later (Ubuntu 24.04, Debian 13), for
+  ONNX Runtime, and its Windows archive carries the VC++ runtime DLLs.

@@ -19,8 +19,15 @@ young).
   and evals stay hidden while you look. It uses whichever engine's
   analysis is shown.
 
+- [Clew](https://github.com/Janzert/arimaa-clew), an AlphaZero-style
+  engine trained by self-play, is offered beside Sharp and OpFor, to
+  install from *Engines*. Its `net` option picks which of its
+  three neural networks it plays with.
+
 ### Changed
 
+- *Home* offers Sharp and Clew to start with when there are no engines.
+  OpFor is still there to download in *Engines*.
 - An engine's settings page says when it has unsaved changes, and its
   Save button stays in view however many options there are. Changes left
   unsaved by going to another page are still there on coming back.

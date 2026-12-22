@@ -17,11 +17,13 @@ use crate::dto::{
 };
 use crate::engines::EngineRegistry;
 
-/// Manifests offered before the user adds any: the engines Howdah was made
-/// with, at the address of their newest release's manifest.
-pub const SUGGESTED: &[(&str, &str)] = &[
-    ("Sharp", "https://github.com/Janzert/arimaasharp/releases/latest/download/engine.json"),
-    ("OpFor", "https://github.com/Janzert/OpFor/releases/latest/download/engine.json"),
+/// Manifests offered before the user adds any, at the address of their
+/// newest release's manifest, and whether Home's first-run card offers the
+/// engine too (the Engines page offers them all).
+pub const SUGGESTED: &[(&str, &str, bool)] = &[
+    ("Sharp", "https://github.com/Janzert/arimaasharp/releases/latest/download/engine.json", true),
+    ("Clew", "https://github.com/Janzert/arimaa-clew/releases/latest/download/engine.json", true),
+    ("OpFor", "https://github.com/Janzert/OpFor/releases/latest/download/engine.json", false),
 ];
 
 /// Largest manifest and engine file fetched.
@@ -82,8 +84,8 @@ impl EngineCatalog {
         let manifests: Vec<ManifestView> = self.entries.iter().map(|e| manifest_view(e, engines)).collect();
         let suggested = SUGGESTED
             .iter()
-            .filter(|(_, url)| !self.entries.iter().any(|e| e.source.as_deref() == Some(*url)))
-            .map(|(name, url)| SuggestedEngine { name: name.to_string(), url: url.to_string() })
+            .filter(|(_, url, _)| !self.entries.iter().any(|e| e.source.as_deref() == Some(*url)))
+            .map(|&(name, url, starter)| SuggestedEngine { name: name.into(), url: url.into(), starter })
             .collect();
         EngineCatalogView { platform: platform(), manifests, suggested }
     }
