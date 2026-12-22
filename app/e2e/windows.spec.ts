@@ -206,3 +206,25 @@ test('titles say whose move it is, and Next game goes to the other waiting game'
   await expect(second).toHaveTitle(/^Your move/);
   await expect(next(first)).toContainText('1');
 });
+
+test("an engine's unsaved changes are plain, and kept while elsewhere", async ({ page }) => {
+  await lobby(page);
+  const sidebar = page.getByRole('navigation', { name: 'Lobby' });
+  await sidebar.getByRole('button', { name: 'Engines', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit' }).first().click();
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const name = page.getByLabel('Name', { exact: true });
+  const was = await name.inputValue();
+  await expect(save).toBeDisabled();
+  await name.fill(`${was} changed`);
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  await expect(save).toBeEnabled();
+  await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
+  await sidebar.getByRole('button', { name: 'Engines', exact: true }).click();
+  await expect(name).toHaveValue(`${was} changed`);
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  // Changed back, there's nothing to save.
+  await name.fill(was);
+  await expect(page.getByText('Unsaved changes')).toBeHidden();
+  await expect(save).toBeDisabled();
+});

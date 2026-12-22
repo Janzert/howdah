@@ -1,11 +1,38 @@
+<script module lang="ts">
+  import type { InstalledFrom } from './bindings/InstalledFrom';
+
+  /** The engine being edited, as its form has it. */
+  interface Edit {
+    id: string;
+    name: string;
+    program: string;
+    args: string;
+    workingDir: string;
+    /** Values for the options the engine's manifest describes, by name;
+     * empty leaves the engine's default. */
+    values: Record<string, string>;
+    /** The other options, as `name = value` lines. */
+    options: string;
+    /** Kept as it was, so an installed engine stays tied to its manifest. */
+    installed?: InstalledFrom;
+    /** What the form would have saved when it opened, to tell whether
+     * there's anything to save. */
+    original: string;
+  }
+
+  /** Unsaved changes left behind by going elsewhere, shown again when the
+   * engine list next opens in this window. */
+  let left: Edit | null = null;
+</script>
+
 <script lang="ts">
   // The engine list (add, edit, install from a manifest, update, delete):
   // a dialog in a game window, the Engines panel in the lobby window
   // (`panel`).
+  import { onDestroy } from 'svelte';
   import { api, errorMessage } from './api';
   import type { EngineCatalogView } from './bindings/EngineCatalogView';
   import type { EngineSpec } from './bindings/EngineSpec';
-  import type { InstalledFrom } from './bindings/InstalledFrom';
   import type { ManifestView } from './bindings/ManifestView';
   import {
     fieldOptions,
@@ -27,20 +54,7 @@
   let { onChanged, onClose, panel = false }: Props = $props();
 
   let engines = $state<EngineSpec[]>([]);
-  let editing = $state<{
-    id: string;
-    name: string;
-    program: string;
-    args: string;
-    workingDir: string;
-    /** Values for the options the engine's manifest describes, by name;
-     * empty leaves the engine's default. */
-    values: Record<string, string>;
-    /** The other options, as `name = value` lines. */
-    options: string;
-    /** Kept as it was, so an installed engine stays tied to its manifest. */
-    installed?: InstalledFrom;
-  } | null>(null);
+  let editing = $state<Edit | null>(null);
   let catalog = $state<EngineCatalogView | null>(null);
   /** What's being done to a manifest (by id or url), and the last error. */
   let working = $state<string | null>(null);
@@ -61,11 +75,19 @@
   let described = $derived(
     settingOptions(catalog?.manifests.find((m) => m.id === editing?.installed?.manifest)?.options ?? []),
   );
+  let unsaved = $derived(editing != null && JSON.stringify(spec()) !== editing.original);
   let dialog = $state<HTMLDialogElement>();
 
   $effect(() => {
     dialog?.showModal();
-    reload();
+    // The form's fields need the catalog, so an edit left behind waits for it.
+    void reload().then(() => {
+      if (left && !editing) editing = left;
+      left = null;
+    });
+  });
+  onDestroy(() => {
+    if (editing && unsaved) left = $state.snapshot(editing);
   });
 
   async function reload() {
@@ -162,12 +184,12 @@
   function edit(e: EngineSpec | null) {
     status = null;
     if (!e) {
-      editing = { id: '', name: '', program: '', args: '', workingDir: '', values: {}, options: '' };
+      open({ id: '', name: '', program: '', args: '', workingDir: '', values: {}, options: '' });
       return;
     }
     const manifest = catalog?.manifests.find((m) => m.id === e.installed?.manifest);
     const { values, other } = splitOptions(e.options, settingOptions(manifest?.options ?? []));
-    editing = {
+    open({
       id: e.id,
       name: e.name,
       program: e.program,
@@ -176,7 +198,12 @@
       values,
       options: formatOptions(other),
       installed: e.installed,
-    };
+    });
+  }
+
+  function open(form: Omit<Edit, 'original'>) {
+    editing = { ...form, original: '' };
+    editing.original = JSON.stringify(spec());
   }
 
   /** The first field whose value doesn't suit its option, as a message. */
@@ -278,12 +305,14 @@
       are one per line, as <code>name = value</code>, sent with <code>setoption</code> for games and analysis. Sharp and OpFor
       get what analysis needs without any.
     </p>
-    {#if status}<p class:ok={status.ok} class="status">{status.text}</p>{/if}
-    <div class="buttons">
-      <button onclick={test} disabled={busy}>{busy ? 'Testing…' : 'Test'}</button>
-      <span class="spacer"></span>
-      <button onclick={() => (editing = null)}>Cancel</button>
-      <button class="primary" onclick={save}>Save</button>
+    <div class="save-bar">
+      {#if status}<p class:ok={status.ok} class="status" role="status">{status.text}</p>{/if}
+      <div class="buttons">
+        <button onclick={test} disabled={busy}>{busy ? 'Testing…' : 'Test'}</button>
+        <span class="unsaved" role="status">{unsaved ? 'Unsaved changes' : ''}</span>
+        <button onclick={() => (editing = null)}>{unsaved ? 'Cancel' : 'Back'}</button>
+        <button class="primary" onclick={save} disabled={!unsaved}>Save</button>
+      </div>
     </div>
   {:else}
     {#if engines.length === 0}
@@ -522,6 +551,33 @@
   }
   .spacer {
     flex: 1;
+  }
+  /* In view however long the form is, so it's plain that it needs saving. */
+  .save-bar {
+    position: sticky;
+    /* Down over the padding of what scrolls: the dialog's, or below, the
+       lobby's `.content`. */
+    bottom: -18px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .card .save-bar {
+    bottom: -32px;
+  }
+  .save-bar .status {
+    margin: 0 0 8px;
+  }
+  .save-bar .buttons {
+    align-items: center;
+    margin-top: 0;
+  }
+  .unsaved {
+    flex: 1;
+    text-align: right;
+    margin-right: 6px;
+    font-size: 13px;
+    color: var(--warn);
   }
   h3 {
     margin: 16px 0 4px;

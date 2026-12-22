@@ -21,6 +21,9 @@ young).
 
 ### Changed
 
+- An engine's settings page says when it has unsaved changes, and its
+  Save button stays in view however many options there are. Changes left
+  unsaved by going to another page are still there on coming back.
 - An engine with an option that changes which engine it is in effect,
   such as the neural network it plays with, can say so when the option is
   set (AEI's `id`), and Howdah then keeps each one's analysis apart.
