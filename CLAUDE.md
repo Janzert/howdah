@@ -908,7 +908,7 @@ plans the engine test and tournament runner.
     nodes not looked up yet (`take_eval_lookups`) into
     `Session::merge_stored_eval`, sending `game://changed` when that
     adds something. Lines are kept under the engine's author
-    (`engine_author`: its `id name` and `id version`, or the installed
+    (`engine_author`: its latest `id name` and `id version`, or the installed
     release's version when it gives none), which the analysis actor
     reports in `ActorEvent::Started` and the session keeps by engine id
     (`engine_authors`); the database's `local_engines` table remembers

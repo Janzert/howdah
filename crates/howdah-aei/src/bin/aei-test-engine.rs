@@ -3,10 +3,12 @@
 //!
 //! Usage: `aei-test-engine [--mode MODE] [--after N] [--delay-ms MS] [--seed S] [--name NAME] [--until-stop]
 //! [--silent] [--grow-mb MB] [--think-ms MS] [--ignore-quit] [--child-pid-file PATH]
-//! [--stray-ponder]`
+//! [--stray-ponder] [--identity OPTION]`
 //!
 //! `--name` sets the name it gives (`id name`), so it can stand in for an
 //! engine with a `Profile`.
+//! `--identity OPTION` makes that option change which engine it is, as one
+//! picking a net would: set, it sends `id version VALUE`.
 //! It logs each option it's sent (`log option NAME=VALUE`). With
 //! `--until-stop`, every `go` searches until `stop` (as an engine analysing
 //! does), sending `info depth/score/nodes/time/pv` every 20 ms (the time
@@ -84,6 +86,7 @@ struct Options {
     ignore_quit: bool,
     child_pid_file: Option<String>,
     stray_ponder: bool,
+    identity: Option<String>,
 }
 
 fn parse_options() -> Options {
@@ -100,6 +103,7 @@ fn parse_options() -> Options {
         ignore_quit: false,
         child_pid_file: None,
         stray_ponder: false,
+        identity: None,
     };
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut flag = |name: &str| match args.iter().position(|a| a == name) {
@@ -127,6 +131,7 @@ fn parse_options() -> Options {
             "--delay-ms" => o.delay = Duration::from_millis(v.parse().expect("--delay-ms MS")),
             "--seed" => o.seed = v.parse::<u64>().expect("--seed S") | 1,
             "--name" => o.name = v.clone(),
+            "--identity" => o.identity = Some(v.clone()),
             "--grow-mb" => o.grow_mb = v.parse().expect("--grow-mb MB"),
             "--think-ms" => o.think = Duration::from_millis(v.parse().expect("--think-ms MS")),
             "--child-pid-file" => o.child_pid_file = Some(v.clone()),
@@ -279,7 +284,15 @@ fn main() {
                     Err(e) => say(&format!("log Error: bad setposition: {e}")),
                 }
             }
-            "setoption" => say(&option_log(rest)),
+            "setoption" => {
+                say(&option_log(rest));
+                let set = rest.strip_prefix("name ").and_then(|r| r.split_once(" value "));
+                if let Some((name, value)) = set
+                    && opts.identity.as_deref() == Some(name)
+                {
+                    say(&format!("id version {value}"));
+                }
+            }
             "makemove" => {
                 if let Err(e) = state.apply(rest) {
                     say(&format!("log Error: bad makemove {rest:?}: {e}"));

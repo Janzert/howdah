@@ -219,13 +219,7 @@ impl Engine {
                 Some(EngineMessage::ProtocolVersion(v)) => {
                     self.id.protocol_version = v.trim().parse().unwrap_or(0);
                 }
-                Some(EngineMessage::Id { key, value }) => match key.as_str() {
-                    "name" => self.id.name = Some(value),
-                    "author" => self.id.author = Some(value),
-                    "version" => self.id.version = Some(value),
-                    _ => {}
-                },
-                Some(EngineMessage::Log(_)) => {}
+                Some(EngineMessage::Id { .. } | EngineMessage::Log(_)) => {}
                 Some(other) => {
                     return Err(AeiError::Unexpected { expected: "aeiok", got: format!("{other:?}") });
                 }
@@ -233,6 +227,22 @@ impl Engine {
         }
     }
 
+    /// Takes in an `id` line, whenever it comes: an engine that an option
+    /// makes another (a net to play with, say) gives its new identity
+    /// before the next `readyok`.
+    fn learn_id(&mut self, msg: &EngineMessage) {
+        if let EngineMessage::Id { key, value } = msg {
+            let value = Some(value.clone());
+            match key.as_str() {
+                "name" => self.id.name = value,
+                "author" => self.id.author = value,
+                "version" => self.id.version = value,
+                _ => {}
+            }
+        }
+    }
+
+    /// Who the engine says it is, by the last `id` lines it sent.
     pub fn id(&self) -> &EngineId {
         &self.id
     }
@@ -277,7 +287,9 @@ impl Engine {
                 if let Some(t) = &mut self.transcript {
                     t(Direction::FromEngine, &line);
                 }
-                Ok(EngineMessage::parse(&line))
+                let msg = EngineMessage::parse(&line);
+                self.learn_id(&msg);
+                Ok(msg)
             }
             None => Err(AeiError::Exited),
         }

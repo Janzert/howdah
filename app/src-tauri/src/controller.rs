@@ -141,6 +141,12 @@ enum ActorEvent {
         author: String,
         profile: Profile,
     },
+    /// The engine became another one (an option picked its net, say), whose
+    /// evals are kept under `author`. What it says from here on is that
+    /// engine's.
+    Renamed {
+        author: String,
+    },
     BestMove(String),
     Failed(String),
 }
@@ -738,6 +744,8 @@ impl Coordinator {
                 }
                 self.output(side, EngineOutputKind::Status, format!("{name} ready"));
             }
+            // A player's evals aren't kept.
+            ActorEvent::Renamed { .. } => {}
             ActorEvent::BestMove(text) => {
                 let Some(p) = self.pending.take_if(|p| p.request == request) else { return };
                 self.output(side, EngineOutputKind::Status, format!("bestmove {text}"));
@@ -774,6 +782,10 @@ impl Coordinator {
                 }
                 a.log.push(format!("{name} ready"));
                 a.dirty = true;
+            }
+            ActorEvent::Renamed { author } => {
+                lock(&self.session).set_engine_author(&a.engine_id, author);
+                a.renamed();
             }
             ActorEvent::Line(msg) => {
                 let Some(search) = read_search(a.profile, msg) else { return };
@@ -850,6 +862,20 @@ impl Analysis {
             self.kept = keeps.then(HashMap::new);
             self.base = Searched::default();
         }
+    }
+
+    /// The engine is another one now: nothing found or searched so far is
+    /// its own.
+    fn renamed(&mut self) {
+        self.line = None;
+        self.pv_cut = false;
+        self.proven = false;
+        self.kept = self.kept.is_some().then(HashMap::new);
+        self.base = Searched::default();
+        if self.stopping.is_none() {
+            self.set_stop_time();
+        }
+        self.dirty = true;
     }
 
     /// This search's line in all, `elapsed` into it: what the engine had
@@ -1023,11 +1049,8 @@ async fn run_actor(
             return;
         }
     }
-    // An engine that gives no version is told apart by the release it was
-    // installed from.
-    let version = engine.id().version.clone().or_else(|| spec.installed.as_ref().map(|i| i.version.clone()));
-    let author = crate::library::engine_author(engine.id().name.as_deref(), version.as_deref(), &spec.name);
-    report(0, ActorEvent::Started { name: engine.name().to_string(), author, profile });
+    let mut author = author_of(&engine, &spec);
+    report(0, ActorEvent::Started { name: engine.name().to_string(), author: author.clone(), profile });
     // What the engine has been told, or None before its first `newgame`.
     let mut told: Option<Told> = None;
     let mut thinking: Option<u64> = None;
@@ -1037,6 +1060,12 @@ async fn run_actor(
     // When to send `stop` again to a search restarted after a lost `stop`.
     let mut restop: Option<tokio::time::Instant> = None;
     loop {
+        // Before anything the engine says of its next search is read.
+        let now = author_of(&engine, &spec);
+        if now != author {
+            author = now;
+            report(0, ActorEvent::Renamed { author: author.clone() });
+        }
         let first = tokio::select! {
             cmd = cmds.recv() => match cmd {
                 None => {
@@ -1152,6 +1181,15 @@ async fn run_actor(
             }
         }
     }
+}
+
+/// Who `engine`'s evals are kept under, by what it says it is now. An
+/// engine that gives no version is told apart by the release it was
+/// installed from.
+fn author_of(engine: &Engine, spec: &EngineSpec) -> String {
+    let id = engine.id();
+    let version = id.version.as_deref().or(spec.installed.as_ref().map(|i| i.version.as_str()));
+    crate::library::engine_author(id.name.as_deref(), version, &spec.name)
 }
 
 /// Sends the options for `purpose`: for analysis, the profile's (unless the
@@ -1444,6 +1482,10 @@ fn read_search(profile: Profile, msg: EngineMessage) -> Option<Search> {
             }
             out.kind = EngineOutputKind::Log;
             out.text = text;
+        }
+        EngineMessage::Id { key, value } => {
+            out.kind = EngineOutputKind::Log;
+            out.text = format!("id {key} {value}");
         }
         EngineMessage::Unknown(line) => {
             out.kind = EngineOutputKind::Unexpected;
@@ -1806,6 +1848,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_option_can_change_which_engine_it_is() {
+        let (cmds, mut rx) = start_engine(
+            Purpose::Analysis,
+            vec![option("net", "r1")],
+            &["--until-stop", "--identity", "net"],
+        );
+        // The saved options come before the first evals: they're the net's.
+        let seen = collect(&mut rx, |_, e| matches!(e, ActorEvent::Started { .. })).await;
+        let Some((_, ActorEvent::Started { author, .. })) = seen.last() else { unreachable!() };
+        assert_eq!(author, "aei-test-engine r1");
+        let think =
+            |request| ActorCmd::Think { request, start: None, moves: vec![], tc: None, reserves: None };
+        let is_pv = |e: &ActorEvent| matches!(e, ActorEvent::Line(EngineMessage::Info(Info::Pv(_))));
+        cmds.send(think(1)).unwrap();
+        collect(&mut rx, |_, e| is_pv(e)).await;
+        // Mid-search: the old net's search ends first, then it's the new
+        // one's, before any of its lines.
+        cmds.send(ActorCmd::SetOptions(vec![option("net", "r2")])).unwrap();
+        cmds.send(think(2)).unwrap();
+        let seen = collect(&mut rx, |r, e| r == 2 && is_pv(e)).await;
+        let renamed: Vec<_> = (0..seen.len())
+            .filter(
+                |&i| matches!(&seen[i].1, ActorEvent::Renamed { author } if author == "aei-test-engine r2"),
+            )
+            .collect();
+        assert_eq!(renamed.len(), 1);
+        assert!(seen[..renamed[0]].iter().all(|(r, _)| *r != 2));
+        assert!(seen[renamed[0]..].iter().all(|(r, _)| *r != 1));
+        // An option that doesn't change it says nothing.
+        cmds.send(ActorCmd::SetOptions(vec![option("net", "r2"), option("hash", "1")])).unwrap();
+        cmds.send(think(3)).unwrap();
+        let seen = collect(&mut rx, |r, e| r == 3 && is_pv(e)).await;
+        assert!(seen.iter().all(|(_, e)| !matches!(e, ActorEvent::Renamed { .. })));
+    }
+
+    #[tokio::test]
     async fn buttons_are_pressed_at_once_even_mid_search() {
         let (cmds, mut rx) = start(Purpose::Play);
         collect(&mut rx, |_, e| matches!(e, ActorEvent::Started { .. })).await;
@@ -1914,6 +1992,44 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let off = lock(&recorder.0).iter().rev().find(|(e, _)| e == ANALYSIS_UPDATE).unwrap().1.clone();
         assert_eq!(off["state"], "off");
+    }
+
+    #[tokio::test]
+    async fn each_net_of_an_engine_keeps_its_own_evals() {
+        let path = std::env::temp_dir().join(format!("arimaa-nets-test-{}.json", std::process::id()));
+        let mut registry = EngineRegistry::load(path.clone());
+        let spec = registry.save(test_engine(&["--until-stop", "--identity", "net"])).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let session = Arc::new(Mutex::new(Session::new()));
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let (controller, run) = new(recorder.clone(), session.clone(), Arc::new(Mutex::new(registry)));
+        tokio::spawn(run);
+        {
+            let mut s = lock(&session);
+            s.load(&format!("1g {}\n1s {}\n2g Ee2n Ee3n\n", SETUPS[0], SETUPS[1])).unwrap();
+            let options = vec![option("net", "r1")];
+            s.set_analysis(Some(AnalysisEngine { id: spec.id.clone(), name: spec.name.clone(), options }))
+                .unwrap();
+            s.set_analysis_options(vec![option("net", "r1")]).unwrap();
+        }
+        controller.poke();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        // One position with the first net, the next with the second.
+        let authors = |s: &mut Session| {
+            let mut a: Vec<String> = s.take_unsaved_evals().into_iter().map(|(a, _, _)| a).collect();
+            a.sort();
+            a.dedup();
+            a
+        };
+        assert_eq!(authors(&mut lock(&session)), ["aei-test-engine r1"]);
+        lock(&session).set_analysis_options(vec![option("net", "r2")]).unwrap();
+        controller.poke();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut s = lock(&session);
+        // The first net's search may still have ended with a better line.
+        let after = authors(&mut s);
+        assert!(after.contains(&"aei-test-engine r2".to_string()), "{after:?}");
+        assert_eq!(s.view_source().as_deref(), Some("aei-test-engine r2"));
     }
 
     #[tokio::test]

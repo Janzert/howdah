@@ -113,10 +113,15 @@ pub fn engine_config(spec: &EngineSpec) -> EngineConfig {
     config
 }
 
-/// Starts the engine, reads its identity from the handshake, and quits it.
+/// Starts the engine with its options, which may change what it is (its
+/// net, say), reads its identity, and quits it.
 pub async fn probe(spec: &EngineSpec) -> Result<EngineIdentity, ApiError> {
     validate(spec)?;
-    let engine = Engine::start(&engine_config(spec)).await.map_err(ApiError::illegal)?;
+    let mut engine = Engine::start(&engine_config(spec)).await.map_err(ApiError::illegal)?;
+    for o in &spec.options {
+        engine.set_option(&o.name, &o.value).await.map_err(ApiError::illegal)?;
+    }
+    engine.is_ready(Duration::from_secs(10)).await.map_err(ApiError::illegal)?;
     let id = engine.id().clone();
     engine.quit(Duration::from_secs(3)).await.ok();
     Ok(EngineIdentity {

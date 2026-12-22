@@ -21,6 +21,9 @@ young).
 
 ### Changed
 
+- An engine with an option that changes which engine it is in effect,
+  such as the neural network it plays with, can say so when the option is
+  set (AEI's `id`), and Howdah then keeps each one's analysis apart.
 - A time control of two fields (`2m/5m`) adds all of the unused move
   time to the reserve, as arimaa.com's published match rules say,
   except in arimaa.com's own games: its server adds none for those, and

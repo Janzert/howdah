@@ -833,7 +833,11 @@ by source; an engine in the list is one way to make lines for a source.
   `threads` or `hash`) splits a source. Clew's strength is mostly in
   its net, so Clew names the net in its `id version` (decided,
   2026-12-03), rather than Howdah adding it. Existing lines keep their
-  authors.
+  authors. An engine with an option that changes what it is (its net,
+  say) sends its `id version` again after the `setoption`, before its
+  next `readyok` (AEI's `id`): Howdah goes by the last one it was sent,
+  so each net is a source of its own, also when the option changes
+  during analysis (`ActorEvent::Renamed`).
 - **The shown source** (`evals_engine` now, renamed `shown_source`) is
   the one the eval bar, graph, move list evals, marks and the panel show.
   It's the source used last, kept as a setting (`analysisSource`, an
