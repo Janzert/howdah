@@ -7,6 +7,8 @@ young).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
 ### Added
 
 - Learn from mistakes: once a game is analysed, the analysis panel's
@@ -17,8 +19,8 @@ young).
   as often as you like, skip a position, or show the answer, then explore
   from there; the other side's mistakes come after. The engine's lines
   and evals stay hidden while you look. It uses whichever engine's
-  analysis is shown.
-
+  analysis is shown, and a move that holds up on a closer look isn't
+  counted as a mistake.
 - [Clew](https://github.com/Janzert/arimaa-clew), an AlphaZero-style
   engine trained by self-play, is offered beside Sharp and OpFor, to
   install from *Engines*. Its `net` option picks which of its
@@ -56,6 +58,13 @@ young).
 - The chat room's people all open their player pages, including those
   in the chat room only and not logged in to the gameroom. Howdah finds
   them by name in the game database, or else on arimaa.com.
+- An engine test's panel opens and switches modes at once for a pool of
+  many engines and games, which took seconds.
+
+### Fixed
+
+- Replaying the last move is no longer cut short when something else
+  about the game changes just as it starts.
 
 ## [0.12.0] - 2026-12-18
 
@@ -1174,7 +1183,8 @@ Gatekeeper.
 - Keeps playing through network drops and sleep, and resumes games in
   progress.
 
-[Unreleased]: https://github.com/Janzert/howdah/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Janzert/howdah/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/Janzert/howdah/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Janzert/howdah/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Janzert/howdah/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Janzert/howdah/compare/v0.9.0...v0.10.0
