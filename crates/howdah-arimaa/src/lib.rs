@@ -50,7 +50,9 @@ pub use setup::{
 };
 pub use start::{PositionProblem, StartPosition, check_start_position, default_start};
 pub use step::{Capture, Step, StepEffect};
-pub use timecontrol::{DEFAULT_SETUP_MINIMUM, Rounding, SETUP_MINIMUM_TAG, TimeControl, format_seconds};
+pub use timecontrol::{
+    DEFAULT_SETUP_MINIMUM, Rounding, SETUP_MINIMUM_TAG, TimeControl, explicit_percent, format_seconds,
+};
 pub use tree::{Annotation, GameTree, Glyph, Node, NodeId, split_commands};
 pub use turn::{MAX_STEPS, Route, StepKind, Turn, TurnBuilder, TurnStep};
 pub use types::{Color, Dir, Piece, PieceKind, Square, TRAPS};

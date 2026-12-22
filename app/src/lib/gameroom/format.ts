@@ -7,7 +7,7 @@ import type { PastGameView } from '../bindings/PastGameView';
 import type { RecentGameView } from '../bindings/RecentGameView';
 import type { ServerBotView } from '../bindings/ServerBotView';
 import type { WinReason } from '../bindings/WinReason';
-import { metaParts, tcPart, type MetaPart } from '../meta';
+import { arimaaTcPart, metaParts, type MetaPart } from '../meta';
 
 const join = (parts: (string | null | undefined | false)[]) => parts.filter((s) => s).join(' · ');
 
@@ -56,14 +56,14 @@ export function pliesThrough(label: string): number | null {
 
 /** "2m/5m/100/0/30m · rated · postal" */
 export function gameMeta(g: LiveGameView): MetaPart[] {
-  return metaParts([tcPart(g.timeControl), g.rated && 'rated', g.postal && 'postal']);
+  return metaParts([arimaaTcPart(g.timeControl), g.rated && 'rated', g.postal && 'postal']);
 }
 
 /** "as Gold · 2m/5m/100/0/30m · unrated" */
 export function invitationMeta(i: InvitationView): MetaPart[] {
   return metaParts([
     `as ${i.side === 'gold' ? 'Gold' : 'Silver'}`,
-    tcPart(i.timeControl),
+    arimaaTcPart(i.timeControl),
     i.rated ? 'rated' : 'unrated',
   ]);
 }
@@ -77,7 +77,7 @@ export function pastMeta(g: PastGameView): MetaPart[] {
     resultText(g.result),
     g.moves != null && `${g.moves} moves`,
     g.finished,
-    tcPart(g.timeControl),
+    arimaaTcPart(g.timeControl),
     g.rated && 'rated',
     g.comments > 0 && commentCount(g.comments),
   ]);
@@ -98,7 +98,7 @@ export function recentMeta(g: RecentGameView, clock: Intl.DateTimeFormatOptions 
     resultText(g.result),
     g.moves != null && `${g.moves} moves`,
     ended,
-    tcPart(g.timeControl),
+    arimaaTcPart(g.timeControl),
     g.rated && 'rated',
   ]);
 }

@@ -4,6 +4,7 @@
   import type { SessionView } from './bindings/SessionView';
   import type { WatchView } from './bindings/WatchView';
   import TimeControl from './TimeControl.svelte';
+  import { arimaaComExplicit } from './timeControl';
 
   interface Props {
     watch: WatchView;
@@ -61,7 +62,10 @@
     </span>
   </div>
   <div class="note">
-    {watch.rated ? 'Rated' : 'Unrated'}{#if watch.timeControl}&nbsp;· <TimeControl tc={watch.timeControl} />{/if}
+    {watch.rated ? 'Rated' : 'Unrated'}{#if watch.timeControl}&nbsp;· <TimeControl
+        tc={watch.timeControl}
+        arimaaCom
+      />{/if}
   </div>
   {#if watch.detail}<div class="note">{watch.detail}</div>{/if}
   {#if playing && watch.side && watch.away[watch.side === 'gold' ? 1 : 0]}
@@ -144,7 +148,7 @@
     </div>
   {/if}
   {#if onNewGame && watch.state === 'ended' && watch.side && watch.timeControl}
-    {@const tc = watch.timeControl}
+    {@const tc = arimaaComExplicit(watch.timeControl)}
     {@const title = `An open game on arimaa.com, ${tc}${watch.rated ? ', rated' : ''}, for anyone to join (leaves this table)`}
     <div class="takeback">
       <span>New game</span>

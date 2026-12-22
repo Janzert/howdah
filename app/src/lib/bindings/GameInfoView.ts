@@ -9,7 +9,12 @@ export type GameInfoView = {
  * Gold's and silver's time controls: the side's own tag
  * (`GoldTimeControl`), else the shared `TimeControl`.
  */
-timeControls: [string | null, string | null], event: string | null, 
+timeControls: [string | null, string | null], 
+/**
+ * Whether it's an arimaa.com game, by its `Site`: its server reads a
+ * time control without a percent as adding nothing to the reserve.
+ */
+arimaaCom: boolean, event: string | null, 
 /**
  * The `Date` tag as written (`2014.01.04`, perhaps with `??`).
  */

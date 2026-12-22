@@ -1284,8 +1284,8 @@ fn start(s: &mut Session, state: &GameState) {
     let tc: Option<TimeControl> = state
         .time_control
         .as_deref()
-        .and_then(|t| t.parse().ok())
-        .filter(|t: &TimeControl| !(t.move_time().is_zero() && t.starting_reserve().is_zero()));
+        .and_then(|t| TimeControl::parse_arimaa_com(t).ok())
+        .filter(|t| !(t.move_time().is_zero() && t.starting_reserve().is_zero()));
     s.start_match(players, [tc; 2], false);
     // In rated games the server answers `ok` to takeback requests and
     // ignores them (seen in game 539472); don't ask.

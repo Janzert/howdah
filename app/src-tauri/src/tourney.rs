@@ -14,7 +14,9 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use howdah_aei::{EngineId, EngineMessage, Profile};
-use howdah_arimaa::{Color, DEFAULT_SETUP_MINIMUM, GameRecord, SETUP_MINIMUM_TAG, TimeControl};
+use howdah_arimaa::{
+    Color, DEFAULT_SETUP_MINIMUM, GameRecord, SETUP_MINIMUM_TAG, TimeControl, explicit_percent,
+};
 use howdah_tourney::client::{Client, ClientError, EventStream};
 use howdah_tourney::{
     DaemonEvent, DaemonInfo, Decision, EngineLine, GameEntry, GameOutput, OptionValue, PoolInfo, PoolSpec,
@@ -883,7 +885,7 @@ pub fn test_spec(new: NewTestSpec, engines: Vec<EngineSpec>) -> Result<TestSpec,
         engines.into_iter().zip(names).map(|(e, name)| daemon_engine(e, name)).collect::<Result<_, _>>()?;
     let spec = TestSpec {
         name: new.name.trim().to_string(),
-        time_control: new.time_control.filter(|t| !t.trim().is_empty()).map(|t| t.trim().to_string()),
+        time_control: new.time_control.filter(|t| !t.trim().is_empty()).map(|t| explicit_percent(&t)),
         // Engines get no setup minute.
         setup_minimum: None,
         concurrency: new.concurrency,

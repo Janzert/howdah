@@ -3,7 +3,14 @@ import type { GameInfoView } from './bindings/GameInfoView';
 import { gameInfoText, gameLink, recordDate, timeControlsParts } from './gameInfo';
 import { metaText } from './meta';
 
-const none: GameInfoView = { timeControls: [null, null], event: null, date: null, rated: null, gameId: null };
+const none: GameInfoView = {
+  timeControls: [null, null],
+  arimaaCom: false,
+  event: null,
+  date: null,
+  rated: null,
+  gameId: null,
+};
 
 describe('gameInfoText', () => {
   it('says nothing without tags', () => {
@@ -18,6 +25,11 @@ describe('gameInfoText', () => {
   it("names each side's time control when they differ", () => {
     expect(metaText(timeControlsParts(['2m/2m', '30s/5m']))).toBe('Gold 2m/2m · Silver 30s/5m');
     expect(metaText(timeControlsParts([null, '30s/5m']))).toBe('Silver 30s/5m');
+  });
+
+  it("marks an arimaa.com game's time controls", () => {
+    expect(timeControlsParts(['2m/2m', '2m/2m'], true)).toEqual([{ tc: '2m/2m', arimaaCom: true }]);
+    expect(timeControlsParts(['2m/2m', '2m/2m'])).toEqual([{ tc: '2m/2m' }]);
   });
 
   it('keeps a date with unknown parts as written', () => {

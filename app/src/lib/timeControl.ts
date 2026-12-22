@@ -54,8 +54,11 @@ export interface TimeControlParts {
   maxTurnMs: number;
 }
 
-/** Reads `M/R/P/L/G/T`, or says what's wrong with it. */
-export function parseTimeControl(text: string): { tc: TimeControlParts } | { error: string } {
+/** Reads `M/R/P/L/G/T`, or says what's wrong with it. `arimaaCom` for the
+ * time control of an arimaa.com game, whose server adds nothing to the
+ * reserve when there are only two fields; elsewhere a missing percent is
+ * 100, as the match rules say. */
+export function parseTimeControl(text: string, arimaaCom = false): { tc: TimeControlParts } | { error: string } {
   const fields = text.trim().split('/');
   if (fields.length < 2 || fields.length > 6) return { error: 'A time control has 2 to 6 fields' };
   const field = (i: number) => fields[i] || null;
@@ -71,7 +74,7 @@ export function parseTimeControl(text: string): { tc: TimeControlParts } | { err
   const reserveMs = time(1);
   let percent = 100;
   if (field(2) == null) {
-    if (fields.length === 2) percent = 0; // arimaa.com adds nothing for two fields
+    if (arimaaCom && fields.length === 2) percent = 0;
   } else if (/^\d+$/.test(field(2)!)) {
     percent = Number(field(2));
   } else {
@@ -106,6 +109,14 @@ export function parseTimeControl(text: string): { tc: TimeControlParts } | { err
       maxTurnMs: maxTurnMs!,
     },
   };
+}
+
+/** An arimaa.com game's time control with the percent its server took it
+ * to have written in (`2m/5m` as `2m/5m/0`), so a new game with it plays
+ * the same. */
+export function arimaaComExplicit(text: string): string {
+  const t = text.trim();
+  return t.split('/').length === 2 ? `${t}/0` : t;
 }
 
 /** 150 000 as "2 minutes 30 seconds", 1 500 as "1.5 seconds". */
@@ -146,9 +157,9 @@ export function fieldWords(tc: TimeControlParts): string[] {
 
 /** The time control's text as it's written, a piece per field with its
  * meaning (`tip`), the slashes as pieces without one; null if it can't
- * be read. */
-export function timeControlPieces(text: string): { text: string; tip?: string }[] | null {
-  const parsed = parseTimeControl(text);
+ * be read. `arimaaCom` as for `parseTimeControl`. */
+export function timeControlPieces(text: string, arimaaCom = false): { text: string; tip?: string }[] | null {
+  const parsed = parseTimeControl(text, arimaaCom);
   if ('error' in parsed) return null;
   const words = fieldWords(parsed.tc);
   const pieces: { text: string; tip?: string }[] = [];

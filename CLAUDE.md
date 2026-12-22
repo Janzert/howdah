@@ -56,9 +56,12 @@ plans the engine test and tournament runner.
     game, by its `Site`) rounds the addition up to a second, as the archive's
     game logs show, and `Exact` (games played here: matches, engine
     games) to the millisecond. A reserve over the limit is left as it
-    is, and a time control of two fields (`2/2`) has a percent of 0, as
-    arimaa.com reads it (written back without the percent; 100 is
-    written out). The minute is for
+    is. A percent left out is 100, as the match rules say, but
+    arimaa.com's server adds nothing for two fields (`2/2`): its games
+    are read with `parse_arimaa_com` (the frontend's `arimaaCom`
+    argument; `GameInfoView.arimaaCom` by the `Site`), and
+    `Lobby::new_game` and `invite` send `explicit_percent`'s text. The
+    percent is always written back. The minute is for
     humans: `with_setup_minimum` changes it (engine-only games use zero,
     the plain move time, with the same reserve rule). It isn't in the
     time control's text; records name it in a `SetupMinimum` tag

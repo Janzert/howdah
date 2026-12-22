@@ -910,6 +910,7 @@ impl Session {
         let shared = self.tag("TimeControl");
         GameInfoView {
             time_controls: ["GoldTimeControl", "SilverTimeControl"].map(|t| self.tag(t).or(shared.clone())),
+            arimaa_com: self.is_arimaa_com_game(),
             event: self.tag("Event"),
             date: self.tag("Date"),
             rated: self.tag("Rated").and_then(|r| match r.trim() {
@@ -4080,18 +4081,20 @@ impl Session {
             .tag(SETUP_MINIMUM_TAG)
             .and_then(|t| TimeControl::parse_time(&t).ok())
             .unwrap_or(DEFAULT_SETUP_MINIMUM);
+        // arimaa.com's server has its own reading of a missing percent.
+        let arimaa_com = self.is_arimaa_com_game();
+        let parse = |t: String| if arimaa_com { TimeControl::parse_arimaa_com(&t) } else { t.parse() };
         Color::ALL.map(|side| {
             self.tag(&format!("{side:?}TimeControl"))
                 .or_else(|| self.tag("TimeControl"))
-                .and_then(|t| t.parse::<TimeControl>().ok())
+                .and_then(|t| parse(t).ok())
                 .filter(|t| !(t.move_time().is_zero() && t.starting_reserve().is_zero()))
                 .map(|t| t.with_setup_minimum(setup_minimum))
         })
     }
 
-    /// The clocks as they stood after move `id`, as arimaa.com's game
-    /// viewer shows them: the reserves worked out from the time control
-    /// and the move times (`%emt`) on the line to it, with the time the
+    /// The clocks as they stood after move `id`: the reserves worked out
+    /// from the time control and the move times (`%emt`) on the line to it, with the time the
     /// move took on the side that made it. `None` without a time control,
     /// or if a move on the line has no time.
     fn past_clock(&self, id: NodeId) -> Option<ClockView> {
@@ -5870,7 +5873,7 @@ mod tests {
         let used = s.view().tree[0].elapsed_ms.unwrap();
         assert!((1_250..1_300).contains(&used), "{used}");
         let record = s.export(false);
-        assert!(record.contains("[TimeControl \"2.5s/1m\"]"), "{record}");
+        assert!(record.contains("[TimeControl \"2.5s/1m/100\"]"), "{record}");
         let fraction = format!("{:03}", used % 1000);
         let emt = format!("{{[%emt 0:00:01.{}]}}", fraction.trim_end_matches('0'));
         assert!(record.contains(&emt), "{emt} in {record}");
@@ -5984,6 +5987,24 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_percent_is_100_except_in_arimaa_com_games() {
+        let mut s = test_session();
+        let moves = "1g Ra1 Rb1 Rc1 Rd1 Re1 Rf1 Rg1 Rh1 Ha2 Db2 Cc2 Md2 Ee2 Cf2 Dg2 Hh2 {[%emt 0:00:11]}\n\
+                     1s ra7 rb7 rc7 rd7 re7 rf7 rg7 rh7 ha8 db8 cc8 ed8 me8 cf8 dg8 hh8 {[%emt 0:00:08]}\n\
+                     2g Ee2n {[%emt 0:00:11]}\n";
+        let mut gold = |site: &str, tc: &str| {
+            s.load(&format!("{site}[TimeControl \"{tc}\"]\n\n{moves}")).unwrap();
+            assert_eq!(s.view().game_info.arimaa_com, !site.is_empty());
+            let gold = s.view().shown_clock.unwrap().gold.unwrap();
+            (gold.reserve_ms / 1000, gold.time_control)
+        };
+        let arimaa_com = "[Site \"arimaa.com\"]\n";
+        assert_eq!(gold("", "2m/5m"), (409, "2m/5m/100".into()));
+        assert_eq!(gold(arimaa_com, "2m/5m"), (300, "2m/5m/0".into()), "as its server charges it");
+        assert_eq!(gold(arimaa_com, "2m/5m/100"), (409, "2m/5m/100".into()));
+    }
+
+    #[test]
     fn a_finished_matchs_clocks_follow_the_shown_move() {
         let mut s = test_session();
         let tc: TimeControl = "1m/5m".parse().unwrap();
@@ -6007,7 +6028,7 @@ mod tests {
         assert_eq!(c.silver.unwrap().last_used_ms.map(|t| t / 1000), Some(5));
         assert_eq!(c.gold.unwrap().reserve_ms / 1000, 300);
         // The record keeps the time control, to work the clocks out again.
-        assert!(s.export(false).contains("[TimeControl \"1m/5m\"]"), "{}", s.export(false));
+        assert!(s.export(false).contains("[TimeControl \"1m/5m/100\"]"), "{}", s.export(false));
     }
 
     #[test]
@@ -6052,16 +6073,19 @@ mod tests {
             (record, side(clock.gold), side(clock.silver))
         };
         let (record, gold, silver) = reloaded([Some("1m/5m"), Some("30s/2m")]);
-        assert!(record.contains("[GoldTimeControl \"1m/5m\"]\n[SilverTimeControl \"30s/2m\"]"), "{record}");
+        assert!(
+            record.contains("[GoldTimeControl \"1m/5m/100\"]\n[SilverTimeControl \"30s/2m/100\"]"),
+            "{record}"
+        );
         assert!(!record.contains("[TimeControl"), "{record}");
         assert!(record.contains("[SetupMinimum \"0\"]"), "{record}");
         // Engines get no setup minute: gold's 10 s over its minute and
         // silver's 60 s over its 30 s come out of their own reserves.
-        assert_eq!((gold, silver), (Some(("1m/5m".into(), 290)), Some(("30s/2m".into(), 60))));
+        assert_eq!((gold, silver), (Some(("1m/5m/100".into(), 290)), Some(("30s/2m/100".into(), 60))));
 
         let (record, gold, silver) = reloaded([None, Some("30s/2m")]);
         assert!(!record.contains("GoldTimeControl"), "{record}");
-        assert_eq!((gold, silver), (None, Some(("30s/2m".into(), 60))), "gold stays untimed");
+        assert_eq!((gold, silver), (None, Some(("30s/2m/100".into(), 60))), "gold stays untimed");
 
         // A side's own tag wins over `TimeControl`.
         let mut s = test_session();
@@ -6071,8 +6095,8 @@ mod tests {
         )
         .unwrap();
         let clock = s.view().shown_clock.unwrap();
-        assert_eq!(clock.gold.unwrap().time_control, "1m/5m");
-        assert_eq!(clock.silver.unwrap().time_control, "30s/2m");
+        assert_eq!(clock.gold.unwrap().time_control, "1m/5m/100");
+        assert_eq!(clock.silver.unwrap().time_control, "30s/2m/100");
     }
 
     #[test]

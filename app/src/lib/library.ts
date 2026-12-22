@@ -6,7 +6,7 @@ import type { LibraryImportView } from './bindings/LibraryImportView';
 import type { LibrarySourceView } from './bindings/LibrarySourceView';
 import type { Color } from './bindings/Color';
 import type { PieceKind } from './bindings/PieceKind';
-import { metaParts, tcPart, type MetaPart } from './meta';
+import { arimaaTcPart, metaParts, tcPart, type MetaPart } from './meta';
 
 /** The endings by arimaa.com's letters (`docs/RESULT-CODES.md`), in the
  * order the filter offers them. */
@@ -53,7 +53,7 @@ export function libraryMeta(g: LibraryGameView): MetaPart[] {
     g.winner || g.termination ? resultWords(g) : null,
     moves,
     g.date,
-    tcPart(g.timeControl),
+    (g.arimaaId ? arimaaTcPart : tcPart)(g.timeControl),
     g.rated && 'rated',
     g.postal && 'postal',
     g.variations && 'with variations',

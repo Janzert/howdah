@@ -8,4 +8,5 @@
 
 {#each parts as part, i (i)}{#if i > 0}{' · '}{/if}{#if typeof part === 'string'}{part}{:else}{#if part.label}{part.label}{' '}{/if}<TimeControl
       tc={part.tc}
+      arimaaCom={part.arimaaCom}
     />{/if}{/each}

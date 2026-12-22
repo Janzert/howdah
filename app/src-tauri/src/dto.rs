@@ -1722,6 +1722,9 @@ pub struct GameInfoView {
     /// Gold's and silver's time controls: the side's own tag
     /// (`GoldTimeControl`), else the shared `TimeControl`.
     pub time_controls: [Option<String>; 2],
+    /// Whether it's an arimaa.com game, by its `Site`: its server reads a
+    /// time control without a percent as adding nothing to the reserve.
+    pub arimaa_com: bool,
     pub event: Option<String>,
     /// The `Date` tag as written (`2014.01.04`, perhaps with `??`).
     pub date: Option<String>,

@@ -2,9 +2,7 @@
 //!
 //! - `M`: time per move
 //! - `R`: starting reserve
-//! - `P`: percent of unused move time added to the reserve (default 100,
-//!   but 0 when the time control has only `M` and `R`, as arimaa.com
-//!   reads `2/2`: its game logs show nothing added for those)
+//! - `P`: percent of unused move time added to the reserve (default 100)
 //! - `L`: reserve limit (0 = none)
 //! - `G`: game time limit, or a turn limit with a `t` suffix (0 = none)
 //! - `T`: maximum time for a single turn (0 = none)
@@ -18,6 +16,13 @@
 //! milliseconds. A bare number after a unit takes the next smaller unit,
 //! so `2m30` is 2m30s and `1h5` is 1h5m, as the arimaa.com gameroom reads
 //! them (pyrimaa reads `2m30` as 32 minutes).
+//!
+//! The default of 100 is the published match rules'. arimaa.com's game
+//! server doesn't follow it: a time control of only `M` and `R` (`2/2`)
+//! adds nothing there, as its game logs and live clocks show. Its games
+//! are read with [`TimeControl::parse_arimaa_com`], and what's sent to it
+//! goes through [`explicit_percent`]. The text written always has the
+//! percent, so it means the same to every reader.
 //!
 //! The setup follows arimaa.com's match rules (`matchRules.html`): with
 //! under a minute per move it gets a minute, past which the reserve is
@@ -200,8 +205,6 @@ impl FromStr for TimeControl {
         }
         let reserve_ms = time(1, 'm')?;
         let percent = match field(2) {
-            // arimaa.com adds nothing for a time control of two fields.
-            None if fields.len() == 2 => 0,
             None => 100,
             Some(p) => p.parse().map_err(|_| ParseError::new(format!("invalid percent {p:?}")))?,
         };
@@ -229,7 +232,21 @@ impl FromStr for TimeControl {
     }
 }
 
-/// Canonical form, dropping trailing default fields (`1m30s/5m`).
+/// `text` with the percent of 100 that it leaves out written in (`2m/5m`
+/// as `2m/5m/100`), for a server that may read a missing one another way.
+/// Anything else, a time control or not, comes back as it is, trimmed.
+pub fn explicit_percent(text: &str) -> String {
+    let mut fields: Vec<&str> = text.trim().split('/').collect();
+    match fields.get(2) {
+        None if fields.len() == 2 => fields.push("100"),
+        Some(&"") => fields[2] = "100",
+        _ => {}
+    }
+    fields.join("/")
+}
+
+/// Canonical form, dropping trailing default fields after the percent
+/// (`1m30s/5m/100`).
 impl fmt::Display for TimeControl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let game = if self.turn_limit > 0 {
@@ -246,21 +263,29 @@ impl fmt::Display for TimeControl {
             format_time(self.max_turn_ms),
         ];
         let defaults = ["", "", "100", "0", "0", "0"];
+        // The percent stays even at 100: arimaa.com reads a missing one as 0.
         while out.len() > 3 && out.last().map(String::as_str) == Some(defaults[out.len() - 1]) {
             out.pop();
         }
         if out == ["0", "0", "0"] {
             // pyrimaa writes an all-zero control with an explicit reserve limit.
             out.push("0".into());
-        } else if out.len() == 3 && out[2] == "0" {
-            // Two fields mean a percent of 0; 100 has to be written.
-            out.pop();
         }
         write!(f, "{}", out.join("/"))
     }
 }
 
 impl TimeControl {
+    /// Reads the time control of a game on arimaa.com, whose game server
+    /// adds nothing to the reserve when there are only two fields.
+    pub fn parse_arimaa_com(text: &str) -> Result<TimeControl, ParseError> {
+        let mut tc: TimeControl = text.parse()?;
+        if text.matches('/').count() == 1 {
+            tc.percent = 0;
+        }
+        Ok(tc)
+    }
+
     pub fn move_time(&self) -> Duration {
         Duration::from_millis(self.move_ms)
     }
@@ -396,7 +421,7 @@ mod tests {
         assert_eq!(tc("1s/0/100/1h5").max_reserve_ms, 3_900_000);
         assert_eq!(tc("1s/0/100/0/1d2").time_limit_ms, 93_600_000);
         assert_eq!(tc("1s/0/100/0/0/1m0.5").max_turn_ms, 60_500);
-        assert_eq!(tc("2m30/1").to_string(), "2m30s/1m");
+        assert_eq!(tc("2m30/1").to_string(), "2m30s/1m/100");
         assert_eq!(tc("2m30/1/100").to_string(), "2m30s/1m/100");
         assert!("1s30/0".parse::<TimeControl>().is_err(), "nothing below seconds");
     }
@@ -410,12 +435,33 @@ mod tests {
 
     #[test]
     fn percent() {
-        assert_eq!(tc("30s/10s").percent, 0, "two fields add nothing, as on arimaa.com");
+        assert_eq!(tc("30s/10s").percent, 100, "the match rules' default");
         assert_eq!(tc("30s/10s/100").percent, 100);
         assert_eq!(tc("30s/10s/").percent, 100, "an empty field is the default");
-        assert_eq!(tc("0:30/3").percent, 0);
+        assert_eq!(tc("0:30/3").percent, 100);
         assert_eq!(tc("30s/10s/50").percent, 50);
         assert_eq!(tc("30s/10s/0").percent, 0);
+    }
+
+    #[test]
+    fn arimaa_com_adds_nothing_for_two_fields() {
+        let percent = |s| TimeControl::parse_arimaa_com(s).unwrap().percent;
+        assert_eq!(percent("2m/5m"), 0);
+        assert_eq!(percent(" 0:30/3 "), 0);
+        assert_eq!(percent("2m/5m/100"), 100);
+        assert_eq!(percent("2m/5m/75/10m"), 75);
+        assert_eq!(TimeControl::parse_arimaa_com("2m/5m").unwrap().to_string(), "2m/5m/0");
+        assert!(TimeControl::parse_arimaa_com("2m").is_err());
+    }
+
+    #[test]
+    fn a_missing_percent_is_written_in() {
+        assert_eq!(explicit_percent(" 15s/30s "), "15s/30s/100");
+        assert_eq!(explicit_percent("15s/30s/"), "15s/30s/100");
+        assert_eq!(explicit_percent("15s/30s//2m"), "15s/30s/100/2m");
+        for same in ["15s/30s/0", "15s/30s/75/2m", "0/0/0/0/0", "15s", ""] {
+            assert_eq!(explicit_percent(same), same);
+        }
     }
 
     #[test]
@@ -446,14 +492,19 @@ mod tests {
     #[test]
     fn display() {
         assert_eq!(tc("0/0/0").to_string(), "0/0/0/0");
-        assert_eq!(tc("1:30/5/100/0").to_string(), "1m30s/5m/100", "100 has to be written");
-        assert_eq!(tc("1:30/5/0").to_string(), "1m30s/5m");
+        assert_eq!(tc("1:30/5/100/0").to_string(), "1m30s/5m/100", "the percent is always written");
+        assert_eq!(tc("1:30/5/0").to_string(), "1m30s/5m/0");
         assert_eq!(tc("60m/15h/50").to_string(), "1h/15h/50");
         assert_eq!(tc("1/1/100/10/5/5").to_string(), "1m/1m/100/10m/5h/5m");
         assert_eq!(tc("1/1/100/0/50t/5").to_string(), "1m/1m/100/0/50t/5m");
-        for s in
-            ["1m30s/5m", "1m30s/5m/100", "1h/15h/50", "1m/1m/100/10m/5h/5m", "1m/1m/100/0/50t/5m", "0/0/0/0"]
-        {
+        for s in [
+            "1m30s/5m/0",
+            "1m30s/5m/100",
+            "1h/15h/50",
+            "1m/1m/100/10m/5h/5m",
+            "1m/1m/100/0/50t/5m",
+            "0/0/0/0",
+        ] {
             assert_eq!(tc(s).to_string(), s, "round trip");
         }
     }
@@ -473,7 +524,7 @@ mod tests {
         assert_eq!(tc("1s/0.125s").reserve_ms, 125);
         assert_eq!(tc("1s/0/100/0/0.5h").time_limit_ms, 1_800_000);
         assert_eq!(tc("0.1s/0/100/0/0/0.3s").max_turn_ms, 300);
-        assert_eq!(tc("0.5s/1m0.25s").to_string(), "0.5s/1m0.25s");
+        assert_eq!(tc("0.5s/1m0.25s").to_string(), "0.5s/1m0.25s/100");
         assert_eq!(tc("1.5s/2s/100").to_string(), "1.5s/2s/100");
         assert!(tc("30s/1m").is_whole_seconds());
         assert!(!tc("0.5s/1m").is_whole_seconds());
@@ -503,7 +554,7 @@ mod tests {
         assert_eq!(engines.setup_allowance(s(60)), s(75));
         assert_eq!(engines.reserve_after_setup(s(60), s(5)), s(60), "unused time still isn't added");
         assert_eq!(engines.reserve_after_setup(s(60), s(20)), s(55), "overtime still uses the reserve");
-        assert_eq!(engines.to_string(), "15s/1m", "not part of the text");
+        assert_eq!(engines.to_string(), "15s/1m/100", "not part of the text");
         assert_ne!(engines, blitz);
         assert_eq!(blitz.with_setup_minimum(s(30)).setup_move_time(), s(30));
         assert_eq!(TimeControl::parse_time("0").unwrap(), Duration::ZERO);

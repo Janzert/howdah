@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex;
 
-use howdah_arimaa::Color;
+use howdah_arimaa::{Color, explicit_percent};
 
 use crate::announcements::Announcement;
 use crate::bots::{
@@ -797,7 +797,8 @@ impl Lobby {
     /// Creates a game with the user as `side` (`newgame`). The reply is
     /// the user's seat at it, as from [`Lobby::reserve_seat`]; the game's
     /// gameroom id comes too, when the reply has it. The app sits
-    /// with [`Lobby::play`] instead, the browser's way.
+    /// with [`Lobby::play`] instead, the browser's way. A percent missing
+    /// from `time_control` is sent as 100: the server would take it as 0.
     pub async fn new_game(
         &self,
         side: Color,
@@ -811,7 +812,7 @@ impl Lobby {
                     ("action", "newgame".into()),
                     ("sid", self.sid()?),
                     ("role", Role::Player(side).letter().to_string()),
-                    ("timecontrol", time_control.into()),
+                    ("timecontrol", explicit_percent(time_control)),
                     ("rated", if rated { "1" } else { "0" }.into()),
                 ],
             )
@@ -1065,7 +1066,8 @@ impl Lobby {
     /// and [`Lobby::cancel_invite`] take. The server answers either with a
     /// redirect to the waiting page, which names them, or with an
     /// "Invitation Sent" page, which doesn't: then they're looked up in
-    /// the lobby's list.
+    /// the lobby's list. A percent missing from `time_control` is sent as
+    /// 100, as in [`Lobby::new_game`].
     pub async fn invite(
         &self,
         who: &str,
@@ -1079,7 +1081,7 @@ impl Lobby {
             ("tct", "timecontrolc".to_string()),
             ("timecontrol", String::new()),
             ("timecontrolp", String::new()),
-            ("timecontrolc", time_control.to_string()),
+            ("timecontrolc", explicit_percent(time_control)),
             ("side", Role::Player(side).letter().to_string()),
             ("message", message.to_string()),
             ("invite", "Invite".to_string()),
@@ -1553,6 +1555,47 @@ mod tests {
             numbers,
             r#"{"sid":"<redacted>","me":{"auth":"<redacted>","id":"1"},"n":[{"sid":"<redacted>"}]}"#
         );
+    }
+
+    /// What the lobby sends when `act` makes one request: a local server
+    /// takes it and answers with nothing useful.
+    async fn sent(act: impl AsyncFnOnce(&Lobby)) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut c, _) = listener.accept().unwrap();
+            let (mut got, mut buf) = (Vec::new(), [0; 4096]);
+            loop {
+                let n = c.read(&mut buf).unwrap();
+                got.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&got).to_string();
+                let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+                let length = head.lines().find_map(|l| {
+                    let (k, v) = l.split_once(':')?;
+                    k.eq_ignore_ascii_case("content-length").then(|| v.trim().parse::<usize>().unwrap())
+                });
+                if n == 0 || length.is_some_and(|l| body.len() >= l) {
+                    c.write_all(b"HTTP/1.1 500 No\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                        .unwrap();
+                    return body.replace("\\/", "/").replace("%2F", "/");
+                }
+            }
+        });
+        let mut lobby = Lobby::new(Http::new("test", None).unwrap(), &base, Asip::V2);
+        lobby.sid = Some("1".into());
+        act(&lobby).await;
+        server.join().unwrap()
+    }
+
+    #[tokio::test]
+    async fn new_games_always_say_the_percent() {
+        for (tc, want) in [("15s/30s", "15s/30s/100"), ("15s/30s/0", "15s/30s/0"), ("2/2/75/5", "2/2/75/5")] {
+            let body = sent(async |l| drop(l.new_game(Color::Gold, tc, false).await)).await;
+            assert!(body.contains(&format!("\"timecontrol\":\"{want}\"")), "{tc}: {body}");
+            let body = sent(async |l| drop(l.invite("x", Color::Gold, tc, false, "").await)).await;
+            assert!(body.lines().any(|l| l.contains(&format!("timecontrolc={want}"))), "{tc}: {body}");
+        }
     }
 
     #[test]

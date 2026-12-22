@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { describeTimeControl, durationWords, parseTime, parseTimeControl, timeControlPieces } from './timeControl';
+import {
+  arimaaComExplicit,
+  describeTimeControl,
+  durationWords,
+  parseTime,
+  parseTimeControl,
+  timeControlPieces,
+} from './timeControl';
 
 describe('parseTime', () => {
   it('reads times as the backend does', () => {
@@ -28,11 +35,20 @@ describe('parseTime', () => {
 describe('parseTimeControl', () => {
   it('fills in the defaults', () => {
     expect(parseTimeControl('2/2')).toEqual({
-      tc: { moveMs: 120_000, reserveMs: 120_000, percent: 0, maxReserveMs: 0, gameMs: 0, turnLimit: 0, maxTurnMs: 0 },
+      tc: { moveMs: 120_000, reserveMs: 120_000, percent: 100, maxReserveMs: 0, gameMs: 0, turnLimit: 0, maxTurnMs: 0 },
     });
     expect(parseTimeControl('30s/5m/')).toMatchObject({ tc: { percent: 100 } });
     expect(parseTimeControl('1m/4m/100/0/90t')).toMatchObject({ tc: { turnLimit: 90, gameMs: 0 } });
     expect(parseTimeControl('1m/4m/100/0/4')).toMatchObject({ tc: { gameMs: 4 * 3_600_000 } });
+  });
+
+  it("reads an arimaa.com game's two fields as its server does", () => {
+    expect(parseTimeControl('2/2', true)).toMatchObject({ tc: { percent: 0 } });
+    expect(parseTimeControl('2/2/100', true)).toMatchObject({ tc: { percent: 100 } });
+    expect(timeControlPieces('2/2/100/5', true)).toEqual(timeControlPieces('2/2/100/5'));
+    expect(arimaaComExplicit('2m/5m')).toBe('2m/5m/0');
+    expect(arimaaComExplicit('2m/5m/100')).toBe('2m/5m/100');
+    expect(arimaaComExplicit('0/0/0/0/0')).toBe('0/0/0/0/0');
   });
 
   it('says what is wrong', () => {
@@ -92,7 +108,7 @@ describe('describeTimeControl', () => {
       lines: [
         '30 seconds given for each move',
         '2 minutes of starting reserve',
-        "A move's unused time isn't added to the reserve",
+        "All of a move's unused time is added to the reserve",
         'No limit on the reserve',
         'No limit on the length of the game',
         'No limit on the time for one turn',

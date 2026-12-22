@@ -9,7 +9,7 @@
   import SidePicker from '../SidePicker.svelte';
   import { botRecord } from './format';
   import MetaLine from '../MetaLine.svelte';
-  import { metaParts, tcPart } from '../meta';
+  import { arimaaTcPart, metaParts } from '../meta';
   import { gameroom, pref, savePref } from './store.svelte';
 
   let botSet = $state<'ladder' | 'all'>(pref('gameroom.botSet') === 'all' ? 'all' : 'ladder');
@@ -134,7 +134,7 @@
           <p class="meta">
             <MetaLine
               parts={metaParts([
-                tcPart(info.timeControl),
+                arimaaTcPart(info.timeControl),
                 info.rated == null ? null : info.rated ? 'rated' : 'unrated',
               ])}
             />
