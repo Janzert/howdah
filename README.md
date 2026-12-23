@@ -194,8 +194,33 @@ plus `sudo dnf group install c-development`.
 The app itself only strictly needs `libwebkit2gtk-4.1-dev` and a C
 toolchain; the rest are for bundling.
 
-**Windows**: Microsoft C++ Build Tools ("Desktop development with C++")
-and WebView2, which ships with Windows 10/11.
+**Windows**
+
+In PowerShell, with [winget](https://learn.microsoft.com/windows/package-manager/winget/)
+(included in Windows 11 and current Windows 10):
+
+```powershell
+winget install --id Microsoft.VisualStudio.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install --id Rustlang.Rustup
+winget install --id OpenJS.NodeJS.LTS
+```
+
+The first is the Microsoft C++ Build Tools with "Desktop development with
+C++", which includes the Windows SDK. It's a download of several GB and
+asks for administrator rights. If you have Visual Studio with that
+workload, skip it. Open a new terminal afterwards so that `cargo` and
+`npm` are on the `PATH`.
+
+Rust must use the MSVC toolchain, which is rustup's default; if yours is
+set to the GNU one, run `rustup default stable-msvc`.
+
+The app also needs the WebView2 runtime, which comes with Windows 11 and
+current Windows 10. If it's missing:
+`winget install --id Microsoft.EdgeWebView2Runtime`.
+
+Building the MSI installer needs Windows' VBSCRIPT optional feature,
+which is normally on. If the build stops with `failed to run light.exe`,
+turn it on in Settings, under Optional features.
 
 **macOS**: Xcode Command Line Tools (`xcode-select --install`).
 
